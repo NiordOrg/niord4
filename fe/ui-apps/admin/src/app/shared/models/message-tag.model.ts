@@ -9,6 +9,11 @@ export interface MessageTag {
   readonly messageCount: number;
   readonly locked: boolean;
   /**
+   * A public tag of another domain than the session's: it can be read and filtered by here, but the
+   * backend refuses any change of it. Left out for every other tag.
+   */
+  readonly otherDomain?: boolean;
+  /**
    * Marks a stub built from a URL-only `tagId` (e.g. shared/bookmarked filter
    * URLs). All non-id fields are placeholders and MUST be re-fetched via
    * `TagsApiService.getTagsByIds()` before being shown or relied on for logic.

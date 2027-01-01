@@ -23,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageVisibility;
 import org.niord.core.publication.series.criteria.IssueCriteriaVo;
-import org.niord.core.publication.series.resolve.GapDetection;
 import org.niord.core.publication.series.resolve.Interval;
 import org.niord.model.DataFilter;
 import org.niord.model.message.MessageVo;
@@ -124,6 +123,9 @@ public class IssuePublishService extends BaseService {
     IssueShape shape;
 
     @Inject
+    IssueSuccession succession;
+
+    @Inject
     org.niord.core.publication.series.criteria.DomainSeriesExpander domains;
 
     @Inject
@@ -152,6 +154,9 @@ public class IssuePublishService extends BaseService {
 
     @Inject
     MessageVisibility messageVisibility;
+
+    @Inject
+    PublicationSeriesService seriesService;
 
     /**
      * What the caller asked for.
@@ -320,6 +325,13 @@ public class IssuePublishService extends BaseService {
         PublishChecklistService.Checklist rail = checklist.compute(issue, stamp, false);
         refuseBlockingRows(issue, series, rail, stamp);
 
+        // --- 1c. ACTIVATE a one-off that is still a draft ------------------
+        // The rail has let it through, so it meets the activation rules. A one-off
+        // has no screen that activates it: its release is what does.
+        if (series.isOneOff() && series.getStatus() == SeriesStatus.DRAFT) {
+            seriesService.transition(series, SeriesStatus.ACTIVE, null, request.actor());
+        }
+
         // --- 2. STAMP, before resolving -----------------------------------
         issue.setCutoffStampedAt(stamp);
         // NOW and an admin-chosen instant are stamped identically, and this column
@@ -363,7 +375,7 @@ public class IssuePublishService extends BaseService {
         }
 
         // --- 13. CAP the predecessor --------------------------------------
-        if (!compilation) {
+        if (!compilation && !takeOverFromReplaced(issue, series, stamp, request.actor())) {
             capPredecessor(issue, series, stamp, request.actor());
         }
 
@@ -548,13 +560,7 @@ public class IssuePublishService extends BaseService {
         Set<String> members = resolution.members();
 
         // --- 5. ORDER and sortIndex over the POST-OVERRIDE union ----------
-        IssueOrdering.SortSpec sort = IssueOrdering.resolveSort(
-                series.getMessageSortBy(),
-                series.getMessageSortOrder() == null ? null
-                        : IssueOrdering.Direction.valueOf(series.getMessageSortOrder().name()),
-                // The middle rung of the fallback: a series that names no sort
-                // inherits its domain's, which used to be passed as null here.
-                series.getDomain() == null ? null : series.getDomain().getMessageSortOrder());
+        IssueOrdering.SortSpec sort = resolvedSort(series);
         List<IssueOrdering.Orderable> ordered =
                 MemberResolutionService.orderFor(resolution, orderablesFor(members), sort);
         // Dense over the WHOLE list, compiled rows and manual includes alike: the
@@ -827,6 +833,11 @@ public class IssuePublishService extends BaseService {
     private List<String> archiveExistingFiles(PublicationIssue issue, Date stamp) {
         List<String> archived = new ArrayList<>();
         for (PublicationIssueDesc desc : issue.getDescs()) {
+            // A release and an amendment both leave an uploaded document where it is and write nothing over it. An
+            // archived copy would make the history offer as replaced a document that was kept.
+            if (desc.isFileSourceSticky()) {
+                continue;
+            }
             String target = archives.archive(issue, desc, stamp.getTime());
             if (target != null) {
                 archived.add(target);
@@ -852,6 +863,12 @@ public class IssuePublishService extends BaseService {
         return preview(issueId, null);
     }
 
+    /** The same, at the instant the caller names, asked for by no person. */
+    @Transactional
+    public List<IssuePreviewService.Preview> preview(Integer issueId, Date at) {
+        return preview(issueId, at, null);
+    }
+
     /**
      * The same, at the instant the caller names.
      *
@@ -869,9 +886,10 @@ public class IssuePublishService extends BaseService {
      *           clock a little ahead is not refused; one at or before the period
      *           opens is refused as INVALID_INSTANT, because the window it
      *           describes is one the issue does not have.
+     * @param actor who asked for the preview, named by the issue's history
      */
     @Transactional
-    public List<IssuePreviewService.Preview> preview(Integer issueId, Date at) {
+    public List<IssuePreviewService.Preview> preview(Integer issueId, Date at, User actor) {
         PublicationIssue issue = em.find(PublicationIssue.class, issueId);
         if (issue == null) {
             throw new IllegalArgumentException("no such issue: " + issueId);
@@ -929,13 +947,7 @@ public class IssuePublishService extends BaseService {
             resolution = MemberResolutionService.Resolution.curated(curated);
         }
 
-        IssueOrdering.SortSpec sort = IssueOrdering.resolveSort(
-                series.getMessageSortBy(),
-                series.getMessageSortOrder() == null ? null
-                        : IssueOrdering.Direction.valueOf(series.getMessageSortOrder().name()),
-                // The middle rung of the fallback: a series that names no sort
-                // inherits its domain's, which used to be passed as null here.
-                series.getDomain() == null ? null : series.getDomain().getMessageSortOrder());
+        IssueOrdering.SortSpec sort = resolvedSort(series);
         List<IssueOrdering.Orderable> ordered = MemberResolutionService.orderFor(
                 resolution, orderablesFor(resolution.members()), sort);
 
@@ -981,6 +993,10 @@ public class IssuePublishService extends BaseService {
             fileNames.add(fileName);
         }
 
+        // Headed as the release at that same instant heads the document. The issue itself is numbered by its
+        // planned cut-off until it is stamped, and that week, year and name can be others.
+        PublicationIssue asReleased = shape.asReleasedAt(issue, series, nameStamp);
+
         // The requests, built HERE -- the value objects read entities, so they are
         // made on the thread that holds the persistence context. The renders that
         // follow touch nothing but what the requests carry.
@@ -988,7 +1004,7 @@ public class IssuePublishService extends BaseService {
         List<PublicationIssueDesc> rendered = new ArrayList<>();
         for (PublicationIssueDesc desc : issue.getDescs()) {
             rendered.add(desc);
-            requests.add(renderRequest(issue, series, ordered, members, desc.getLang(),
+            requests.add(renderRequest(issue, asReleased, series, ordered, members, desc.getLang(),
                     renderGroups(ordered, sourceByUid, sourceIssueIds, desc.getLang()), separatePageIds));
         }
 
@@ -998,7 +1014,7 @@ public class IssuePublishService extends BaseService {
         List<IssuePreviewService.Preview> out = new ArrayList<>();
         for (int i = 0; i < documents.size(); i++) {
             out.add(previews.record(issue, rendered.get(i).getLang(), fileNames.get(i),
-                    documents.get(i).bytes(), documents.get(i).notPrinted()));
+                    documents.get(i).bytes(), documents.get(i).notPrinted(), actor));
         }
         return out;
     }
@@ -1052,6 +1068,13 @@ public class IssuePublishService extends BaseService {
      */
     private List<String> writeFiles(PublicationIssue issue, PublicationSeries series,
                             List<IssueOrdering.Orderable> ordered, Date stamp) {
+        // An uploaded publication's document is what was uploaded, whatever report its series still names. Where one
+        // file serves every language the others have none of their own, and one must not be generated for them: from the
+        // release on they name that file themselves, so no later change of the publication takes it away.
+        if (series.getContentMode() == ContentMode.UPLOADED_FILE) {
+            IssueDocuments.nameTheOneFileInEveryLanguage(issue);
+            return List.of();
+        }
         if (EffectiveReport.idOf(issue, series) == null) {
             // A query-backed series with no report has nothing to render and no
             // bytes to fall back on, so returning quietly here left it PUBLISHED
@@ -1068,10 +1091,12 @@ public class IssuePublishService extends BaseService {
 
         // Resolve every destination before rendering or writing. Stored names
         // alone miss collisions between an override and another language's
-        // pattern, and uploaded replacements share this directory too.
+        // pattern, and uploaded replacements share this directory too. Languages
+        // that share an uploaded file have one path between them, and nothing is
+        // written there.
         Map<String, String> namesByLang = new LinkedHashMap<>();
         Map<String, String> pathsByLang = new LinkedHashMap<>();
-        Set<String> destinations = new LinkedHashSet<>();
+        Map<String, Boolean> writtenByPath = new LinkedHashMap<>();
         for (PublicationIssueDesc desc : issue.getDescs()) {
             String name = desc.isFileSourceSticky()
                     ? desc.getFileName() : fileNameFor(issue, series, desc, stamp);
@@ -1083,8 +1108,10 @@ public class IssuePublishService extends BaseService {
                     ? desc.getFilePath() : issue.getRepoPath() + "/" + name;
             namesByLang.put(desc.getLang(), name);
             pathsByLang.put(desc.getLang(), filePath);
-            if (filePath != null && !destinations.add(
-                    String.valueOf(RepoPaths.normalize(filePath)).toLowerCase(Locale.ROOT))) {
+            boolean written = !desc.isFileSourceSticky();
+            Boolean writtenBefore = filePath == null ? null : writtenByPath.put(
+                    String.valueOf(RepoPaths.normalize(filePath)).toLowerCase(Locale.ROOT), written);
+            if (writtenBefore != null && (written || writtenBefore)) {
                 throw new IssueLifecycleService.TransitionRefusedException("FILE_NAME_NOT_DISTINCT",
                         "every language must have its own document path; '" + filePath
                                 + "' would be overwritten by another language");
@@ -1121,7 +1148,7 @@ public class IssuePublishService extends BaseService {
                 continue; // an uploaded replacement is not regenerated over
             }
             rendered.add(desc);
-            requests.add(renderRequest(issue, series, ordered, members, desc.getLang(),
+            requests.add(renderRequest(issue, issue, series, ordered, members, desc.getLang(),
                     renderGroups(ordered, sourceByUid, sourceIssueIds, desc.getLang()), separatePageIds));
         }
 
@@ -1178,6 +1205,18 @@ public class IssuePublishService extends BaseService {
     }
 
     /**
+     * The sort of a series' documents: its own, else its domain's, else by area. The order of the
+     * messages and the area headings of the document both read it here.
+     */
+    private static IssueOrdering.SortSpec resolvedSort(PublicationSeries series) {
+        return IssueOrdering.resolveSort(
+                series.getMessageSortBy(),
+                series.getMessageSortOrder() == null ? null
+                        : IssueOrdering.Direction.valueOf(series.getMessageSortOrder().name()),
+                series.getDomain() == null ? null : series.getDomain().getMessageSortOrder());
+    }
+
+    /**
      * The render request for one language: the frozen, ordered members as
      * MessageVos, the series' print settings, and the report parameters with
      * the issue's own numbers injected. Week, year and edition are never typed
@@ -1187,8 +1226,13 @@ public class IssuePublishService extends BaseService {
      * configured language from the same rows and reading them per language was
      * paying for the same issue twice. The value objects are still built per
      * language: the descs are filtered by it.
+     *
+     * @param issue    whose report and report parameters are used
+     * @param numbered whose numbers and name head the document: the issue itself once it is stamped, and for a
+     *                 preview its copy as a release would leave it, which holds no report and no parameters
      */
-    private IssueRenderService.RenderRequest renderRequest(PublicationIssue issue, PublicationSeries series,
+    private IssueRenderService.RenderRequest renderRequest(PublicationIssue issue, PublicationIssue numbered,
+                                                           PublicationSeries series,
                                                            List<IssueOrdering.Orderable> ordered,
                                                            Map<String, Message> members, String lang,
                                                            List<IssueRenderService.RenderGroup> groups,
@@ -1244,8 +1288,8 @@ public class IssuePublishService extends BaseService {
         // unattended one, where the container's zone would answer instead. The
         // renderer applies it to the rendering, not only as a template value.
         params.put("timeZone", series.cutoffZone().getId());
-        params.put("week", PrintedNumbering.printedWeek(issue));
-        params.put("weekTo", PrintedNumbering.printedWeekTo(issue));
+        params.put("week", PrintedNumbering.printedWeek(numbered));
+        params.put("weekTo", PrintedNumbering.printedWeekTo(numbered));
         // The issue's weeks as the series' name pattern writes them in this language,
         // in the name the series suggests for the issue ("36" under
         // "Uge ${week}, ${year}", "36 og 37" under "Uge ${week} og ${weekTo}", "36+37"
@@ -1255,13 +1299,15 @@ public class IssuePublishService extends BaseService {
         // their heading and page header (IssueNaming.weeksText). Reserved by S-23 as
         // the four above are, and put over a parameter of the same name that a row
         // stored before the rule still holds.
-        params.put("weeks", PrintedNumbering.printedWeeks(issue, lang));
-        params.put("year", PrintedNumbering.printedYear(issue));
-        params.put("edition", issue.getEdition());
-        params.put("yearNumber", issue.getYear());
-        params.put("weekNumber", issue.getWeek());
+        params.put("weeks", PrintedNumbering.printedWeeks(numbered, lang));
+        params.put("year", PrintedNumbering.printedYear(numbered));
+        params.put("edition", numbered.getEdition());
+        params.put("yearNumber", numbered.getYear());
+        params.put("weekNumber", numbered.getWeek());
 
-        boolean areaHeadings = "AREA".equalsIgnoreCase(series.getMessageSortBy());
+        // The sort the messages were ordered by, not the series' own value, which is
+        // empty where the series leaves the order to its domain.
+        boolean areaHeadings = resolvedSort(series).sortBy() == IssueOrdering.SortBy.AREA;
 
         return new IssueRenderService.RenderRequest(
                 EffectiveReport.idOf(issue, series),
@@ -1271,7 +1317,7 @@ public class IssuePublishService extends BaseService {
                 series.getPageOrientation() == null ? null : series.getPageOrientation().name(),
                 series.getMapThumbnails(),
                 areaHeadings,
-                captionFor(issue, series, lang),
+                captionFor(numbered, series, lang),
                 params,
                 groups,
                 separatePageIds);
@@ -1631,14 +1677,19 @@ public class IssuePublishService extends BaseService {
      * replace a withdrawn one whose stamp lay a few hours later got a window
      * ending at that stamp, so the period it was created to cover stayed empty on
      * the public site while the row said PUBLISHED.
+     *
+     * NOR DOES THE ISSUE A NEW EDITION REPLACES, where issues tile: it is of the
+     * same period, and {@link #takeOverFromReplaced} ends its window instead.
      */
     private void capSelfAgainstSuccessor(PublicationIssue issue, PublicationSeries series, User actor) {
         List<PublicationIssue> laters = em.createQuery(
                         "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
+                                + "AND i.id NOT IN :own "
                                 + "AND i.cutoffStampedAt > :stamp ORDER BY i.cutoffStampedAt ASC",
                         PublicationIssue.class)
                 .setParameter("s", series)
                 .setParameter("st", COVERING_STATUSES)
+                .setParameter("own", IssueLifecycleService.ofTheSamePeriod(issue))
                 .setParameter("stamp", issue.getCutoffStampedAt())
                 .setMaxResults(1)
                 .getResultList();
@@ -1651,7 +1702,37 @@ public class IssuePublishService extends BaseService {
     }
 
     /**
-     * Step 13. Cap the predecessor at this stamp minus one millisecond.
+     * Step 13 for a new edition, where issues tile, whose cut-off is not after that of the issue it replaces.
+     *
+     * The replaced issue was the current one until now, and its window opened at or after the edition's cut-off, so
+     * no cut-off can part the two: the hand-over is the moment of the release. A replaced issue whose window has
+     * ended, or was given an end by hand, keeps it. The issue before the two was capped by the replaced one.
+     *
+     * @return whether this was such an edition, so the caller has no predecessor to cap
+     */
+    private boolean takeOverFromReplaced(PublicationIssue issue, PublicationSeries series, Date stamp, User actor) {
+        PublicationIssue replaced = issue.getSupersedes();
+        if (replaced == null || !IssueLifecycleService.tiles(series) || replaced.getStatus() != IssueStatus.PUBLISHED
+                || replaced.getCutoffStampedAt() == null || stamp.after(replaced.getCutoffStampedAt())) {
+            return false;
+        }
+        Date released = issue.getPublishedAt();
+        Date ends = replaced.getPublicTo();
+        boolean setByHand = replaced.getPublicWindowSource() == PublicWindowSource.MANUAL;
+        if (ends == null || (!setByHand && !ends.before(released))) {
+            Date cappedAt = new Date(released.getTime() - 1);
+            replaced.setPublicTo(cappedAt);
+            if (issue.getPublicWindowSource() != PublicWindowSource.MANUAL) {
+                issue.setPublicFrom(released);
+            }
+            audit.visibilityCapped(replaced, actor, cappedAt, issue);
+        }
+        return true;
+    }
+
+    /**
+     * Step 13. Cap the predecessor, and every other earlier issue whose window still has no end, at this stamp
+     * minus one millisecond.
      *
      * A predecessor whose window was set by hand AND already has an end is left
      * alone -- somebody decided that. One with a NULL end is capped regardless,
@@ -1662,11 +1743,35 @@ public class IssuePublishService extends BaseService {
      * window a row still holds rather than about the period it covers. Skipping it
      * would carry the search back to the published issue before and re-open that
      * older window across the withdrawn period.
+     *
+     * WHERE ISSUES TILE, AN ISSUE THAT HAS BEEN REPLACED DOES NOT COUNT, although its cut-off may be
+     * the later one or the same: its window ended when the edition took over, and
+     * the edition is the one that still has to be closed.
+     *
+     * THE PREDECESSOR IS NOT ALWAYS THE ONLY OPEN WINDOW. A withdrawn edition may have a later cut-off than the
+     * published one that took its place, or the same. So every window without an end is closed, on whatever row it
+     * stands: that can only end a window, never re-open one. A retired row is included because putting it back
+     * keeps the window it has.
      */
     private void capPredecessor(PublicationIssue issue, PublicationSeries series, Date stamp, User actor) {
+        List<PublicationIssue> toCap = new ArrayList<>(em.createQuery(
+                        "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
+                                + "AND i.cutoffStampedAt < :stamp AND i.publicTo IS NULL "
+                                + "ORDER BY i.cutoffStampedAt DESC, i.id DESC",
+                        PublicationIssue.class)
+                .setParameter("s", series)
+                .setParameter("st", WINDOWED_STATUSES)
+                .setParameter("stamp", stamp)
+                .getResultList());
+
+        String notReplaced = !IssueLifecycleService.tiles(series) ? ""
+                : "AND NOT EXISTS (SELECT e.id FROM PublicationIssue e WHERE e.supersedes = i "
+                        + "AND e.status IN :st AND e.id <> " + issue.getId() + " AND e.cutoffStampedAt < :stamp) ";
         List<PublicationIssue> earlier = em.createQuery(
                         "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
-                                + "AND i.cutoffStampedAt < :stamp ORDER BY i.cutoffStampedAt DESC",
+                                + "AND i.cutoffStampedAt < :stamp "
+                                + notReplaced
+                                + "ORDER BY i.cutoffStampedAt DESC, i.id DESC",
                         PublicationIssue.class)
                 .setParameter("s", series)
                 .setParameter("st", WINDOWED_STATUSES)
@@ -1674,125 +1779,28 @@ public class IssuePublishService extends BaseService {
                 .setMaxResults(1)
                 .getResultList();
 
-        if (earlier.isEmpty()) {
-            return;
-        }
-        PublicationIssue predecessor = earlier.get(0);
-        boolean manuallyClosed = predecessor.getPublicWindowSource() == PublicWindowSource.MANUAL
-                && predecessor.getPublicTo() != null;
-        if (!manuallyClosed) {
-            Date cappedAt = new Date(stamp.getTime() - 1);
-            predecessor.setPublicTo(cappedAt);
-            em.merge(predecessor);
-            audit.visibilityCapped(predecessor, actor, cappedAt, issue);
+        // A predecessor without an end is in the list already, whoever opened its window
+        earlier.stream()
+                .filter(i -> i.getPublicTo() != null && i.getPublicWindowSource() != PublicWindowSource.MANUAL)
+                .forEach(toCap::add);
+
+        Date cappedAt = new Date(stamp.getTime() - 1);
+        for (PublicationIssue capped : toCap) {
+            capped.setPublicTo(cappedAt);
+            em.merge(capped);
+            audit.visibilityCapped(capped, actor, cappedAt, issue);
         }
     }
 
     /**
-     * Step 14. Create the next issue, but only when all three clauses hold.
-     *
-     * A CADENCE IS THE AUTOMATION. A series that says it comes out every week and
-     * is still active opens its next issue when one publishes, and that is true
-     * whether its issues tile or overlap: an in-force publication comes out to a
-     * schedule exactly as an interval-based one does, and the only difference is
-     * what its next issue's period looks like once it exists.
-     *
-     * Tiling used to be a fourth clause here, and the reasoning was about the
-     * SHAPE rather than about whether anything was due -- an IN_FORCE_AT_CUTOFF
-     * issue has no lower bound to chain to. That is still true and is handled
-     * below by not writing one: the successor of an in-force issue carries no
-     * interval start at all, and the shaping derives its close from the cut-off
-     * just stamped plus one cadence period. Left as a clause it meant the two
-     * largest weekly publications in the estate opened nothing when they
-     * released, and somebody had to notice and create next week's issue by hand
-     * every week, forever.
+     * Step 14. Create the next issue, but only when one is due: {@link IssueSuccession} holds the rule, and the
+     * release dialog asks it too, so what the dialog promises is what happens here.
      */
     private PublicationIssue createSuccessorIfDue(PublicationIssue issue, PublicationSeries series, Date stamp) {
-        boolean hasCadence = series.getCadence() != null && series.getCadence() != SeriesCadence.NONE;
-        boolean active = series.getStatus() == SeriesStatus.ACTIVE;
-        boolean autoCreate = series.getNextIssueCreation() == NextIssueCreation.AUTO_ON_PUBLISH;
-
-        if (!(hasCadence && active && autoCreate)) {
+        if (!succession.opensNext(issue, series, stamp)) {
             return null;
         }
-
-        // NOTHING IS DUE WHEN SOMETHING IS ALREADY THERE, and this is not a
-        // concurrency guard -- it is the ordinary outcome of recovering a missing
-        // week. Publishing a recovered 2024 issue would otherwise mint a second
-        // OPEN issue opening at the 2024 stamp, beside the real current one, and
-        // the editor's publication panel then reports every message published
-        // since as a live member of a two-year-old period.
-        //
-        // Both cases are "already there": a later issue means the chain has moved
-        // past this stamp, and an OPEN issue means the next one exists and is
-        // still being worked on.
-        Long ahead = em.createQuery(
-                        "SELECT COUNT(i) FROM PublicationIssue i WHERE i.series = :s AND i.id <> :self "
-                                + "AND (i.status = :open OR i.cutoffStampedAt > :stamp)", Long.class)
-                .setParameter("s", series)
-                .setParameter("self", issue.getId() == null ? -1 : issue.getId())
-                .setParameter("open", IssueStatus.OPEN)
-                .setParameter("stamp", stamp)
-                .getSingleResult();
-        if (ahead > 0) {
-            return null;
-        }
-
-        PublicationIssue next = new PublicationIssue();
-        next.setSeries(series);
-        next.setPublicId(java.util.UUID.randomUUID().toString());
-        next.setRepoPath("publications/" + next.getPublicId());
-        next.setStatus(IssueStatus.OPEN);
-        // Chained off the STAMP, not a nominal plus-one-period. That chaining is
-        // what removes the drift the nominal calculation accumulated.
-        //
-        // ONLY WHERE THE PERIODS TILE. An in-force issue says what stood at one
-        // instant, so it has one bound and the create path refuses a second; its
-        // successor therefore opens with no start at all, and the shaping below
-        // reads the instant just stamped as the anchor to measure its close from.
-        if (series.getTimeRelation() != null && series.getTimeRelation().tiles()) {
-            next.setIntervalFrom(stamp);
-            next.setIntervalFromSource(IntervalBoundSource.STAMPED);
-        } else {
-            // THE SAME CHAINING, expressed on the only bound this issue has.
-            //
-            // A tiling successor pins itself to the stamp by writing it as the
-            // lower bound, and the shaping then closes it one period on. An
-            // in-force successor has no lower bound to write, so writing nothing
-            // would leave the shaping to go looking for a neighbour to measure
-            // from -- and the newest neighbour is not necessarily the issue just
-            // published: a sibling that was never released carries no stamp and a
-            // nominal close that can sit later than this one, and the guard above
-            // lets it through because it is neither open nor stamped ahead. The
-            // close is therefore computed here, from the instant just stamped, so
-            // "one period after the cut-off this release recorded" is what the
-            // successor carries rather than what a query happened to return.
-            long period = GapDetection.periodMillisOf(series.getCadence().name(),
-                    series.cutoffZone(), stamp);
-            if (period > 0) {
-                next.setIntervalTo(new Date(stamp.getTime() + period));
-                next.setIntervalToSource(IntervalBoundSource.NOMINAL);
-            }
-        }
-
-        // One desc row per configured language, exactly as a hand-created issue
-        // gets. This chain built none at all, so the issue an admin finds waiting
-        // for them every week was the one issue with no name -- blank in every list
-        // that shows it -- and with no per-language row for its file name either,
-        // which is the failure the create path documents as surfacing at upload
-        // time as "no such language".
-        for (String lang : series.getLanguages()) {
-            next.createDesc(lang);
-        }
-
-        // The same shaping a hand-created issue gets, from the same helper: the
-        // nominal close one cadence period on, the numbers that close derives, and
-        // the per-language names. Without it the successor an admin finds every
-        // week has no effective cut-off, sorts below every dated issue in its own
-        // series, and the gap detector proposes a MISSING row for the very period
-        // it covers.
-        shape.apply(next, series, stamp);
-
+        PublicationIssue next = succession.nextAfter(series, stamp);
         em.persist(next);
         return next;
     }
@@ -1851,6 +1859,11 @@ public class IssuePublishService extends BaseService {
                     if (issue.getStatus() != IssueStatus.OPEN) {
                         throw new IssueLifecycleService.TransitionRefusedException("ISSUE_NOT_OPEN",
                                 "only an open issue can be published; this one is " + issue.getStatus());
+                    }
+                    if (series.isOneOff()) {
+                        List<SeriesValidator.FieldError> errors = seriesService.activationErrorsOf(series);
+                        throw new IssueLifecycleService.TransitionRefusedException("SERIES_INVALID",
+                                errors.size() + " rule(s) fail: " + errors, errors);
                     }
                     throw new IssueLifecycleService.TransitionRefusedException("SERIES_NOT_ACTIVE",
                             "'" + series.getSeriesId() + "' is " + series.getStatus()

@@ -37,6 +37,9 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
  * One series' issue list: the rows that exist, the periods that do not, and
@@ -298,8 +301,8 @@ public class IssueListService {
      * TWO CASES, AND THEY ARE THE SAME INSTANT SEEN FROM EITHER SIDE.
      *
      * An unreleased issue of a cadenced series expects to open at its own planned
-     * cut-off -- the interval bound the shaping already gave it -- and to close one
-     * cadence period later. A series with no cadence has no period to add, so it
+     * cut-off -- the interval bound the shaping already gave it -- and to close at
+     * the next one the schedule names. A series with no cadence has no period to add, so it
      * gets neither: a one-off's window is a decision somebody makes, not one that
      * follows from a rhythm, and the one-off screens let it be prepared by hand.
      *
@@ -313,6 +316,12 @@ public class IssueListService {
      * so an unreleased one expects exactly that, and a released one expects no end
      * from its successor -- its own release closed its window.
      *
+     * WHERE TWO ISSUES SHARE A CUT-OFF, the one that stands there counts ({@link IssueShape#issueClosingAt}),
+     * as it does for the issue a new one is chained from: the edition and not the issue it replaced.
+     *
+     * A CUT-OFF WHERE ONLY WITHDRAWN ISSUES CLOSED IS PASSED OVER, for an issue whose window has no end: the next
+     * release ends it. One whose window has an end keeps that: it ended at the issue withdrawn since.
+     *
      * SYNTHESIZED ROWS GET NOTHING. A period with no issue has nothing planned
      * about it; what it offers is a retro-create, not a forecast.
      */
@@ -323,24 +332,29 @@ public class IssueListService {
         // is the whole question this asks.
         //
         // OVER THE ROWS THE CALLER HAS, which for a paged request is that page.
-        // Both rows this concerns are the two newest of the series, so they are on
+        // The rows this concerns are the newest of the series, so they are on
         // page 0 together and a pager cannot separate them; a page deeper in the
         // archive has no unreleased row on it and nothing to forecast.
+        boolean compilation = IssuePublishService.compiles(series);
+        Set<Integer> replaced = replacedByAReleasedEdition(series, issues);
         List<PublicationIssue> dated = new ArrayList<>();
         for (PublicationIssue issue : issues) {
-            if (issue.effectiveCutoff() != null) {
+            // An issue whose window ended when a new edition took over is not
+            // waiting for the next issue, whatever its cut-off says.
+            if (issue.getPublicTo() != null && replaced.contains(issue.getId())) {
+                continue;
+            }
+            // A new edition for the period of the issue it replaces is nobody's
+            // successor at its planned cut-off: that instant is where the replaced
+            // issue's own window opened.
+            if (issue.effectiveCutoff() != null && (compilation || !sharesTheReplacedCutoff(issue))) {
                 dated.add(issue);
             }
         }
-        dated.sort(Comparator.comparing(PublicationIssue::effectiveCutoff)
-                .thenComparing(i -> i.getPublicId() == null ? "" : i.getPublicId()));
+        TreeMap<Long, List<PublicationIssue>> byCutoff = dated.stream()
+                .collect(Collectors.groupingBy(i -> i.effectiveCutoff().getTime(), TreeMap::new, Collectors.toList()));
 
-        ZoneId zone = series.cutoffZone();
-        String cadence = series.getCadence() == null ? null : series.getCadence().name();
-        boolean compilation = IssuePublishService.compiles(series);
-
-        for (int i = 0; i < dated.size(); i++) {
-            PublicationIssue issue = dated.get(i);
+        for (PublicationIssue issue : dated) {
             SystemPublicationIssueVo vo = rows.get(issue.getPublicId());
             if (vo == null) {
                 continue;
@@ -362,27 +376,54 @@ public class IssueListService {
 
             if (issue.getStatus() == IssueStatus.OPEN) {
                 Date planned = issue.effectiveCutoff();
-                // Measured around the issue's OWN cut-off, because a month and a
-                // year are not fixed lengths and the period wanted is the one this
-                // edition sits in.
-                long period = GapDetection.periodMillisOf(cadence, zone, planned);
-                if (period > 0) {
+                Date following = CutoffSchedule.nextAfter(series, planned);
+                if (following != null) {
                     vo.setExpectedPublicFrom(planned);
-                    vo.setExpectedPublicTo(new Date(planned.getTime() + period));
+                    vo.setExpectedPublicTo(following);
                 }
                 continue;
             }
 
             // Only a PUBLISHED row is the current edition. A retired one is off the
             // public list already, so nothing is waiting to take it over.
-            if (issue.getStatus() != IssueStatus.PUBLISHED || i + 1 >= dated.size()) {
+            Date cutoff = issue.effectiveCutoff();
+            if (issue.getStatus() != IssueStatus.PUBLISHED
+                    || IssueShape.issueClosingAt(byCutoff.get(cutoff.getTime()), cutoff) != issue) {
                 continue;
             }
-            PublicationIssue successor = dated.get(i + 1);
-            if (successor.getStatus() == IssueStatus.OPEN) {
+            PublicationIssue successor = null;
+            for (Map.Entry<Long, List<PublicationIssue>> later
+                    : byCutoff.tailMap(cutoff.getTime(), false).entrySet()) {
+                successor = IssueShape.issueClosingAt(later.getValue(), new Date(later.getKey()));
+                // Past a cut-off where only withdrawn issues closed, a release ends a window that has no end
+                if (successor != null || issue.getPublicTo() != null) {
+                    break;
+                }
+            }
+            if (successor != null && successor.getStatus() == IssueStatus.OPEN) {
                 vo.setExpectedPublicTo(successor.effectiveCutoff());
             }
         }
+    }
+
+    /**
+     * The ids of the issues a released edition took over from, where issues tile. An edition withdrawn since still
+     * counts: the replaced issue's window ended when the edition was released, and the withdrawal gave it no other.
+     */
+    private static Set<Integer> replacedByAReleasedEdition(PublicationSeries series, List<PublicationIssue> issues) {
+        if (!IssueLifecycleService.tiles(series)) {
+            return Set.of();
+        }
+        return issues.stream()
+                .filter(i -> i.getStatus() != IssueStatus.OPEN && i.getSupersedes() != null)
+                .map(i -> i.getSupersedes().getId())
+                .collect(Collectors.toSet());
+    }
+
+    /** Whether this is an open new edition planned to close no later than the issue it replaces did. */
+    private static boolean sharesTheReplacedCutoff(PublicationIssue issue) {
+        Date replaced = issue.getSupersedes() == null ? null : issue.getSupersedes().effectiveCutoff();
+        return issue.getStatus() == IssueStatus.OPEN && replaced != null && !issue.effectiveCutoff().after(replaced);
     }
 
     /**
@@ -413,12 +454,12 @@ public class IssueListService {
         GapDetection.Gate gate = GapDetection.gate(series.getTimeRelation(), cadence,
                 series.getStatus() == SeriesStatus.ACTIVE, dormant, periodMillis);
 
-        // The rows themselves are stepped period by period in the zone, by the
-        // cadence, not tiled with the one length measured above: a week or a day
-        // that holds a clock change is an hour off its neighbours, so that length
-        // would move every row that is not the newest issue's own period.
+        // The rows themselves are stepped period by period along the series'
+        // schedule, not tiled with the one length measured above: that length would
+        // carry a late release into every row after it, and be an hour off in a week
+        // or a day that holds a clock change.
         return new Synthesis(gate, GapSynthesis.synthesize(gate, series.getSeriesId(),
-                ascending(issues), cadence, zone, IssueShape.yearBasisOf(series),
+                ascending(issues), from -> CutoffSchedule.nextAfter(series, from), zone, IssueShape.yearBasisOf(series),
                 patternsOf(series), series.getFirstIssueStartsAt(), now), zone, periodMillis);
     }
 

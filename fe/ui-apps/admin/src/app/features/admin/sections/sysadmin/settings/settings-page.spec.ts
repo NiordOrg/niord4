@@ -1,15 +1,18 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import { Setting } from '../../../services/api/settings-api.service';
+import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { SettingsPage } from './settings-page';
-import { SettingEditorModel } from './setting-editor';
+import { SettingEditor, type SettingEditorModel } from './setting-editor';
 
 interface PageInternals {
   search: () => string;
@@ -18,7 +21,7 @@ interface PageInternals {
   editorModel: () => SettingEditorModel | undefined;
   listValue: (setting: Setting) => string;
   editSetting: (setting: Setting) => void;
-  onEditorSaved: () => void;
+  onEditorSaved: (saved: unknown) => void;
   onEditorClosed: () => void;
   onImportClosed: () => void;
 }
@@ -125,7 +128,7 @@ describe('SettingsPage', () => {
     expect(page.filtered()[0].value).toBe('original');
   });
 
-  it('a successful editor save closes the drawer and refetches (no success toast)', () => {
+  it('a successful editor save closes the drawer and refetches', () => {
     const notifications = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
     const { page, httpTesting } = setup(notifications);
     flushInitial(httpTesting);
@@ -133,9 +136,8 @@ describe('SettingsPage', () => {
     page.editSetting({ key: 'k', type: 'String', value: 'v' });
     expect(page.editorModel()).toBeDefined();
 
-    page.onEditorSaved();
+    page.onEditorSaved(page.editorModel());
     expect(page.editorModel()).toBeUndefined(); // drawer closed
-    expect(notifications.success).not.toHaveBeenCalled(); // no success toast
     TestBed.tick();
     httpTesting.expectOne('/rest/settings/editable-settings').flush([]); // refetch
   });
@@ -189,5 +191,19 @@ describe('SettingsPage', () => {
     page.onImportClosed();
     TestBed.tick();
     httpTesting.expectOne('/rest/settings/editable-settings').flush([]);
+  });
+
+  it('the import links to its job page', () => {
+    const { fixture, httpTesting } = setup();
+    flushInitial(httpTesting);
+    const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
+      .componentInstance as JsonImportDialog;
+    expect(dialog.jobLink()).toBe('/sysadmin/batch/settings-import');
+  });
+
+  it('a save of an entry opened before keeps the open one', () => {
+    const { fixture, httpTesting } = setup();
+    flushInitial(httpTesting);
+    expectPageKeepsTheOpenEntry(fixture, SettingEditor);
   });
 });

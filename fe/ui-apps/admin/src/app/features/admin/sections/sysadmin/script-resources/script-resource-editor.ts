@@ -20,6 +20,7 @@ import {
   ScriptResource,
   ScriptResourcesApiService,
 } from '../../../services/api/script-resources-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { ScriptResourceHistoryDialog } from './script-resource-history-dialog';
 
 export interface ScriptResourceEditorModel {
@@ -55,9 +56,11 @@ const PATH_PATTERN: Record<ScriptResource['type'], RegExp> = {
 export class ScriptResourceEditor {
   private readonly api = inject(ScriptResourcesApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
 
   readonly model = input.required<ScriptResourceEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<ScriptResourceEditorModel>();
   readonly closed = output<void>();
 
   private readonly historyDialog = viewChild.required(ScriptResourceHistoryDialog);
@@ -149,11 +152,17 @@ export class ScriptResourceEditor {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.scriptResources.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
-      error: () => {
-        this.saving.set(false);
-        this.notifications.error('admin.scriptResources.toast.saveError');
+      error: (error: unknown) => {
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
+        this.refusals.tell(
+          error,
+          'admin.scriptResources.toast.saveRefused',
+          'admin.scriptResources.toast.saveError',
+          this.model() === model ? undefined : resource.path,
+        );
       },
     });
   }

@@ -32,6 +32,7 @@ import {
   MessageReportsAdminApiService,
   SystemMessageReport,
 } from '../../../services/api/message-reports-admin-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 
 export interface ReportEditorModel {
   readonly mode: 'add' | 'edit';
@@ -48,11 +49,20 @@ interface ReportFormModel {
   params: string;
 }
 
+/** Why `raw` cannot be saved, as a text key: the server takes a JSON object, or nothing at all. */
+function jsonObjectError(raw: string): string | undefined {
+  if (!jsonStringValid(raw)) return 'admin.reports.field.jsonError';
+  const value = formStringToJsonObject(raw);
+  return value === null || (typeof value === 'object' && !Array.isArray(value))
+    ? undefined
+    : 'admin.reports.field.jsonNoObject';
+}
+
 /**
  * Create/edit print-report form in the shared drawer. `reportId` is immutable on
  * edit; the template path uses the shared single-path picker (FM-only); domains is
- * a multiselect (empty = all); `properties`/`params` are JSON editors (parse-
- * validated, Save-gated); a test-print row prints messages of a chosen tag using
+ * a multiselect (empty = all); `properties`/`params` are JSON editors (an
+ * object or empty, Save-gated); a test-print row prints messages of a chosen tag using
  * the in-edit (possibly unsaved) report.
  */
 @Component({
@@ -73,9 +83,11 @@ export class ReportEditor {
   private readonly api = inject(MessageReportsAdminApiService);
   private readonly printService = inject(MessagePrintService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
 
   readonly model = input.required<ReportEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<ReportEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -108,10 +120,8 @@ export class ReportEditor {
       : 'admin.reports.editor.addTitle',
   );
 
-  protected readonly propertiesInvalid = computed(
-    () => !jsonStringValid(this.formModel().properties),
-  );
-  protected readonly paramsInvalid = computed(() => !jsonStringValid(this.formModel().params));
+  protected readonly propertiesError = computed(() => jsonObjectError(this.formModel().properties));
+  protected readonly paramsError = computed(() => jsonObjectError(this.formModel().params));
 
   /**
    * Net change against the opened values. Signal Forms' `dirty` tracks user
@@ -127,8 +137,8 @@ export class ReportEditor {
     () =>
       !this.changed() ||
       this.form().invalid() ||
-      this.propertiesInvalid() ||
-      this.paramsInvalid() ||
+      this.propertiesError() !== undefined ||
+      this.paramsError() !== undefined ||
       this.saving(),
   );
 
@@ -184,11 +194,17 @@ export class ReportEditor {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.reports.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
-      error: () => {
-        this.saving.set(false);
-        this.notifications.error('admin.reports.toast.saveError');
+      error: (error: unknown) => {
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
+        this.refusals.tell(
+          error,
+          'admin.reports.toast.saveRefused',
+          'admin.reports.toast.saveError',
+          this.model() === model ? undefined : report.reportId,
+        );
       },
     });
   }

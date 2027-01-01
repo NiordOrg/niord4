@@ -30,9 +30,15 @@ import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Freemarker directive for controlling line flow
+ * <p>
+ * The text becomes one line. The content of a {@code <pre>} element is the exception: its line breaks and spaces are
+ * what its author laid it out with, so they stay, except in NAVTEX text and in text wrapped to a {@code maxLength},
+ * which have lines of their own.
  */
 @SuppressWarnings("unused")
 public class LineDirective implements TemplateDirectiveModel {
@@ -40,6 +46,9 @@ public class LineDirective implements TemplateDirectiveModel {
     private static final String PARAM_MAX_LENGTH    = "maxLength";
     private static final String PARAM_CASE          = "case";
     private static final String PARAM_FORMAT        = "format";
+
+    /** A whole {@code <pre>} element, up to the first end tag */
+    private static final Pattern PRE_ELEMENT = Pattern.compile("(?is)<pre(?:\\s[^>]*)?>.*?</pre\\s*>");
 
     /**
      * {@inheritDoc}
@@ -86,11 +95,7 @@ public class LineDirective implements TemplateDirectiveModel {
                 s = s.replaceAll("(?i)\\s+the\\s+", " ");
             }
 
-            s = s.replace("\n", " ")
-                .replace("\r", " ")
-                .replaceAll("\\s+", " ").trim()
-                .replace(" ,", ",")
-                .replace(" .", ".");
+            s = (maxLength == -1 ? toOneLineOutsidePre(s) : toOneLine(s)).trim();
 
             if (upperCase) {
                 s = s.toUpperCase();
@@ -113,5 +118,24 @@ public class LineDirective implements TemplateDirectiveModel {
         } else {
             throw new TemplateModelException("missing body");
         }
+    }
+
+    /** Makes the text one line, with single spaces and none before a comma or a period */
+    private static String toOneLine(String s) {
+        return s.replaceAll("\\s+", " ")
+                .replace(" ,", ",")
+                .replace(" .", ".");
+    }
+
+    /** Makes the text one line, but keeps every {@code <pre>} element as it is written */
+    private static String toOneLineOutsidePre(String s) {
+        StringBuilder result = new StringBuilder();
+        Matcher pre = PRE_ELEMENT.matcher(s);
+        int end = 0;
+        while (pre.find()) {
+            result.append(toOneLine(s.substring(end, pre.start()))).append(pre.group());
+            end = pre.end();
+        }
+        return result.append(toOneLine(s.substring(end))).toString();
     }
 }

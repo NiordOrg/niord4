@@ -21,6 +21,7 @@ import { routes } from './app.routes';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { authTokenInterceptor } from './core/interceptors/auth-token.interceptor';
 import { niordDomainInterceptor } from './core/interceptors/niord-domain.interceptor';
+import { strictQueryInterceptor } from './core/interceptors/strict-query.interceptor';
 import { APP_CONFIG } from './core/config/app-config.token';
 import {
   createRuntimeConfig,
@@ -39,6 +40,10 @@ import { AuthService } from './core/auth/services/auth.service';
 import { KEYCLOAK } from './core/auth/services/keycloak.token';
 import { createTestKeycloak, readTestAuthBundle } from './core/auth/services/test-keycloak';
 import { DomainService } from './core/domain/services/domain.service';
+import {
+  SESSION_DOMAIN_QUERY_PARAM,
+  startSessionDomain,
+} from './core/domain/services/session-domain-address';
 import { I18nTitleStrategy } from './core/main-shell/title.strategy';
 import { reportMissingChunkOnNavigationError } from './core/version/build-version.service';
 import { provideCorePromulgationRenderers } from './features/messages/promulgation/core-renderers.providers';
@@ -97,7 +102,7 @@ export const appConfig: ApplicationConfig = {
     // tab; the dialog hides it when the token is absent.
     { provide: AREA_GEOMETRY_SOURCE, useExisting: MessagesAreaGeometrySource },
     // Root ConfirmService for root-provided consumers (e.g. NamedFiltersFacade);
-    // the root <app-confirm> (mounted in messages-filter-dropdown) renders it.
+    // the root <app-confirm> (mounted in messages-tab-menu) renders it.
     // Components that re-provide their own ConfirmService mount their own <app-confirm>.
     ConfirmService,
     {
@@ -116,11 +121,13 @@ export const appConfig: ApplicationConfig = {
       },
     },
     // Services build absolute backend URLs themselves (apiBaseUrl from AppConfig);
-    // both interceptors recognize them via `isNiordBackendRequest`. authTokenInterceptor
+    // the interceptors recognize them via `isNiordBackendRequest`. authTokenInterceptor
     // first so the Authorization header is on the request when niordDomainInterceptor
-    // augments it. Order between the two doesn't otherwise matter — both are idempotent
-    // header-attach interceptors with no URL mutation.
-    provideHttpClient(withInterceptors([authTokenInterceptor, niordDomainInterceptor])),
+    // augments it. Order doesn't otherwise matter: those two attach headers, and
+    // strictQueryInterceptor only writes the query parameters in another encoding.
+    provideHttpClient(
+      withInterceptors([authTokenInterceptor, niordDomainInterceptor, strictQueryInterceptor]),
+    ),
     provideTransloco({
       config: {
         availableLangs: [
@@ -147,9 +154,10 @@ export const appConfig: ApplicationConfig = {
       const language = inject(LanguageService);
       const domainService = inject(DomainService);
       const router = inject(Router);
-      const initialPath = inject(Location).path();
+      const location = inject(Location);
+      const initialPath = location.path();
       const deepLinkDomainId =
-        router.parseUrl(initialPath).queryParamMap.get('domain') ?? undefined;
+        router.parseUrl(initialPath).queryParamMap.get(SESSION_DOMAIN_QUERY_PARAM) ?? undefined;
       return webSettingsInitializer().then(() => {
         language.configure();
         return Promise.all([
@@ -160,7 +168,7 @@ export const appConfig: ApplicationConfig = {
             ),
             { defaultValue: undefined },
           ),
-          domainService.bootstrap(deepLinkDomainId),
+          startSessionDomain(domainService, location, deepLinkDomainId),
         ]);
       });
     }),

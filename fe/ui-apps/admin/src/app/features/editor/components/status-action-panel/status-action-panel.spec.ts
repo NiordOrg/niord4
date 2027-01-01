@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
-import { of } from 'rxjs';
+import { type Observable, of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationService } from '../../../../core/notifications/notification.service';
@@ -25,6 +25,9 @@ interface SetupOptions {
   readonly kind?: MessageKind;
   readonly autoCancellationWarning?: boolean;
   readonly publishDateFrom?: string;
+  readonly areas?: Message['areas'];
+  /** The facade's `channelsWithoutText`: the ticked channels that are not stored. */
+  readonly channels?: readonly string[];
   readonly isEditor?: boolean;
   /** The sticky latch: set by any edit, even one undone since. */
   readonly dirty?: boolean;
@@ -43,19 +46,22 @@ async function setup(opts: SetupOptions = {}) {
     kind: opts.kind,
     autoCancellationWarning: opts.autoCancellationWarning,
     publishDateFrom: opts.publishDateFrom,
+    areas: opts.areas,
   } as Message);
 
   const facade = {
     isEditor: signal(opts.isEditor ?? true),
     dirty: signal(opts.dirty ?? false),
     hasUnsavedChanges: signal(opts.unsaved ?? false),
+    uploading: signal(false),
+    channelsWithoutText: signal(opts.channels ?? []),
     message,
   };
 
   const statusService = {
     busy: signal(opts.busy ?? false),
     validateForPublish: vi.fn(() => opts.valid ?? true),
-    referencedMessages: vi.fn(() => of([] as Message[])),
+    referencedMessages: vi.fn((): Observable<Message[]> => of([] as Message[])),
     verify: vi.fn(),
     delete: vi.fn(),
     publish: vi.fn(),
@@ -339,5 +345,85 @@ describe('StatusActionPanel — dispatch to the right flow', () => {
     expect(statusService.copy).toHaveBeenCalledTimes(1);
     expect(confirmNeutral).not.toHaveBeenCalled();
     expect(confirmDestructive).not.toHaveBeenCalled();
+  });
+});
+
+it('the publish dialog of the message open before does not open over the one open now', async () => {
+  const { fixture, facade, statusService } = await setup({ status: 'VERIFIED' });
+  const late = new Subject<Message[]>();
+  statusService.referencedMessages.mockReturnValueOnce(late);
+  findButton(fixture, 'publishAction')!.click();
+  facade.message.update((message) => ({ ...message, id: 'm-2' }) as Message);
+  await fixture.whenStable();
+
+  late.next([]);
+  await fixture.whenStable();
+  const internals = fixture.componentInstance as unknown as { publishVisible: () => boolean };
+  expect(internals.publishVisible()).toBe(false);
+});
+
+describe('StatusActionPanel — a warning without an area', () => {
+  const area = { id: 1 } as NonNullable<Message['areas']>[number];
+  const warning = 'editor.status.noAreaWarning';
+
+  it.each<[Message['mainType'], Message['areas'], string | undefined]>([
+    ['NW', undefined, warning],
+    ['NW', [], warning],
+    ['NW', [area], undefined],
+    ['NM', [], undefined],
+  ])('verifying a %s with the areas %j warns: %s', async (mainType, areas, expected) => {
+    const { fixture, confirmNeutral, statusService } = await setup({
+      status: 'DRAFT',
+      mainType,
+      areas,
+    });
+    findButton(fixture, 'verifyAction')!.click();
+    expect(confirmNeutral.mock.lastCall![0].warning).toBe(expected);
+    expect(statusService.verify).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[Message['mainType'], Message['areas'], boolean]>([
+    ['NW', [], true],
+    ['NW', [area], false],
+    ['NM', [], false],
+  ])('publishing a %s with the areas %j warns: %s', async (mainType, areas, expected) => {
+    const { fixture } = await setup({ status: 'VERIFIED', mainType, areas });
+    findButton(fixture, 'publishAction')!.click();
+    await fixture.whenStable();
+    const dialog = document.querySelector('.dialog-panel');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.textContent!.includes(warning)).toBe(expected);
+  });
+});
+
+describe('StatusActionPanel — a ticked channel without a text', () => {
+  const notStored = 'editor.save.channelsWithoutText';
+  const noArea = 'editor.status.noAreaWarning';
+
+  it.each<[readonly string[], Message['mainType'], string | undefined]>([
+    [['Audio'], 'NM', notStored],
+    [['Audio'], 'NW', `${noArea} ${notStored}`],
+    [[], 'NM', undefined],
+  ])('verifying with %j not stored, a %s, warns: %s', async (channels, mainType, expected) => {
+    const { fixture, confirmNeutral, statusService } = await setup({
+      status: 'DRAFT',
+      mainType,
+      channels,
+    });
+    findButton(fixture, 'verifyAction')!.click();
+    expect(confirmNeutral.mock.lastCall![0].warning).toBe(expected);
+    expect(statusService.verify).toHaveBeenCalledTimes(1);
+  });
+
+  it.each<[readonly string[], boolean]>([
+    [['Audio'], true],
+    [[], false],
+  ])('publishing with %j not stored warns: %s', async (channels, expected) => {
+    const { fixture } = await setup({ status: 'VERIFIED', channels });
+    findButton(fixture, 'publishAction')!.click();
+    await fixture.whenStable();
+    const dialog = document.querySelector('.dialog-panel');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.textContent!.includes(notStored)).toBe(expected);
   });
 });

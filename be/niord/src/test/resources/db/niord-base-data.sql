@@ -364,11 +364,11 @@ ALTER TABLE public."AudioMessagePromulgation" ENABLE TRIGGER ALL;
 
 ALTER TABLE public."Category" DISABLE TRIGGER ALL;
 
-INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (1, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 5, true, '/1/', -10, 0, 'aton.kv(''seamark:type'', ''light.*'')', NULL, NULL, NULL, 'CATEGORY', NULL);
+INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (1, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 3, true, '/1/', -10, 0, 'aton.kv(''seamark:type'', ''light.*'')', NULL, NULL, NULL, 'CATEGORY', NULL);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (2, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/1/2/', 0, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 1);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (3, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/1/3/', 0, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 1);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (4, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/1/4/', 0, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 1);
-INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (5, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 13, true, '/5/', -5, 0, 'aton.kv(''seamark:type'', ''buoy.*'') && aton.k(''seamark:light.*'')', NULL, NULL, NULL, 'CATEGORY', NULL);
+INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (5, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 7, true, '/5/', -5, 0, 'aton.kv(''seamark:type'', ''buoy.*'') && aton.k(''seamark:light.*'')', NULL, NULL, NULL, 'CATEGORY', NULL);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (6, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/5/6/', 1, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 5);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (7, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/5/7/', 1.5, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 5);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (8, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/5/8/', 2, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 5);
@@ -377,17 +377,17 @@ INSERT INTO public."Category" (id, created, updated, version, active, lineage, "
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (11, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/5/11/', 4.75, 0, '', NULL, NULL, NULL, 'TEMPLATE', 5);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (12, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/5/12/', 5, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 5);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (13, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/13/', 17, 0, NULL, NULL, NULL, NULL, 'CATEGORY', NULL);
-INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (14, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 9, true, '/14/', 0, 0, 'aton.kv(''seamark:type'', ''buoy.*'') && !aton.k(''seamark:light.*'')', NULL, NULL, NULL, 'CATEGORY', NULL);
+INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (14, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 5, true, '/14/', 0, 0, 'aton.kv(''seamark:type'', ''buoy.*'') && !aton.k(''seamark:light.*'')', NULL, NULL, NULL, 'CATEGORY', NULL);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (15, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/14/15/', -20, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 14);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (16, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/14/16/', -15, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 14);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (17, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/14/17/', -10, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 14);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (18, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/14/18/', 0, 0, '', NULL, NULL, NULL, 'TEMPLATE', 14);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (19, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/14/19/', 2, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 14);
-INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (20, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 5, true, '/20/', 0, 0, 'aton.kv(''seamark:type'', ''beacon.*'')', NULL, NULL, NULL, 'CATEGORY', NULL);
+INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (20, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 3, true, '/20/', 0, 0, 'aton.kv(''seamark:type'', ''beacon.*'')', NULL, NULL, NULL, 'CATEGORY', NULL);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (21, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/20/21/', -20, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 20);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (22, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/20/22/', -15, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 20);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (23, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/20/23/', -10, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 20);
-INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (24, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 27, true, '/24/', 1.5, 0, NULL, NULL, NULL, NULL, 'CATEGORY', NULL);
+INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (24, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 14, true, '/24/', 1.5, 0, NULL, NULL, NULL, NULL, 'CATEGORY', NULL);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (25, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/24/25/', 0, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 24);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (26, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/24/26/', 0, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 24);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (27, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/24/27/', 0, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 24);
@@ -402,10 +402,10 @@ INSERT INTO public."Category" (id, created, updated, version, active, lineage, "
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (36, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/24/36/', 11.5, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 24);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (37, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/24/37/', 16.5, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 24);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (38, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/24/38/', 26.5, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 24);
-INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (39, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 3, true, '/39/', 3.5, 0, NULL, NULL, NULL, NULL, 'CATEGORY', NULL);
+INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (39, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 2, true, '/39/', 3.5, 0, NULL, NULL, NULL, NULL, 'CATEGORY', NULL);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (40, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/39/40/', 0, 0, NULL, NULL, NULL, NULL, 'TEMPLATE', 39);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (41, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/39/41/', 0, 0, 'aton.kv(''seamark:type'', ''buoy.*|beacon.*'')', NULL, NULL, NULL, 'TEMPLATE', 39);
-INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (42, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 5, true, '/42/', 4, 0, NULL, NULL, NULL, NULL, 'CATEGORY', NULL);
+INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (42, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 3, true, '/42/', 4, 0, NULL, NULL, NULL, NULL, 'CATEGORY', NULL);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (43, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/42/43/', 0, 0, 'aton.kv(''seamark:radar_transponder:category'', ''racon'')', NULL, NULL, NULL, 'TEMPLATE', 42);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (44, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/42/44/', 0, 0, 'aton.kv(''radio_transponder:AIS'', ''yes'')', NULL, NULL, NULL, 'TEMPLATE', 42);
 INSERT INTO public."Category" (id, created, updated, version, active, lineage, "siblingSortOrder", "treeSortOrder", "atonFilter", "legacyId", "messageId", mrn, type, parent_id) VALUES (45, '2026-10-22 00:00:00', '2026-10-22 00:00:00', 1, true, '/42/45/', 0, 0, 'aton.kv(''seamark:radio_station:category'', ''dgps'')', NULL, NULL, NULL, 'TEMPLATE', 42);
@@ -4559,9 +4559,9 @@ INSERT INTO public."ScriptResource" (id, created, updated, version, content, pat
                     <#assign tocAreaHeadingId=area.id />
                     <li><a href=''#${prefix}${tocAreaHeadingId?c}''><@areaLineage area=areaHeading(area) /></a></li>
                 </#if>
-            <#elseif  tocAreaHeadingId == -9999999>
-                <li><a href=''#${prefix}${tocAreaHeadingId?c}''>${text("msg.area.general")}</a></li>
+            <#elseif  tocAreaHeadingId != -9999998>
                 <#assign tocAreaHeadingId=-9999998 />
+                <li><a href=''#${prefix}${tocAreaHeadingId?c}''>${text("msg.area.general")}</a></li>
             </#if>
         </#list>
     </ol>
@@ -4752,10 +4752,10 @@ INSERT INTO public."ScriptResource" (id, created, updated, version, content, pat
                             <@trailingDot>
                                 <#if link == true>
                                     <a href="${adminAppUrl}/messages?messageId=${ref.messageId?url(''UTF-8'')}" target="_blank" id="msg_${ref.messageId}">
-                                        ${ref.messageId}
+                                        ${ref.shortId!ref.messageId}
                                     </a>
                                 <#else>
-                                    ${ref.messageId}
+                                    ${ref.shortId!ref.messageId}
                                 </#if>
 
                                 <#if ref.type == ''REPETITION''>
@@ -4870,11 +4870,11 @@ INSERT INTO public."ScriptResource" (id, created, updated, version, content, pat
                         <td colspan="${colspan}" class="table-header"><h4 id="${prefix}${areaHeadingId?c}"><@areaLineage area=areaHeading(area) /></h4></td>
                     </tr>
                 </#if>
-            <#elseif  areaHeadings && areaHeadingId == -9999999>
+            <#elseif  areaHeadings && areaHeadingId != -9999998>
+                <#assign areaHeadingId=-9999998 />
                 <tr class="table-header-row">
                     <td colspan="${colspan}" class="table-header"><h4 id="${prefix}${areaHeadingId?c}">${text("msg.area.general")}</h4></td>
                 </tr>
-                <#assign areaHeadingId=-9999998 />
             </#if>
             <#if separatePageIds?? && separatePageIds?seq_contains(msg.id)>
                 <#assign msgClass="break-before" />
@@ -5445,9 +5445,9 @@ INSERT INTO public."ScriptResource" (id, created, updated, version, content, pat
                     <#assign tocAreaHeadingId=area.id />
                     <li><a href=''#nm${tocAreaHeadingId?c}''><@areaLineage area=areaHeading(area) /></a></li>
                 </#if>
-            <#elseif  tocAreaHeadingId == -9999999>
-                <li><a href=''#nm${tocAreaHeadingId?c}''>${text("msg.area.general")}</a></li>
+            <#elseif  tocAreaHeadingId != -9999998>
                 <#assign tocAreaHeadingId=-9999998 />
+                <li><a href=''#nm${tocAreaHeadingId?c}''>${text("msg.area.general")}</a></li>
             </#if>
         </#list>
 
@@ -5582,11 +5582,11 @@ INSERT INTO public."ScriptResource" (id, created, updated, version, content, pat
                         </td>
                     </tr>
                 </#if>
-            <#elseif  areaHeadings && areaHeadingId == -9999999>
-                <tr class="table-header-row">
-                    <td colspan="3" class="table-header"><h4 id="${areaHeadingId?c}">${text("msg.area.general")}</h4></td>
-                </tr>
+            <#elseif  areaHeadings && areaHeadingId != -9999998>
                 <#assign areaHeadingId=-9999998 />
+                <tr class="table-header-row">
+                    <td colspan="3" class="table-item"><h4 id="${areaHeadingId?c}">${text("msg.area.general")}</h4></td>
+                </tr>
             </#if>
             <tr>
                 <td class="table-item">
@@ -6632,7 +6632,7 @@ INSERT INTO public."ScriptResource" (id, created, updated, version, content, pat
         <#list message.references as ref>
             <#if ref.type == ''CANCELLATION''>
                 <@line format="navtex">
-                    ${text(''cancellation.message'',ref.messageId)}.
+                    ${text(''cancellation.message'',ref.shortId!ref.messageId)}.
                 </@line>
             </#if>
         </#list>

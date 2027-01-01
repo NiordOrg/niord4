@@ -105,6 +105,27 @@ properties. The defaults suit a database volume of 10 GiB; a larger or smaller o
 | `niord.batch.upload-limit`     | `500MB` | the files in the batch job folder, together: above it an uploaded import file or batch set is refused |
 | `niord.batch.upload-min-free`  | `256MB` | the space such an upload leaves free on the volume of the home folder                                 |
 
+The header of a request (its address, with the text of a search, the access token and the page it
+came from, together) takes at most 32 KB: `server.max-http-request-header-size`. The chart's proxy
+takes an address of up to 16 KB (`large_client_header_buffers` in its nginx configuration). Another
+proxy in front of Niord needs room for the same, or a long text filter is refused there.
+
+## The time a print or an export may take
+
+The PDF of a signed-in user's print and the zip archive of an export may each take five minutes, from
+the request to the last byte: `spring.mvc.async.request-timeout`, `5m` by default. An answer that is
+not begun by then is refused with 503, and one still being sent is cut off. The first print of a long
+list with map thumbnails takes longest, since the server makes each thumbnail the first time it is
+needed.
+
+It is a Spring property, read at the start. On the chart, add it to the value `app.javaOpts`, beside
+the options it holds, for example `-Dspring.mvc.async.request-timeout=3m`; elsewhere the environment
+variable `SPRING_MVC_ASYNC_REQUEST_TIMEOUT` sets it too. Give the unit: a bare number is
+milliseconds, and zero or a negative time means no limit at all, which is not advised. A proxy in
+front of Niord must wait as long. The chart's waits 300 seconds for an answer (`proxy_read_timeout`
+in its nginx configuration, which no chart value sets), so on the chart a time above five minutes
+does not help a print.
+
 ## If the sysadmin pages are out of reach
 
 The administration app grants a role from the Keycloak client of the domain chosen in the menu, and
@@ -235,8 +256,9 @@ Sysadmin > Domains, **New Domain**. Give each domain:
   set it to the zone you choose here
   ([The public site's time zone](country-guide-in-depth.md#the-public-sites-time-zone));
 - **Publish** ticked for a domain whose messages the public site shows. The field's hint reads
-  "Promulgate messages by default"; in this app the public site and the public interface serve only
-  the messages of domains that are active and have Publish ticked;
+  "The public site and the public API show this domain's published messages"; in this app the
+  public site and the public interface serve only the messages of domains that are active and have
+  Publish ticked;
 - the map centre, sort order, colour and the AtoNs and Templates flags as the manual describes.
 
 Then press **Save Domain**, open the domain again with the pencil, and press **Create in Keycloak**.

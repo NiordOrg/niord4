@@ -16,13 +16,14 @@
 package org.niord.core.message;
 
 /**
- * Thrown when the free-text index cannot parse a search's free-text query, such as one with an unbalanced quote. A
- * client error: as an {@link IllegalArgumentException} it is answered 400. The message is fixed and does not echo
- * the query; the cause keeps the parser's own account for the log.
+ * Thrown when the free-text index cannot search a free-text query, not even as plain words (text that is no query is
+ * searched as such): it holds more words than the index takes in one query. A client error: as an
+ * {@link IllegalArgumentException} it is answered 400. The message is fixed and does not echo the query; the cause
+ * keeps the parser's own account for the log.
  */
 public class InvalidFreeTextQueryException extends IllegalArgumentException {
 
     public InvalidFreeTextQueryException(Throwable cause) {
-        super("The search text could not be read: check its quotes, brackets and operators", cause);
+        super("The search text holds too many words", cause);
     }
 }

@@ -311,9 +311,8 @@ public class MailingListExecutionService extends BaseService {
 
     /**
      * Saves the record of a failed trigger: a mail in status ERROR, never sent, to the recipients of the list, with
-     * the given subject, the note (HTML) followed by the cause, and the cause as its last error. A recipient with
-     * neither a name nor an e-mail address is left out (the Mail Queue holds no recipient without an address), as it
-     * is from the trigger's own mails.
+     * the given subject, the note (HTML) followed by the cause, and the cause as its last error. A recipient
+     * without an e-mail address is left out, as it is from the trigger's own mails.
      */
     private void saveFailureRecord(MailingList mailingList, String subject, String noteHtml, String error)
             throws IOException {
@@ -325,8 +324,8 @@ public class MailingListExecutionService extends BaseService {
         recipients.addAll(mailingList.getUsers());
         recipients.addAll(mailingList.getContacts());
         recipients.stream()
+                .filter(MailingListExecutionService::hasAddress)
                 .map(IMailable::computeInternetAddress)
-                .filter(Objects::nonNull)
                 .forEach(address -> mail.addRecipient(new ScheduledMailRecipient(TO, address)));
         mail.setHtmlContents("<html><body>"
                 + noteHtml
@@ -736,20 +735,24 @@ public class MailingListExecutionService extends BaseService {
                 .filter(r -> receives(r.getLanguage(), language, languages, isDefaultLanguage))
                 .collect(Collectors.toList()));
 
-        // A recipient with neither a name nor an e-mail address has no address, which the Mail Queue refuses: it is
-        // left out, so it does not stop the mail of everyone else on the list
+        // A recipient without an e-mail address is left out: its internet address is the bare name, which nobody can
+        // be mailed at, or none at all, which the Mail Queue refuses and would stop the mail of everyone else
         for (IMailable r : recipients) {
-            String address = r.computeInternetAddress();
-            if (address == null) {
+            if (!hasAddress(r)) {
                 log.warn("Mailing list " + trigger.getMailingList().getMailingListId() + ": "
                         + describeRecipient(r) + " has no e-mail address and is left out of the mail of trigger "
                         + trigger.getId());
                 continue;
             }
-            mail.addRecipient(new ScheduledMailRecipient(TO, address));
+            mail.addRecipient(new ScheduledMailRecipient(TO, r.computeInternetAddress()));
         }
 
         return mail;
+    }
+
+    /** Whether the recipient can be mailed: the kept record of a deleted user has a name and no e-mail address **/
+    private static boolean hasAddress(IMailable recipient) {
+        return StringUtils.isNotBlank(recipient.getEmail());
     }
 
     /** A recipient by its kind and id, never by name or address, for the log: "contact 12", "user 7" **/

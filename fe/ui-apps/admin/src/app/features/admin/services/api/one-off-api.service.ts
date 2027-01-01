@@ -4,12 +4,21 @@ import { Observable, map } from 'rxjs';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { withEpochDates } from '../../../../shared/utils/epoch-dates';
-import type { PublicationSeries } from './publication-series-api.service';
+import type { DocumentKind, PublicationSeries } from './publication-series-api.service';
 
 /** One language's value: a link, or a file name. */
 export interface OneOffLangText {
   readonly lang: string;
   readonly value: string | null;
+}
+
+/** What readers of one language get, and which language the file is filed under. */
+export interface OneOffDocument {
+  readonly lang: string;
+  /** `null` where the language has no document. */
+  readonly servedBy?: DocumentKind | null;
+  /** `null` where the language has no file. Languages with the same answer share one file. */
+  readonly fileHeldBy?: string | null;
 }
 
 /**
@@ -42,7 +51,7 @@ export interface OneOffPublication {
   readonly active: boolean;
   readonly issuePublicId?: string;
   /**
-   * The ISSUE's revision, for the two actions addressed at the issue.
+   * The ISSUE's revision, for the actions addressed at the issue and for the save.
    *
    * Withdrawing and publishing again are status transitions taken on the issue's
    * own endpoints, and those version-check against the ISSUE rather than against
@@ -50,15 +59,22 @@ export interface OneOffPublication {
    * number. Without it both calls go out unguarded, which is last-write-wins on
    * the one action that takes a document off the public site.
    *
-   * `series.version` stays the token for the save and for the public period,
-   * which are written through the one-off resource and checked against the
-   * series.
+   * The save sends it as well: an upload or a link given on the publication's own
+   * page moves this number and not `series.version`, and a save composed before
+   * that would put the old link back. The public period is checked against
+   * `series.version` alone.
    */
   readonly issueVersion?: number;
   /** `OPEN` (being prepared), `PUBLISHED`, `RETIRED` (withdrawn) — see `oneOffStatus`. */
   readonly issueStatus?: string;
+  /**
+   * The address each language's document is SERVED at, whichever kind it is: a
+   * link that was given, or the address of the file. {@link documents} says which.
+   */
   readonly links: readonly OneOffLangText[];
   readonly fileNames: readonly OneOffLangText[];
+  /** Per language, whether that address is a link or a file, and whose file it is. */
+  readonly documents: readonly OneOffDocument[];
   /** False while the publication still needs its bytes before it can go live. */
   readonly publishable: boolean;
   /**
@@ -99,19 +115,31 @@ export interface OneOffPublication {
    * field.
    */
   readonly publicTo?: number | null;
+  /**
+   * Epoch ms, by the server's clock. When the publication was released.
+   *
+   * For one carried over from the previous system it can be the public start,
+   * which may still be to come. `null` while it is a draft. Read-only: the server
+   * ignores a value sent back.
+   */
+  readonly publishedAt?: number | null;
 }
 
 /** What the create/edit form sends. */
 export interface OneOffRequest {
   /**
-   * The series, whose own `version` is what an edit is checked against.
-   *
-   * ONE revision for both rows, and it is the series'. A one-off is a series and
-   * its single issue edited through one form: they are only ever written
-   * together, from here, so a second token for the issue would be a second thing
-   * to get wrong with nothing to gain.
+   * The series. An edit is checked against its own `version`, and against
+   * {@link issueVersion} beside it.
    */
   readonly series: PublicationSeries;
+  /**
+   * The issue's revision, as the form last read it.
+   *
+   * An upload or a link given on the publication's own page moves the issue's
+   * revision and not the series', so the save is refused with `STALE_VERSION`
+   * when either is behind.
+   */
+  readonly issueVersion?: number;
   /**
    * Whether the publication should be live once the call returns.
    *
@@ -119,19 +147,19 @@ export interface OneOffRequest {
    * by comparing it with the publication's current standing — so what it means
    * depends on the state it arrives at, not on the value alone.
    *
-   * `true` on a create is the one deliberate value: it activates the series and
-   * publishes its issue. An ordinary save carries whatever changes nothing, so
+   * `true` on a create activates the series and publishes its issue at once, and
+   * no screen sends it: a new publication is a draft, released through its issue's
+   * own publish endpoint. An ordinary save carries whatever changes nothing, so
    * that a rename stays a rename; the status transitions are taken on the
    * issue's own retire and reactivate endpoints, where they are version-checked
    * against the issue and refuse rather than quietly doing nothing.
    */
   readonly active: boolean;
   /**
-   * Per language, for an EXTERNAL_LINK publication.
+   * The links to change, per language.
    *
-   * A row per DECLARED language, blank ones included — the value is nullable
-   * because clearing a link has to be expressible: a row omitted reads as
-   * "unchanged" and leaves the old address public.
+   * A language left out keeps what it has, and `null` clears its link. The
+   * address of an uploaded file is never sent here: it is no link somebody gave.
    */
   readonly links: readonly OneOffLangText[];
   /** Why the publication is being taken offline. Required by that transition alone. */
@@ -223,8 +251,8 @@ export class OneOffApiService {
    * at all, are refused with `PUBLIC_WINDOW_INVALID`. A start in the FUTURE is
    * allowed, and is what makes a publication go public on a set day.
    *
-   * `version` is the series' revision, the one revision a one-off is written
-   * against.
+   * `version` is the series' revision, and the only one this call is checked
+   * against. The save carries the issue's as well.
    */
   setPublicWindow(
     seriesId: string,

@@ -1,5 +1,7 @@
 import type { Routes } from '@angular/router';
 
+import { scheduleUnsavedChangesGuard } from './guards/schedule-unsaved-changes.guard';
+
 /**
  * Firing Area Schedule route tree. Role-gating (editor/admin/sysadmin) lives on
  * the parent `schedule` entry in `app.routes.ts` (canMatch + rolesRequired); the
@@ -8,6 +10,7 @@ import type { Routes } from '@angular/router';
 const routes: Routes = [
   {
     path: '',
+    canDeactivate: [scheduleUnsavedChangesGuard],
     loadComponent: () => import('./schedule-view').then((m) => m.ScheduleView),
     data: { help: { section: 'firing-exercise-schedule' } },
   },

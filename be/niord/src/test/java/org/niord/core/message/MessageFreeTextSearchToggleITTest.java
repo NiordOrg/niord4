@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.niord.core.settings.SettingsService;
 import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Type;
+import org.niord.model.search.PagedSearchParamsVo.SortOrder;
 import org.niord.model.search.PagedSearchResultVo;
 import org.niord.test.ITTest;
 import org.niord.test.Tx;
@@ -30,6 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -119,7 +121,13 @@ class MessageFreeTextSearchToggleITTest extends ITTest {
 
     /** Creates a committed COASTAL_WARNING in dma-nw with the given title and (optional) part details. */
     private Message createCommitted(String title, String details) throws Exception {
+        return createCommitted(title, details, null);
+    }
+
+    /** The same, with a short ID: a draft keeps the one it is created with. */
+    private Message createCommitted(String title, String details, String shortId) throws Exception {
         Message msg = new Message();
+        msg.setShortId(shortId);
         msg.setMessageSeries(new MessageSeries("dma-nw"));
         msg.setType(Type.COASTAL_WARNING);
         msg.setAutoTitle(false);
@@ -156,9 +164,14 @@ class MessageFreeTextSearchToggleITTest extends ITTest {
 
     /** Runs a free-text search via the public service with the given backend and reports whether the id is found. */
     private boolean searchFinds(Integer messageId, String query, boolean disableLucene) {
+        return searchFinds(messageId, query, disableLucene, false);
+    }
+
+    /** The same, where {@code literal} is the search of a caller without an identity: plain words only. */
+    private boolean searchFinds(Integer messageId, String query, boolean disableLucene, boolean literal) {
         setDisableLucene(disableLucene);
-        PagedSearchResultVo<Message> result =
-                messageSearchService.search(new MessageSearchParams().query(query).language("en"));
+        PagedSearchResultVo<Message> result = messageSearchService.search(
+                new MessageSearchParams().query(query).literalQuery(literal).language("en"));
         return result.getData().stream().anyMatch(m -> m.getId().equals(messageId));
     }
 
@@ -189,6 +202,70 @@ class MessageFreeTextSearchToggleITTest extends ITTest {
                 "with disableLucene=true the PostgreSQL backend must find the message by the plural (stemming)");
         assertTrue(searchFinds(id, "harbour", true),
                 "the PostgreSQL backend must also find the message by the exact word (parity)");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A message ID holds a slash in some series, and people type brackets, colons and half a phrase. Both
+    // backends find the message by such a text, with and without the query syntax (a signed-in caller and a
+    // guest), instead of refusing it.
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void bothBackendsFindAnIdWithASlashAndTextWithLooseSigns() throws Exception {
+        for (String shortId : List.of("A/1 2026", "B/1 2026", "FA/EK-D-371 2026")) {
+            Message m = createCommitted("harbour " + uniqueToken(), null, shortId);
+            rebuildBothIndexes();
+
+            for (String text : List.of(shortId, "\"" + shortId + "\"", shortId + ":", "(" + shortId,
+                    "[" + shortId + "]", "\"" + shortId, shortId + "\"")) {
+                for (boolean disableLucene : new boolean[]{false, true}) {
+                    for (boolean literal : new boolean[]{false, true}) {
+                        assertTrue(searchFinds(m.getId(), text, disableLucene, literal), "'" + text
+                                + "' must find the message, disableLucene=" + disableLucene + ", literal=" + literal);
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A text that is exactly a message's short ID lists that message first, before the messages the index
+    // scores higher; an explicit sort, and any other text, keep their order.
+    // ------------------------------------------------------------------------------------------- //
+
+    /** The found ids of the messages this test created, in the order of the result */
+    private List<Integer> createdInOrder(MessageSearchParams params, boolean disableLucene) {
+        setDisableLucene(disableLucene);
+        return messageSearchService.search(params.language("en")).getData().stream()
+                .map(Message::getId).filter(createdMessageIds::contains).toList();
+    }
+
+    @Test
+    void theMessageWhoseShortIdIsTypedComesFirst() throws Exception {
+        String token = uniqueToken().toUpperCase();
+        String shortId = token + "/1 2026";
+        Integer exact = createCommitted("title", "a long text that weighs the ID down ".repeat(40), shortId).getId();
+        String repeated = (shortId + " ").repeat(30);
+        Integer better = createCommitted(repeated, repeated, token + "/12 2026").getId();
+        rebuildBothIndexes();
+
+        for (boolean disableLucene : new boolean[]{false, true}) {
+            for (boolean literal : new boolean[]{false, true}) {
+                String where = "disableLucene=" + disableLucene + ", literal=" + literal;
+                for (String typed : List.of(shortId, "  " + shortId + " ", shortId.toLowerCase())) {
+                    assertEquals(List.of(exact, better), createdInOrder(
+                            new MessageSearchParams().query(typed).literalQuery(literal), disableLucene),
+                            "'" + typed + "' lists its message first, " + where);
+                }
+            }
+            assertEquals(List.of(better, exact),
+                    createdInOrder(new MessageSearchParams().query("\"" + shortId + "\""), disableLucene),
+                    "a text that is not the ID alone keeps the index's order, disableLucene=" + disableLucene);
+            MessageSearchParams sorted = new MessageSearchParams().query(shortId);
+            sorted.sortBy("ID").sortOrder(SortOrder.DESC);
+            assertEquals(List.of(better, exact), createdInOrder(sorted, disableLucene),
+                    "a sort that was asked for is kept, disableLucene=" + disableLucene);
+        }
     }
 
     // ------------------------------------------------------------------------------------------- //

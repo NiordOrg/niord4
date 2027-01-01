@@ -217,10 +217,20 @@ describe('DictionaryImportDialog', () => {
     expect(importButton(doc)).toBeNull();
   });
 
-  it('silently ignores a file that is not .json', async () => {
-    const { doc, httpTesting } = await setup();
-    selectFile(doc, 'texts.zip');
+  it('refuses a file that is not .json with a message, and the next file starts over', async () => {
+    const { doc, fixture, httpTesting } = await previewed();
+    selectFile(doc, 'texts.txt');
+    await fixture.whenStable();
+
     httpTesting.expectNone(PREVIEW_URL);
+    expect(doc.querySelector('[role="alert"]')?.textContent).toContain('admin.import.wrongType');
+    expect(importButton(doc)).toBeNull();
+
+    selectFile(doc, 'TEXTS.JSON');
+    httpTesting.expectOne(PREVIEW_URL).flush(PREVIEW);
+    await fixture.whenStable();
+    expect(doc.querySelector('[role="alert"]')).toBeNull();
+    expect(importButton(doc)).not.toBeNull();
   });
 
   it('closing emits closed, so the page refetches', async () => {
@@ -412,6 +422,31 @@ describe('DictionaryImportDialog', () => {
         'admin.import.error',
       );
       expect(reasons(doc)).toEqual([PROBLEM.detail]);
+    });
+
+    it('a file over the limit is told the limit, at the preview and at the import', async () => {
+      const tooLarge = '<html><title>413 Request Entity Too Large</title></html>';
+      const { doc, fixture, httpTesting } = await setup();
+      selectFile(doc);
+      httpTesting
+        .expectOne(PREVIEW_URL)
+        .flush(tooLarge, { status: 413, statusText: 'Content Too Large' });
+      await fixture.whenStable();
+      expect(doc.querySelector('[data-testid="preview-error"]')?.textContent?.trim()).toBe(
+        'shared.fileUpload.tooLarge',
+      );
+
+      selectFile(doc);
+      httpTesting.expectOne(PREVIEW_URL).flush(PREVIEW);
+      await fixture.whenStable();
+      await click(fixture, importButton(doc)!);
+      httpTesting
+        .expectOne(UPLOAD_URL)
+        .flush(tooLarge, { status: 413, statusText: 'Content Too Large' });
+      await fixture.whenStable();
+      expect(doc.querySelector('[data-testid="import-error"]')?.textContent?.trim()).toBe(
+        'shared.fileUpload.tooLarge',
+      );
     });
 
     it('a 502 preview shows only the import error', async () => {

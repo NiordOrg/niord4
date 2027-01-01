@@ -61,7 +61,8 @@ export class EntityTree<T extends HierarchicalEntity = HierarchicalEntity> {
    * Opt-in drag-to-re-parent. Default false so the read-only consumers (areas-field, filter panels)
    * are unaffected. When true, dragging a row onto another row emits `nodeMoved` (drop target becomes
    * the new parent); dropping on empty space re-parents to the root. Sibling reorder is host-driven
-   * (a toolbar), not drag. Self / own-descendant drops are guarded out.
+   * (a toolbar), not drag. A drop on the row itself is ignored; one on its own descendant emits
+   * `moveRefused`.
    */
   readonly dnd = input<boolean>(false);
   /**
@@ -75,6 +76,8 @@ export class EntityTree<T extends HierarchicalEntity = HierarchicalEntity> {
   readonly entitySelected = output<T>();
   /** A drag re-parent request (only when `dnd` is on) — the host confirms + calls the move endpoint. */
   readonly nodeMoved = output<EntityTreeMove>();
+  /** A row was dropped on one of its own descendants, where it cannot move — the host says so. */
+  readonly moveRefused = output<void>();
 
   /** Live filter query driving the lenient filter. */
   protected readonly filterText = signal('');
@@ -178,8 +181,8 @@ export class EntityTree<T extends HierarchicalEntity = HierarchicalEntity> {
   /**
    * Free-drag drop of a row. Resolve the row under the release point (via `elementFromPoint` on the
    * native pointer) — a valid target row re-parents the dragged node under it; empty space re-parents
-   * to the root. Tiny drags read as a click, and self / own-descendant drops are ignored. The visual
-   * position is reset (the host reloads the tree after the move endpoint).
+   * to the root. Tiny drags read as a click, a drop on the row itself gives the drag up, and a drop on
+   * an own descendant is refused. The visual position is reset (the host reloads the tree after the move endpoint).
    */
   protected onDragEnded(node: EntityTreeNode<T>, event: CdkDragEnd): void {
     event.source.reset();
@@ -198,7 +201,12 @@ export class EntityTree<T extends HierarchicalEntity = HierarchicalEntity> {
       this.nodeMoved.emit({ movedId: node.data.id, targetParentId: null });
       return;
     }
-    if (targetKey === node.key || this.isDescendant(node, targetKey)) {
+    if (targetKey === node.key) {
+      return;
+    }
+    // The row may keep the node of a search that hid some of its children: ask the whole tree.
+    if (this.isDescendant(this.findNode(node.key) ?? node, targetKey)) {
+      this.moveRefused.emit();
       return;
     }
     const target = this.findNode(targetKey);

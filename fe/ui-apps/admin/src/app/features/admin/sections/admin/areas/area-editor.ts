@@ -15,6 +15,7 @@ import type { Geometry } from 'geojson';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { EditorFieldsGrid } from '../../../components/editor-fields-grid/editor-fields-grid';
 import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
+import { RequiredNameHint } from '../../../components/required-name-hint/required-name-hint';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
@@ -31,6 +32,8 @@ import {
   LengthCounter,
   lengthErrorAny,
 } from '../../../../../shared/forms/length-counter/length-counter';
+import { latitudeError, longitudeError } from '../../../../../shared/forms/position-limits';
+import { wasUnanswered } from '../../../../../shared/api/unanswered';
 import { Icon } from '../../../../../shared/icons/icon';
 import {
   emptyFeatureCollection,
@@ -42,6 +45,8 @@ import {
   AreasAdminApiService,
   type MessageSortingType,
 } from '../../../services/api/areas-admin-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
+import { RunningSavesService } from '../../../services/running-saves.service';
 
 export interface AreaEditorModel {
   readonly mode: 'add' | 'edit';
@@ -91,6 +96,7 @@ const EMPTY: AreaFormModel = {
   imports: [
     FormField,
     LocalizedTextInput,
+    RequiredNameHint,
     EditorFieldsGrid,
     Icon,
     Dialog,
@@ -109,16 +115,24 @@ const EMPTY: AreaFormModel = {
 export class AreaEditor {
   private readonly api = inject(AreasAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly config = inject(APP_CONFIG);
   private readonly domain = inject(DomainFacade);
   private readonly language = inject(LanguageService);
 
   /** `undefined` = nothing selected (empty pane); the page owns which area is being edited. */
   readonly model = input.required<AreaEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<AreaEditorModel>();
   readonly cancelled = output<void>();
   /** Mirrors the unsaved-changes state so the page can gate Move up/down (only while pristine). */
   readonly dirtyChange = output<boolean>();
+
+  /** Mirrors whether the save of the open entry runs, for the question asked before it is left. */
+  readonly savingChange = output<boolean>();
+  /** A save had no answer, so what the page has read may be out of date. */
+  readonly unanswered = output<void>();
 
   protected readonly saving = signal(false);
   protected readonly editorFieldCandidates = EDITOR_FIELD_CANDIDATES;
@@ -127,18 +141,31 @@ export class AreaEditor {
 
   /** Configured model languages (N-language) for the per-language name inputs. */
   protected readonly languages = this.language.modelLanguages;
+  protected readonly defaultLanguage = this.language.defaultLanguage;
 
   private readonly formModel = signal<AreaFormModel>(EMPTY);
   protected readonly form = form(this.formModel, (path) => {
     // ERR7. A name longer than its column keeps Save back; the counter under
     // the field says by how much.
     validate(path.names, ({ value }) => lengthErrorAny(value(), NAME_MAX));
+    // Only while the origin is shown and sent: a hidden value must not hold Save back.
+    validate(path.originLatitude, ({ value }) =>
+      this.showOrigin() ? latitudeError(value()) : null,
+    );
+    validate(path.originLongitude, ({ value }) =>
+      this.showOrigin() ? longitudeError(value()) : null,
+    );
   });
 
   protected readonly nameMax = NAME_MAX;
+  protected readonly originLatitudeInvalid = computed(() => this.form.originLatitude().invalid());
+  protected readonly originLongitudeInvalid = computed(() => this.form.originLongitude().invalid());
 
   /** The per-language names (dynamic keys aren't addressable as Signal-Forms fields — managed here). */
   protected readonly names = computed(() => this.formModel().names);
+  protected readonly nameEntries = computed(() =>
+    Object.entries(this.names()).map(([lang, name]) => ({ lang, name })),
+  );
 
   /** The chosen additional editor fields (kept outside the Signal-Forms model — a set toggle). */
   protected readonly editorFields = signal<readonly string[]>([]);
@@ -216,6 +243,7 @@ export class AreaEditor {
     // Dirty is only meaningful while an area is open: with no model the baseline is empty, so
     // `changed()` reads true against the EMPTY form and would spuriously arm the discard guard.
     effect(() => this.dirtyChange.emit(this.model() !== undefined && this.changed()));
+    effect(() => this.savingChange.emit(this.model() !== undefined && this.saving()));
   }
 
   private rebuildForm(model: AreaEditorModel): void {
@@ -308,14 +336,27 @@ export class AreaEditor {
     };
     const request = model.mode === 'add' ? this.api.create(area) : this.api.update(area);
     this.saving.set(true);
-    request.subscribe({
+    this.runningSaves.track('area', model.area.id, request).subscribe({
       next: () => {
         this.notifications.success('admin.areas.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
-      error: () => {
-        this.saving.set(false);
-        this.notifications.error('admin.areas.toast.saveError');
+      error: (error: unknown) => {
+        // Another entry opened since has a save of its own.
+        const open = this.model() === model;
+        if (open) this.saving.set(false);
+        const entry = open ? undefined : descs[0]?.name;
+        if (wasUnanswered(error)) {
+          this.refusals.unanswered(entry);
+          this.unanswered.emit();
+          return;
+        }
+        this.refusals.tell(
+          error,
+          'admin.areas.toast.saveRefused',
+          'admin.areas.toast.saveError',
+          entry,
+        );
       },
     });
   }

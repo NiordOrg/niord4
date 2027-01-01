@@ -115,6 +115,8 @@ export interface Reference {
   /** A raw wire value; `referenceLabelKey` knows the ones that have a label. */
   readonly type?: string;
   readonly descs?: readonly Desc[];
+  /** What to show when `messageId` is the internal id of the message this one cancels. */
+  readonly shortId?: string;
 }
 
 export interface Attachment {

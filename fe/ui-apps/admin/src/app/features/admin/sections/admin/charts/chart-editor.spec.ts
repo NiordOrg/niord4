@@ -10,6 +10,7 @@ import type { GeometryFeatureCollection } from '../../../../../shared/models/geo
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import type { Chart } from '../../../services/api/charts-admin-api.service';
 import { ChartEditor, ChartEditorModel } from './chart-editor';
 
@@ -92,6 +93,66 @@ const pointFc = (lon: number, lat: number): GeometryFeatureCollection => ({
 
 describe('ChartEditor', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it.each([
+    ['chart-int-number', 'chart-int-number-error', '99001.5'],
+    ['chart-scale', 'chart-scale-error', '25000.5'],
+    ['chart-scale', 'chart-scale-error', '0'],
+  ])(
+    'refuses %s with the reason in %s for %s, as the server would cut it',
+    (id, errorId, typed) => {
+      const { fixture, host } = setup();
+      host.model.set({ mode: 'edit', chart: { chartNumber: '101', active: true } });
+      fixture.detectChanges();
+      const root = document.body;
+      const input = root.querySelector<HTMLInputElement>(`#${id}`)!;
+      const type = (value: string): void => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+
+      type(typed);
+      expect(editorOf(fixture).saveDisabled()).toBe(true);
+      expect(root.querySelector(`#${errorId}`)?.getAttribute('role')).toBe('alert');
+      expect(input.getAttribute('aria-describedby')).toBe(errorId);
+
+      type('99001');
+      expect(editorOf(fixture).saveDisabled()).toBe(false);
+      expect(root.querySelector(`#${errorId}`)).toBeNull();
+      fixture.destroy();
+    },
+  );
+
+  it.each([
+    ['chart-int-number', '2147483648', '2147483647', 'admin.charts.field.intNumberRange'],
+    ['chart-int-number', '-2147483649', '-2147483648', 'admin.charts.field.intNumberRange'],
+    ['chart-int-number', '99001.5', '99001', 'admin.charts.field.intNumberInvalid'],
+    ['chart-scale', '2147483648', '2147483647', 'admin.charts.field.scaleTooLarge'],
+    ['chart-scale', '0', '1', 'admin.charts.field.scaleInvalid'],
+  ])(
+    '%s: %s is refused under the field with its reason, and %s is not',
+    (id, bad, good, reason) => {
+      const { fixture, host } = setup();
+      host.model.set({ mode: 'edit', chart: { chartNumber: '101', active: true } });
+      fixture.detectChanges();
+      const input = document.querySelector<HTMLInputElement>(`#${id}`)!;
+      const type = (value: string): void => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+
+      type(bad);
+      expect(editorOf(fixture).saveDisabled()).toBe(true);
+      expect(document.querySelector(`#${id}-error`)?.textContent?.trim()).toBe(reason);
+
+      type(good);
+      expect(editorOf(fixture).saveDisabled()).toBe(false);
+      expect(document.querySelector(`#${id}-error`)).toBeNull();
+      fixture.destroy();
+    },
+  );
 
   it('add mode seeds the default values and gates Save on the required chartNumber', () => {
     const { fixture, host } = setup();
@@ -432,5 +493,19 @@ describe('ChartEditor', () => {
 
     httpTesting.expectOne('/rest/charts/chart/').flush({});
     expect(host.savedCount).toBe(1);
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { mode: 'edit', chart: { chartNumber: '101', active: true } },
+      '101',
+    );
   });
 });

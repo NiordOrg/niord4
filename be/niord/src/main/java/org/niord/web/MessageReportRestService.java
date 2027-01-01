@@ -61,6 +61,7 @@ import org.springframework.web.util.HtmlUtils;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import org.niord.core.web.ServedContentHeaders;
 import java.io.ByteArrayOutputStream;
@@ -157,6 +158,7 @@ public class MessageReportRestService extends AbstractBatchableRestService {
      * @return all reports
      */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
+    @ExportFile("print-reports.json")
     public List<FmReportVo> getAllReports() {
 
         // If a ticket is defined, check if programmatically
@@ -311,7 +313,8 @@ public class MessageReportRestService extends AbstractBatchableRestService {
             // The templates print in one language, so a request without a language (or with one the
             // system does not have) gets the default language
             String lang = app.getLanguage(language);
-            message.sortDescs(lang);
+            // Everything the message holds, the captions of its attachments among it, as the list does
+            message.sort(lang);
 
             String timeZone = reportTimeZone(Collections.singleton(message), Collections.emptySet());
 

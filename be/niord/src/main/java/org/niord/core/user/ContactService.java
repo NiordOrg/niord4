@@ -26,6 +26,7 @@ import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.db.CriteriaHelper;
 import org.niord.core.mailinglist.MailingList;
 import org.niord.core.service.BaseService;
+import org.niord.core.util.TextUtils;
 import org.niord.model.search.PagedSearchResultVo;
 import org.slf4j.Logger;
 
@@ -137,12 +138,13 @@ public class ContactService extends BaseService {
 
         // Match name
         if (StringUtils.isNotBlank(params.getName())) {
-            String nameMatch = "%" + params.getName().toLowerCase() + "%";
+            String nameMatch = "%" + TextUtils.escapeLike(params.getName().toLowerCase()) + "%";
+            // The term is matched as text: its LIKE wildcards are escaped.
             // lower() the columns too: the term is lower-cased, so the columns must be as well for a
             // case-insensitive match. PostgreSQL's LIKE is case-sensitive (MySQL's default collation was not).
             Predicate namePredicate = cb.or(
-                    cb.like(cb.lower(contactRoot.get("name")), nameMatch),
-                    cb.like(cb.lower(contactRoot.get("email")), nameMatch)
+                    cb.like(cb.lower(contactRoot.get("name")), nameMatch, '!'),
+                    cb.like(cb.lower(contactRoot.get("email")), nameMatch, '!')
             );
             criteriaHelper.add(namePredicate);
         }
@@ -242,12 +244,16 @@ public class ContactService extends BaseService {
 
         Contact original = findByEmail(contact.getEmail());
         if (original != null) {
-            throw new IllegalArgumentException("Contact with email " + contact.getEmail() + " already exists");
+            throw emailTaken(contact.getEmail());
         }
 
         Contact saved = saveEntity(contact);
         changeRecordService.record(ChangeKind.CONTACT, saved.getEmail(), ChangeAction.CREATED, null);
         return saved;
+    }
+
+    private static IllegalArgumentException emailTaken(String email) {
+        return new IllegalArgumentException("Contact with email " + email + " already exists");
     }
 
     /**
@@ -278,6 +284,12 @@ public class ContactService extends BaseService {
             checkEmailPresent(contact.getEmail());
         } else {
             checkEmail(contact.getEmail());
+            // Asked before the new address is set on the contact: the query would flush it, and the database's unique
+            // key would refuse it without a reason. The look-up ignores case, so it can find the contact itself
+            Contact taken = findByEmail(contact.getEmail());
+            if (taken != null && !taken.getId().equals(original.getId())) {
+                throw emailTaken(contact.getEmail());
+            }
         }
 
         Map<String, Object> changes = changesOf(original, contact);

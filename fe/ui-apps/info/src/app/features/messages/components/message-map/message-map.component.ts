@@ -13,7 +13,7 @@ import { TranslocoPipe, translateSignal } from '@jsverse/transloco';
 
 import { MapShellService } from '@niord/map/map-shell.service';
 import { OlLayerSwitcher } from '@niord/map/ol-layer-switcher';
-import { OlMap, type OlMapView } from '@niord/map/ol-map';
+import { OlMap, type OlMapControlTips, type OlMapView } from '@niord/map/ol-map';
 import { OlTileLayer } from '@niord/map/layers/ol-tile-layer';
 import { OlWmsLayer } from '@niord/map/layers/ol-wms-layer';
 
@@ -21,7 +21,12 @@ import { AppConfigService } from '../../../../core/services/app-config.service';
 import { Area, Message } from '../../../../core/models/message.model';
 import { featuresForMessage } from '../../../../core/models/message.util';
 import { openInfoDialog } from '../../../../shared/components/dialog/open-dialog';
-import { MessageFeaturesLayer } from '../../../../shared/components/message-features-layer/message-features-layer';
+import { LanguageFlag } from '../../../../shared/components/language-flag/language-flag';
+import {
+  FIT_PADDING,
+  type FitPadding,
+  MessageFeaturesLayer,
+} from '../../../../shared/components/message-features-layer/message-features-layer';
 import { TestDataWatermark } from '../../../../shared/components/test-data-watermark/test-data-watermark';
 import { ContentLang } from '../../../../shared/directives/content-lang';
 import { initialMapView, rootAreaView } from '../../../../shared/utils/root-area-view';
@@ -36,6 +41,17 @@ import { attributionHtml } from './map-attribution';
  */
 const OSM_CREDIT =
   '<span lang="en">&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</span>';
+
+/**
+ * The map of one message on a phone is some 200 px high, and the layer switcher and the credits
+ * under it cover its lower left. The message is fitted above the credits, which take the 56 px the
+ * switcher keeps free below itself (`max-md:bottom-14`) at most, and to the right of the switcher,
+ * which ends some 87 px in. The fit measures positions, so what is drawn around one — its circle,
+ * and the name under it — has to find room in the margins too.
+ */
+const PHONE_DETAILS_FIT_PADDING: FitPadding = [5, 5, 64, 100];
+/** Where Tailwind's `max-md` applies, which is what moves the switcher above the credits. */
+const PHONE = '(width < 48rem)';
 
 const MAP_ACCESSIBILITY = 'MAP_ACCESSIBILITY';
 const MAP_COPYRIGHT = 'MAP_COPYRIGHT';
@@ -60,12 +76,13 @@ const MAP_COPYRIGHT = 'MAP_COPYRIGHT';
     MessageMapTooltip,
     MessageIdBadgeComponent,
     ContentLang,
+    LanguageFlag,
     TestDataWatermark,
   ],
   host: { class: 'block' },
   providers: [MapShellService],
   template: `
-    <app-ol-map [view]="initialView">
+    <app-ol-map [view]="initialView" [controlTips]="controlTips()">
       <app-ol-tile-layer [attributions]="attributions()" />
 
       @if (wmsVisible()) {
@@ -76,6 +93,7 @@ const MAP_COPYRIGHT = 'MAP_COPYRIGHT';
         [messages]="allMessages()"
         [fitExtent]="fitExtent()"
         [maxZoom]="maxZoom()"
+        [fitPadding]="fitPadding()"
         [fallbackView]="rootAreaView()"
         [interactive]="featuresAreInteractive()"
         (featureClicked)="onFeatureClicked($event)"
@@ -94,7 +112,9 @@ const MAP_COPYRIGHT = 'MAP_COPYRIGHT';
          map itself that its messages are test data. -->
     <app-test-data-watermark />
 
-    <app-ol-layer-switcher title="" class="absolute bottom-2 left-2 z-10" />
+    <!-- On a phone a site owner's credits wrap to as many as three lines along the bottom of the
+         chart, and the switcher stands above them. -->
+    <app-ol-layer-switcher title="" class="absolute bottom-2 left-2 z-10 max-md:bottom-14" />
 
     <!-- The panel leaves every control of the chart uncovered, so none is hidden or takes focus
          out of sight. On a phone it starts clear of the zoom buttons in the top-left corner, as
@@ -134,6 +154,7 @@ const MAP_COPYRIGHT = 'MAP_COPYRIGHT';
                 <app-message-id-badge [msg]="msg" [showStatus]="true" />
                 @if (msg.descs) {
                   <strong [appContentLang]="msg.descs[0].lang">{{ msg.descs[0].title }}</strong>
+                  <app-language-flag [lang]="msg.descs[0].lang" />
                 }
               </button>
             }
@@ -182,6 +203,12 @@ export class MessageMapComponent {
 
   /** One message on its own map: the details map inside the dialog. */
   protected readonly detailsMap = computed(() => this.message() !== undefined);
+
+  /** Read when the map is made, as the fit is: a phone turned round keeps the view it has. */
+  private readonly phone = window.matchMedia?.(PHONE)?.matches ?? false;
+  protected readonly fitPadding = computed(() =>
+    this.phone && this.detailsMap() ? PHONE_DETAILS_FIT_PADDING : FIT_PADDING,
+  );
 
   /**
    * What the chart draws. A chart of a list draws what may be in force: a cancelled message stays
@@ -233,6 +260,16 @@ export class MessageMapComponent {
   protected readonly wmsVisible = computed(() => this.detailsMap() && this.appConfig.wmsLayer());
   protected readonly wmsName = translateSignal('LAYER_WMS');
   protected readonly labelsName = translateSignal('LAYER_LABELS');
+
+  private readonly zoomInTip = translateSignal('MAP_ZOOM_IN');
+  private readonly zoomOutTip = translateSignal('MAP_ZOOM_OUT');
+  private readonly attributionsTip = translateSignal('MAP_ATTRIBUTIONS');
+  /** The tips of the buttons OpenLayers draws, which are English unless they are given. */
+  protected readonly controlTips = computed<OlMapControlTips>(() => ({
+    zoomIn: this.zoomInTip(),
+    zoomOut: this.zoomOutTip(),
+    attributions: this.attributionsTip(),
+  }));
 
   /**
    * Where the map points when nothing drawn on it has a position. A root area whose spec is

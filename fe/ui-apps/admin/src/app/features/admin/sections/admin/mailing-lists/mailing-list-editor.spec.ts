@@ -2,12 +2,15 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
+import { LanguageSettingsService } from '../../../../../core/i18n/language-settings.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import { MailingListEditor, type MailingListEditorModel } from './mailing-list-editor';
 
 @Component({
@@ -106,6 +109,35 @@ describe('MailingListEditor', () => {
     expect(internals.saveDisabled()).toBe(false); // id + first name present
   });
 
+  it('says that the first language needs a name while only another language has one', () => {
+    const { fixture, host } = setup();
+    // The list asks for the first language of the configuration, whatever the default one is.
+    TestBed.inject(LanguageSettingsService).configure({
+      modelLanguages: ['da', 'en'],
+      defaultLanguage: 'en',
+    });
+    TestBed.inject(TranslocoService).setTranslation(
+      { 'admin.hint.nameNeeded': 'needed in {{language}}' },
+      'en',
+    );
+    host.model.set({ mode: 'add', mailingList: { mailingListId: 'nm', active: true, descs: [] } });
+    fixture.detectChanges();
+    const editor = editorOf(fixture);
+    const text = () => {
+      fixture.detectChanges();
+      return document.body.textContent;
+    };
+    expect(text()).not.toContain('needed in');
+
+    editor.form.descs[1].name().value.set('Navwarn');
+    expect(editor.saveDisabled()).toBe(true);
+    expect(text()).toContain('needed in DA');
+
+    editor.form.descs[0].name().value.set('Farvandsefterretninger');
+    expect(editor.saveDisabled()).toBe(false);
+    expect(text()).not.toContain('needed in');
+  });
+
   it('add mode POSTs create; a successful save emits saved', () => {
     const { fixture, host, httpTesting } = setup();
     host.model.set({ mode: 'add', mailingList: { mailingListId: '', active: true, descs: [] } });
@@ -145,6 +177,35 @@ describe('MailingListEditor', () => {
     // The padded-but-empty da row is dropped; only the filled en desc is sent.
     expect(body.descs.map((d) => d.lang)).toEqual(['en']);
     req.flush({});
+  });
+
+  it('a list whose form cannot be built never shows, or saves over, the list opened before', () => {
+    const { fixture, host } = setup();
+    const descs = [{ lang: 'en', name: 'NM', description: '' }];
+    host.model.set({ mode: 'edit', mailingList: { mailingListId: 'nm', active: true, descs } });
+    fixture.detectChanges();
+    host.model.set(undefined);
+    fixture.detectChanges();
+
+    const unreadable = {
+      mode: 'edit',
+      mailingList: { mailingListId: 'broken', active: true, descs, triggers: [null] },
+    } as unknown as MailingListEditorModel;
+    host.model.set(unreadable);
+    expect(() => fixture.detectChanges()).toThrow();
+    // The second press of the pencil: the drawer itself opens this time.
+    host.model.set({ ...unreadable });
+    try {
+      fixture.detectChanges();
+    } catch {
+      // The form still cannot be built.
+    }
+
+    const internals = editorOf(fixture);
+    expect(document.querySelector('#mailing-list-id')).toBeNull();
+    internals.form.descs[0].name().value.set('Changed');
+    expect(internals.saveDisabled()).toBe(true);
+    internals.save(); // afterEach verifies that nothing was sent
   });
 
   it('expanding a loaded trigger does NOT mark the form dirty (expanded is UI-only)', () => {
@@ -321,5 +382,19 @@ describe('MailingListEditor', () => {
     // UI-only fields never reach the wire.
     expect('expanded' in body.triggers[0]).toBe(false);
     req.flush({});
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { mode: 'edit', mailingList: { mailingListId: 'nm', active: true, descs: [] } },
+      'nm',
+    );
   });
 });

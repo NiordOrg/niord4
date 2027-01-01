@@ -7,12 +7,21 @@ import { of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import en from '../../../../../../../languages/en/i18n/admin/en.json';
+import { AuthFacade } from '../../../core/auth/facades/auth.facade';
+import { DomainFacade } from '../../../core/domain/facades/domain.facade';
+import { LanguageService } from '../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../core/notifications/notification.service';
 import { MessageCopyDialogService } from '../../messages/dialogs/message-copy-dialog/message-copy-dialog.service';
 import type { Message, MessageStatus } from '../../messages/models/message.model';
+import { AreasApiService } from '../../messages/services/api/areas-api.service';
+import { ChartsApiService } from '../../messages/services/api/charts-api.service';
 import { MessagesApiService } from '../../messages/services/api/messages-api.service';
+import { PromulgationsApiService } from '../../messages/services/api/promulgations-api.service';
+import { MessageGeometryService } from '../../messages/services/message-geometry.service';
 import { EditorFacade } from './editor-facade';
+import { MessageNoticeService } from './message-notice.service';
 import { MessageStatusService } from './message-status.service';
+import { TemplateMessageStore } from './template-message-store';
 
 function valid(status: MessageStatus, extra: Partial<Message> = {}): Message {
   return {
@@ -27,7 +36,13 @@ function valid(status: MessageStatus, extra: Partial<Message> = {}): Message {
 
 function setup(message?: Message) {
   const msg = signal<Message | undefined>(message);
-  const facade = { message: msg, reload: vi.fn(), bypassGuardOnce: vi.fn() };
+  const facade = {
+    message: msg,
+    uploading: signal(false),
+    reload: vi.fn(),
+    bypassGuardOnce: vi.fn(),
+    watchShown: () => () => true,
+  };
   const api = {
     updateMessageStatus: vi.fn(() => of({} as Message)),
     referencedMessages: vi.fn(() => of([] as Message[])),
@@ -48,6 +63,7 @@ function setup(message?: Message) {
       { provide: Router, useValue: router },
       { provide: TranslocoService, useValue: transloco },
       { provide: MessageCopyDialogService, useValue: copyDialog },
+      { provide: LanguageService, useValue: { selectedLanguage: signal('en') } },
     ],
   });
   return { service: TestBed.inject(MessageStatusService), facade, api, notify, router, copyDialog };
@@ -77,6 +93,21 @@ describe('MessageStatusService', () => {
       expect(en.editor.status.error.missingFields).toBe(
         'Cannot verify or publish — missing: {{fields}}',
       );
+    });
+
+    it('says of a required channel without a text that it lacks one', () => {
+      const required = (name: string, text?: string) => ({
+        type: { typeId: name, serviceId: 'audio', name, requirement: 'MANDATORY' as const },
+        promulgate: false,
+        text,
+      });
+      const { service, notify } = setup(
+        valid('DRAFT', { promulgations: [required('Audio'), required('Radio', 'A text')] }),
+      );
+      service.verify();
+      expect(notify.error).toHaveBeenCalledWith('editor.status.error.missingFields', {
+        fields: 'Radio, editor.status.field.channelWithoutText',
+      });
     });
 
     it('transitions DRAFT → VERIFIED, then reloads and toasts', () => {
@@ -264,6 +295,19 @@ describe('MessageStatusService', () => {
       expect(notify.success).not.toHaveBeenCalled();
     });
 
+    it('a 400 with a detail toasts the backend reason and keeps the message as it is', () => {
+      const { service, api, notify, facade } = setup(valid('VERIFIED'));
+      api.updateMessageStatus.mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ status: 400, error: { detail: DETAIL } })),
+      );
+      service.publish(false);
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.refused', {
+        detail: DETAIL,
+      });
+      // Not a change somebody else made: nothing to reload, and the text does not say so.
+      expect(facade.reload).not.toHaveBeenCalled();
+    });
+
     it('a 500 with a detail still toasts the old error key and does not reload', () => {
       const { service, api, notify, facade } = setup(valid('VERIFIED'));
       api.updateMessageStatus.mockReturnValueOnce(
@@ -273,6 +317,48 @@ describe('MessageStatusService', () => {
       expect(notify.error).toHaveBeenCalledWith('editor.status.error.publishFailed');
       expect(notify.error).toHaveBeenCalledTimes(1);
       expect(facade.reload).not.toHaveBeenCalled();
+    });
+
+    it('a reason with a code is shown in the language of the page, as in the bulk dialog', () => {
+      const { service, api, notify, facade } = setup(valid('DRAFT'));
+      api.updateMessageStatus.mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: {
+                status: 409,
+                detail: 'No status was changed. Message NM-1 cannot be given this status: …',
+                refusals: [
+                  { messageId: 'm-1', shortId: 'NM-1', reasons: [{ code: 'SHORT_ID_TAKEN' }] },
+                ],
+              },
+            }),
+        ),
+      );
+      service.verify();
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.refusedReloaded', {
+        detail: 'messages.statusUpdate.reason.shortIdTaken.',
+      });
+      expect(facade.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it('a reason without a text of its own is shown as the server sends it', () => {
+      const { service, api, notify } = setup(valid('DRAFT'));
+      const detail = 'Message NM-1 cannot be given this status: it is scheduled.';
+      api.updateMessageStatus.mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 409,
+              error: { detail, refusals: [{ messageId: 'm-1', reasons: [{ code: 'NEW_CODE' }] }] },
+            }),
+        ),
+      );
+      service.verify();
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.refusedReloaded', {
+        detail,
+      });
     });
 
     it('a 409 without a detail toasts the old error key and reloads the message', () => {
@@ -349,6 +435,51 @@ describe('MessageStatusService', () => {
       expect(api.updateMessageStatus).toHaveBeenCalledWith('m-1', 'PUBLISHED', undefined);
     });
 
+    it('a change asked for while another runs says that nothing was changed', () => {
+      const { service, api, notify } = setup(valid('VERIFIED'));
+      api.updateMessageStatus.mockReturnValue(new Subject<Message>());
+      service.publish(false);
+      expect(notify.error).not.toHaveBeenCalled();
+      service.delete();
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.busy');
+    });
+
+    it('a cancellation asked for while another change runs says so too', () => {
+      const { service, api, facade, notify } = setup(valid('VERIFIED'));
+      api.updateMessageStatus.mockReturnValue(new Subject<Message>());
+      service.publish(false);
+      facade.message.set(valid('PUBLISHED', { id: 'm-2' }));
+      service.cancel(false);
+      expect(api.updateMessageStatus).toHaveBeenCalledTimes(1);
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.busy');
+    });
+
+    it('tells the change of the open message from that of a message left since', () => {
+      const { service, api, facade } = setup(valid('DRAFT'));
+      const answer = new Subject<Message>();
+      api.updateMessageStatus.mockReturnValue(answer);
+      expect(service.changingOpenMessage()).toBe(false);
+      service.verify();
+      expect(service.changingOpenMessage()).toBe(true);
+
+      facade.message.set(valid('DRAFT', { id: 'm-2' }));
+      expect(service.busy()).toBe(true);
+      expect(service.changingOpenMessage()).toBe(false);
+
+      facade.message.set(valid('DRAFT'));
+      answer.next({} as Message);
+      answer.complete();
+      expect(service.changingOpenMessage()).toBe(false);
+    });
+
+    it('a change confirmed while a file uploads is not sent, and says so', () => {
+      const { service, api, facade, notify } = setup(valid('VERIFIED'));
+      facade.uploading.set(true);
+      service.publish(false);
+      expect(api.updateMessageStatus).not.toHaveBeenCalled();
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith('editor.status.error.busy');
+    });
+
     it('is no longer busy after a failed change, so the officer can try again', () => {
       const { service, api } = setup(valid('DRAFT'));
       const answer = new Subject<Message>();
@@ -369,7 +500,185 @@ describe('MessageStatusService', () => {
       expect(service.busy()).toBe(false);
     });
   });
+
+  describe('a status change answered after the editor went on', () => {
+    const second: Message = { ...valid('DRAFT'), id: 'm-2', created: 'x' };
+
+    /** The real facade: it is what tells whether the message is still the one shown. */
+    function setupOpen(first: Message) {
+      const answer = new Subject<Message>();
+      const api = {
+        updateMessageStatus: vi.fn(() => answer),
+        editableDetails: vi.fn((id: string) => of<Message>(id === 'm-2' ? second : first)),
+      };
+      const notify = { error: vi.fn(), success: vi.fn() };
+      const router = { navigate: vi.fn(() => Promise.resolve(true)) };
+      TestBed.configureTestingModule({
+        providers: [
+          MessageStatusService,
+          EditorFacade,
+          { provide: MessagesApiService, useValue: api },
+          { provide: NotificationService, useValue: notify },
+          { provide: Router, useValue: router },
+          { provide: TranslocoService, useValue: { translate: (key: string) => key } },
+          { provide: MessageCopyDialogService, useValue: {} },
+          { provide: AuthFacade, useValue: { hasRole: () => signal(true) } },
+          {
+            provide: DomainFacade,
+            useValue: { sessionDomain: signal(undefined), supportsMainType: () => signal(true) },
+          },
+          {
+            provide: LanguageService,
+            useValue: { modelLanguages: [], selectedLanguage: signal('en') },
+          },
+          { provide: PromulgationsApiService, useValue: {} },
+          { provide: TemplateMessageStore, useValue: {} },
+          { provide: AreasApiService, useValue: {} },
+          { provide: ChartsApiService, useValue: {} },
+          {
+            provide: MessageGeometryService,
+            useValue: { getFeatures: () => [], serializeReadableCoordinates: () => [] },
+          },
+        ],
+      });
+      const facade = TestBed.inject(EditorFacade);
+      facade.loadExisting(first.id);
+
+      /** Open the second message and type in it; the returned check says that it was left alone. */
+      const goOn = () => {
+        facade.loadExisting('m-2');
+        facade.patchMessage({ shortId: 'typed' });
+        facade.markUserTouched();
+        const open = facade.message();
+        const reads = api.editableDetails.mock.calls.length;
+        return () => {
+          expect(facade.message()).toBe(open);
+          expect(facade.hasUnsavedChanges()).toBe(true);
+          expect(api.editableDetails).toHaveBeenCalledTimes(reads);
+          expect(router.navigate).not.toHaveBeenCalled();
+          expect(facade.consumeGuardBypass()).toBe(false);
+        };
+      };
+      const service = TestBed.inject(MessageStatusService);
+      return { service, facade, api, notify, router, answer, goOn };
+    }
+
+    it('a late success is told and leaves the open message with its edits', () => {
+      const { service, notify, answer, goOn } = setupOpen(valid('DRAFT', { created: 'x' }));
+      service.verify();
+      const expectLeftAlone = goOn();
+
+      answer.next({} as Message);
+      expectLeftAlone();
+      expect(notify.success).toHaveBeenCalledExactlyOnceWith(ABOUT, {
+        message: 'T',
+        notice: 'editor.status.toast.verified',
+      });
+    });
+
+    it('names the message by its ID when it has one, and by a word when it has no title either', () => {
+      const { service, facade, notify, answer, goOn } = setupOpen(
+        valid('DRAFT', { created: 'x', shortId: 'NW-001-26' }),
+      );
+      service.verify();
+      goOn();
+      answer.next({} as Message);
+      expect(notify.success).toHaveBeenLastCalledWith(
+        ABOUT,
+        expect.objectContaining({ message: 'NW-001-26' }),
+      );
+
+      const notices = TestBed.inject(MessageNoticeService);
+      notices.tell('success', facade.message(), false, 'editor.save.success');
+      expect(notify.success).toHaveBeenLastCalledWith(
+        ABOUT,
+        expect.objectContaining({ message: 'typed' }),
+      );
+      notices.tell('success', { id: 'x' }, false, 'editor.save.success');
+      expect(notify.success).toHaveBeenLastCalledWith(
+        ABOUT,
+        expect.objectContaining({ message: 'editor.header.untitled' }),
+      );
+    });
+
+    it('a late cancellation with a cancellation message is told and does not open the copy', () => {
+      const { service, notify, answer, goOn } = setupOpen(
+        valid('PUBLISHED', { created: 'x', mainType: 'NM' }),
+      );
+      service.cancel(true);
+      const expectLeftAlone = goOn();
+
+      answer.next({} as Message);
+      expectLeftAlone();
+      expect(notify.success).toHaveBeenCalledExactlyOnceWith(ABOUT, {
+        message: 'T',
+        notice: 'editor.status.toast.cancelled',
+      });
+    });
+
+    it.each<[string, MessageStatus, (s: MessageStatusService) => void]>([
+      ['verification', 'DRAFT', (s) => s.verify()],
+      ['cancellation', 'PUBLISHED', (s) => s.cancel(true)],
+    ])(
+      'a late 409 to a %s is told, and does not say that a message was reloaded',
+      (_name, status, act) => {
+        const { service, notify, answer, goOn } = setupOpen(
+          valid(status, { created: 'x', mainType: 'NM' }),
+        );
+        act(service);
+        const expectLeftAlone = goOn();
+
+        answer.error(refused(DETAIL));
+        expectLeftAlone();
+        expect(notify.error).toHaveBeenCalledExactlyOnceWith(ABOUT, {
+          message: 'T',
+          notice: 'editor.status.error.refused',
+        });
+      },
+    );
+
+    it('does not stop the other message while it is still being read', () => {
+      const { service, facade, api, answer } = setupOpen(valid('DRAFT', { created: 'x' }));
+      service.verify();
+      const read = new Subject<Message>();
+      api.editableDetails.mockReturnValueOnce(read);
+      facade.loadExisting('m-2');
+
+      answer.next({} as Message);
+      read.next(second);
+      expect(facade.message()?.id).toBe('m-2');
+    });
+
+    it('does not open the copy after the editor was left', () => {
+      const { service, facade, router, notify, answer } = setupOpen(
+        valid('PUBLISHED', { created: 'x', mainType: 'NM' }),
+      );
+      service.cancel(true);
+      facade.resetWorkingState();
+
+      answer.next({} as Message);
+      expect(router.navigate).not.toHaveBeenCalled();
+      expect(notify.success).toHaveBeenCalledExactlyOnceWith(ABOUT, {
+        message: 'T',
+        notice: 'editor.status.toast.cancelled',
+      });
+    });
+
+    it('reads the message again when it is open again and nothing is typed in it', () => {
+      const { service, facade, api, answer } = setupOpen(valid('DRAFT', { created: 'x' }));
+      service.verify();
+      facade.loadExisting('m-2');
+      facade.loadExisting('m-1');
+      api.editableDetails.mockReturnValueOnce(of(valid('VERIFIED', { created: 'x' })));
+
+      answer.next({} as Message);
+      expect(facade.message()?.status).toBe('VERIFIED');
+    });
+  });
 });
+
+/** The notice about a message that is not the one shown: it names the message. */
+const ABOUT = 'editor.aboutMessage';
 
 const DETAIL = 'Invalid status transition PUBLISHED -> CANCELLED for message NW-001-26';
 

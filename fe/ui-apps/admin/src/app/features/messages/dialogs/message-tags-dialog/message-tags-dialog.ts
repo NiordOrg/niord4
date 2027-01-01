@@ -5,6 +5,7 @@ import { disabled, form, FormField, required } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 import { debounceTime } from 'rxjs';
 
+import { LocaleFormatService } from '../../../../core/main-shell/services/locale-format.service';
 import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { HelpAnchor } from '../../../../core/main-shell/help/help-anchor';
@@ -25,9 +26,11 @@ import {
   SortOrder,
   TagSearchParams,
   TagSortBy,
+  TAG_SEARCH_LIMIT,
   TagsApiService,
 } from '../../services/api/tags-api.service';
 import { LastTagSelectionService } from '../../services/last-tag-selection.service';
+import { MessageTagActionsService } from '../../services/message-tag-actions.service';
 import { MessageTagsDialogService } from './message-tags-dialog.service';
 
 /** Sentinel row id for the inline "new tag" draft prepended to the table. */
@@ -80,6 +83,8 @@ export class MessageTagsDialog {
   private readonly notifications = inject(NotificationService);
   private readonly transloco = inject(TranslocoService);
   private readonly lastTag = inject(LastTagSelectionService);
+  private readonly tagActions = inject(MessageTagActionsService);
+  private readonly format = inject(LocaleFormatService);
   private readonly dateFormatter = inject(MessageDateFormatterService);
 
   protected readonly newRowId = NEW_ROW_ID;
@@ -104,11 +109,19 @@ export class MessageTagsDialog {
 
   protected readonly isLoggedIn = this.auth.isAuthenticated;
 
-  // Logged-in users can do everything to a tag EXCEPT remove its lock —
-  // unlocking is reserved for admin/sysadmin.
+  // Logged-in users can do everything to a shared tag EXCEPT remove its lock —
+  // that is reserved for admin/sysadmin.
   protected readonly canUnlock = computed(
     () => this.auth.hasRole('admin')() || this.auth.hasRole('sysadmin')(),
   );
+
+  /**
+   * Whether the user owns the tag. The backend lists a private tag to its owner only, and lets the
+   * owner unlock and delete it whatever its lock.
+   */
+  protected isOwn(tag: MessageTag): boolean {
+    return tag.type === 'PRIVATE';
+  }
 
   /** The stored type of the tag being edited in place (read only while `draft().mode` is 'edit'). */
   private readonly storedType = signal<MessageTagType | null>(null);
@@ -147,6 +160,7 @@ export class MessageTagsDialog {
     sortBy: this.sortBy(),
     sortOrder: this.sortOrder(),
     locked: this.dialog.includeLocked() ? undefined : false,
+    limit: TAG_SEARCH_LIMIT,
   }));
 
   // Shares TagsApiService's param builder — that service method stays for the typeahead/data source,
@@ -177,6 +191,10 @@ export class MessageTagsDialog {
     ),
     computed(() => (this.tagsResource.hasValue() ? this.tagsResource.value() : EMPTY_TAGS)),
   );
+
+  protected readonly tagLimit = computed(() => this.format.formatNumber(TAG_SEARCH_LIMIT));
+  /** Whether the backend may have cut the list: it answered as many tags as it gives at most. */
+  protected readonly truncated = computed(() => this.tags().length >= TAG_SEARCH_LIMIT);
 
   /** The inline editing state (null = nothing being edited). */
   protected readonly draft = signal<DraftState | null>(null);
@@ -225,8 +243,18 @@ export class MessageTagsDialog {
     () => JSON.stringify(this.formModel()) !== this.baselineJson(),
   );
 
+  /** The draft whose save is under way. It is the row's own: a row opened since can be saved meanwhile. */
+  private readonly savingDraft = signal<DraftState | null>(null);
+  protected readonly saving = computed(
+    () => this.savingDraft() !== null && this.savingDraft() === this.draft(),
+  );
+
   protected readonly saveDisabled = computed(
-    () => !this.changed() || this.form().invalid() || this.formModel().name.trim().length === 0,
+    () =>
+      this.saving() ||
+      !this.changed() ||
+      this.form().invalid() ||
+      this.formModel().name.trim().length === 0,
   );
 
   /** The inline editor's `type` value — drives the segmented control's active state. */
@@ -340,14 +368,23 @@ export class MessageTagsDialog {
       draft.mode === 'edit' && draft.tagId
         ? this.api.updateMessageTag({ ...payload, tagId: draft.tagId })
         : this.api.createMessageTag(payload);
+    this.savingDraft.set(draft);
+    const ended = () => this.savingDraft.update((current) => (current === draft ? null : current));
     op$.subscribe({
       next: () => {
-        this.draft.set(null);
+        ended();
+        // Only the row that was saved is closed, not one opened while the answer was on its way.
+        if (this.draft() === draft) {
+          this.draft.set(null);
+        }
+        // The notice is the app's own, so it shows too when the drawer was closed meanwhile.
+        this.notifications.success('messages.tags.dialog.saved');
         this.tagsResource.reload();
       },
       // A refusal (a 4xx with a problem detail, e.g. a type change the backend does not allow)
       // names its reason; the row stays open so the user can put it right or cancel.
       error: (err: unknown) => {
+        ended();
         const detail =
           err instanceof HttpErrorResponse && err.status >= 400 && err.status < 500
             ? problemDetail(err)
@@ -372,6 +409,7 @@ export class MessageTagsDialog {
             if (this.lastTag.getLastSelection()()?.tagId === tag.tagId) {
               this.lastTag.clearLastSelection();
             }
+            this.tagActions.tagDeleted(tag.tagId);
             this.tagsResource.reload();
           },
           error: () => this.notifications.error('messages.tags.dialog.error'),
@@ -380,9 +418,26 @@ export class MessageTagsDialog {
     });
   }
 
+  /** Empties the tag. There is no way back, so a tag that others use too asks first. */
   protected clearTagMessages(tag: MessageTag): void {
+    if (this.isOwn(tag)) {
+      this.clearMessages(tag);
+      return;
+    }
+    this.confirm.confirmDestructive({
+      message: this.transloco.translate('messages.tags.dialog.clearConfirm.message', {
+        name: tag.name,
+      }),
+      accept: () => this.clearMessages(tag),
+    });
+  }
+
+  private clearMessages(tag: MessageTag): void {
     this.api.clearMessageTagMessages(tag.tagId).subscribe({
-      next: () => this.tagsResource.reload(),
+      next: () => {
+        this.tagActions.tagContentsChanged([tag.tagId]);
+        this.tagsResource.reload();
+      },
       error: () => this.notifications.error('messages.tags.dialog.error'),
     });
   }
@@ -395,7 +450,18 @@ export class MessageTagsDialog {
       acceptLabel: this.transloco.translate('messages.tags.dialog.unlockConfirm.accept'),
       rejectLabel: this.transloco.translate('messages.tags.dialog.unlockConfirm.reject'),
       accept: () => {
-        this.api.unlockMessageTag(tag.tagId).subscribe({
+        // The unlock address asks for an administrator; the owner of a private tag unlocks it
+        // with an ordinary change of the tag.
+        const unlocked$ = this.isOwn(tag)
+          ? this.api.updateMessageTag({
+              tagId: tag.tagId,
+              name: tag.name,
+              type: tag.type,
+              locked: false,
+              expiryDate: tag.expiryDate,
+            })
+          : this.api.unlockMessageTag(tag.tagId);
+        unlocked$.subscribe({
           next: () => this.tagsResource.reload(),
           error: () => this.notifications.error('messages.tags.dialog.error'),
         });

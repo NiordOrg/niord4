@@ -28,6 +28,7 @@ import org.niord.core.message.*;
 import org.niord.core.message.MessageQueryService;
 import org.niord.core.message.vo.MessageHistoryVo;
 import org.niord.core.message.vo.MessagePublicationVo;
+import org.niord.core.message.vo.MessageWithKindVo;
 import org.niord.core.message.vo.SystemMessageVo;
 import org.niord.core.promulgation.PromulgationManager;
 import org.niord.core.publication.Publication;
@@ -268,7 +269,8 @@ public class MessageRestService  {
      * or a short ID of a message.
      *
      * If no message exists with the given ID, null is returned. A reference to a message the caller may not read
-     * is left out; {@link #getSystemMessage}, which the editor loads and saves, keeps every one.
+     * is left out; {@link #getSystemMessage}, which the editor loads and saves, keeps every one. A user of the
+     * current domain is told the message's kind as well.
      *
      * @param messageId the message ID
      * @param language the language of the returned data
@@ -291,7 +293,7 @@ public class MessageRestService  {
         DataFilter filter = Message.MESSAGE_DETAILS_FILTER
                 .lang(language)
                 .user(userService.userResolver());
-        MessageVo messageVo = message.toVo(MessageVo.class, filter);
+        MessageVo messageVo = MessageWithKindVo.of(message, filter, userService.isStaffCaller());
         messageVisibility.dropHiddenReferences(List.of(messageVo), messageVisibility.ownSeriesIds());
         return messageVo;
     }
@@ -483,6 +485,7 @@ public class MessageRestService  {
         editMessage.setNumber(null);
         editMessage.setPublishDateFrom(null);
         editMessage.setPublishDateTo(null);
+        editMessage.setFollowUpDate(null);
         editMessage.setUnackComments(0);
         if (editMessage.getParts() != null) {
             editMessage.getParts()
@@ -855,7 +858,8 @@ public class MessageRestService  {
      * The request is one transaction, rolled back for any exception: a refused transition answers 409 and
      * changes nothing. VERIFIED and PUBLISHED are held to the editor's own Verify and Publish (MSG10): a message
      * without a title, with a MANDATORY promulgation not ticked, with a hand-given short id that a public message of
-     * another series has, or (for PUBLISHED) with a publish-from date still ahead is refused with 409, whose
+     * another series has, without a short id in a series numbered by hand, or (for PUBLISHED) with a publish-from date
+     * still ahead is refused with 409, whose
      * ProblemDetail property {@code refusals} gives the reasons ({@link MessagePublishGate}), and nothing is changed.
      * When a message is published with {@code cancelReferencedMessages}, the
      * publication and the cancellation of every published message it cancels, repeats or updates are one act: a
@@ -1037,7 +1041,9 @@ public class MessageRestService  {
     /***************************************/
 
     /**
-     * Returns the message history for the given message ID
+     * Returns the message history for the given message ID, the newest entry first. The entries are numbered
+     * 1, 2, 3 from the oldest as they are answered: the stored number is the version of the message's row,
+     * which can go up by more than one in a save, and entries from an older system can share a number.
      * @param messageId the message ID or message series ID
      * @return the message history
      */
@@ -1056,9 +1062,14 @@ public class MessageRestService  {
         // message series), not the viewing gate of getMessage, which admits any public-status message.
         checkMessageEditingAccess(message, EditOp.VIEW);
 
-        return messageService.getMessageHistory(message.getId()).stream()
+        List<MessageHistoryVo> history = messageService.getMessageHistory(message.getId()).stream()
                 .map(MessageHistory::toVo)
                 .collect(Collectors.toList());
+        int number = history.size();
+        for (MessageHistoryVo entry : history) {
+            entry.setVersion(number--);
+        }
+        return history;
     }
 
     /**

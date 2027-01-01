@@ -59,6 +59,49 @@ describe('MessageMapViewComponent', () => {
     expect(alert.classList).toContain('pointer-events-none');
   });
 
+  // The words the list and the details view use, in the same kind of live region: there from the
+  // start, and silent while a read is on its way or has failed.
+  it('says there is nothing to show when the list is empty', () => {
+    const { fixture, store, el } = setUp();
+    const status = el.querySelector('[role="status"]')!;
+    expect(status.textContent!.trim()).toBe('');
+
+    store.empty.set(true);
+    fixture.detectChanges();
+    expect(status.textContent!.trim()).toBe('No messages to show');
+    expect(status.classList).toContain('pointer-events-none');
+
+    store.empty.set(false);
+    fixture.detectChanges();
+    expect(status.textContent!.trim()).toBe('');
+  });
+
+  // The chart draws no cancelled message, so a list of nothing else leaves it empty while the
+  // list views show rows: "No messages to show" would be untrue, and silence unexplained.
+  it('says why the chart is empty when every message chosen is cancelled', () => {
+    const { fixture, store, el } = setUp({
+      messages: [
+        { id: 'msg-1', mainType: 'NW', status: 'CANCELLED' },
+        { id: 'msg-2', mainType: 'NM', status: 'CANCELLED' },
+      ],
+    });
+    const said = () => el.querySelector('[role="status"]')!.textContent!.trim();
+    expect(said()).toBe('The messages chosen are cancelled and not shown on the map');
+
+    // While the next list is on its way nothing is said about the one before it.
+    store.loading.set(true);
+    fixture.detectChanges();
+    expect(said()).toBe('');
+    store.loading.set(false);
+
+    store.messages.update((messages) => [
+      ...messages,
+      { id: 'msg-3', mainType: 'NW', status: 'EXPIRED' },
+    ]);
+    fixture.detectChanges();
+    expect(said()).toBe('');
+  });
+
   it('says it is reading while the list is on its way', () => {
     const { fixture, store, frame } = setUp({ loading: true });
     expect(frame.getAttribute('aria-busy')).toBe('true');

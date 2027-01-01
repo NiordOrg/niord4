@@ -47,7 +47,7 @@
   @if (parts().length > 0) {
     <div class="card-overlay-bottom text-xs flex flex-col gap-1">
       @for (part of parts(); track $index) {
-        <app-message-part [part]="part" [subject]="false" />
+        <app-message-part [part]="part" [subject]="false" [excerpt]="true" />
       }
     </div>
   }
@@ -57,7 +57,7 @@
   </div>
 
   <div
-    class="selection-star-overlay absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 text-3xl drop-shadow-md transition-opacity duration-150"
+    class="selection-star-overlay absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-20 text-3xl drop-shadow-md transition-opacity duration-150 [@media(hover:none)]:opacity-100"
     [class.is-selected]="isSelected()"
     [class.opacity-100]="isSelected()"
     [class.opacity-0]="!isSelected()"

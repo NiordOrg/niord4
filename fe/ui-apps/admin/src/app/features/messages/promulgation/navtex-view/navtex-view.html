@@ -1,7 +1,10 @@
 @let p = promulgation();
 <div class="text-xs my-1">
   <span>{{ 'messages.promulgation.priority' | transloco }}</span
-  >: {{ p.priority }}
+  >:
+  @if (p.priority) {
+    {{ 'editor.promulgation.priority.' + p.priority | transloco }}
+  }
   @if (transmittersOn().length > 0) {
     <span class="ml-2">{{ 'messages.promulgation.transmitters' | transloco }}:</span>
     @for (name of transmittersOn(); track name; let isLast = $last) {

@@ -64,14 +64,16 @@ An issue carries four moments, and it helps to keep them apart:
 
 | Cut-off
 | The instant at which it is decided which messages are in the issue. While the issue is open, its
-  _Planned cut-off_ is only a plan; the cut-off is stamped when you publish.
+  _Planned cut-off_ is only a plan; the cut-off is stamped when you publish. In a series with a
+  schedule the plan is the next scheduled time (see <<publication-planned-cutoff>>).
 
 | Published
 | When somebody pressed _Publish_ and the issue went out.
 
 | Public period
-| When the public site lists the issue. It starts when the issue is published and normally ends
-  when the next issue of the series is published. A compilation is the exception: its public
+| When the public site lists the issue as current. It starts at the issue's cut-off, also when the
+  issue is published some days after it, and normally ends at the cut-off of the next published
+  issue of the series. A compilation is the exception: its public
   period is its content period (see <<publication-compilations>>).
 |===
 
@@ -184,6 +186,7 @@ publishes nothing until you activate it (see <<publication-series-lifecycle>>).
 
 To start from an existing series, open it and choose _Copy series_ in its cog menu: the drawer
 opens as a new series with every setting of the original filled in, and a new _Series ID_ to give.
+When the copy is saved, its own page opens.
 
 [#publication-series-basics]
 ==== Basics
@@ -206,7 +209,10 @@ image::PublicationSeriesBasics.png[Series Settings: Basics, 512]
 
 | Languages
 | The languages the series is written in. Each language gets its own name, patterns and, if
-  wanted, its own file.
+  wanted, its own file. The open issues follow a change: a language you add is added to them, with
+  a suggested name. Where each language needs a file or a link of its own, they cannot be published
+  before the new language has one. A language you remove leaves them, with its own file and link. A
+  file it shares with the other languages stays with those. An issue that has been released keeps its languages.
 
 | Category
 | The publication category the series belongs to. The category's _Show on the public site_ setting
@@ -276,14 +282,25 @@ links has only the file and link patterns.
 | Sort messages by, Sort direction
 | The order of the messages in the document: by _Areas_, _Publish date_, _Event dates_,
   _Follow-up date_ or _ID_, _Ascending_ or _Descending_. _The domain's sort order_ leaves the order
-  to the publication's domain, and to areas, ascending, when the domain sets none.
+  to the publication's domain, and to areas, ascending, when the domain sets none. With
+  _Areas_, whether chosen here or left to the domain, the report can print a heading for each area
+  and the heading _General Messages_ for the messages without an area, and the contents list of the
+  "NM report" takes its page numbers from these headings. With any other choice there are no such
+  headings. A compilation keeps the order of its source issues: here
+  the setting decides only the area headings and the order of the messages added by hand (see
+  <<publication-compilations>>).
 
 | A separate file per language
-| Whether each language gets its own document, or one document serves every language.
+| Whether each language gets its own document, or one document serves every language. With one
+  document for all, upload it in one language: the issue can then be published, and every
+  language links to that file. The setting is for the open issues and the ones that come after. An
+  issue that has been released keeps the documents it was released with, also when you change
+  this setting, the _Content type_ or the _Languages_ later.
 
 | File name pattern
 | How the document's file is named, one per language, for example `NtM-Week-${week}-${year}.pdf`.
-  Two languages cannot share one file name.
+  Two languages cannot have two files of the same name. Languages that share one file share its
+  name.
 
 | Link pattern
 | For a series of links: how the address of each issue is built.
@@ -330,7 +347,8 @@ image::PublicationSeriesFrequency.png[Series Settings: Frequency & Naming, 502]
 | Nominal cut-off time, Cut-off weekday, Cut-off month, Cut-off day of month
 | The planned schedule: the time of day and, depending on the frequency, the weekday, the day of
   the month and the month on which a period normally closes. The actual cut-off is stamped when an
-  issue is published, and the next issue starts exactly there.
+  issue is published, and the next issue starts exactly there and is planned by this schedule (see
+  <<publication-planned-cutoff>>).
 
 | Release
 | How an issue goes out. _Manual gate_: the issue is prepared automatically, but only goes out
@@ -343,7 +361,10 @@ image::PublicationSeriesFrequency.png[Series Settings: Frequency & Naming, 502]
 
 | Numbering
 | How the issues are numbered: _Not numbered_, _Week/year (ISO week)_, _Year and edition_,
-  _Month/year_ or _Running edition number_.
+  _Month/year_ or _Running edition number_. With _Running edition number_, Niord gives each new
+  issue the number after the previous issue's; the count never starts again, and the number of a
+  withdrawn last issue is not used again. To begin at another number than 1, change the _Edition_ of
+  the first issue before you publish it. With any other choice, a new issue is edition 1.
 
 | New issue is created
 | Shown, not chosen. A series with a frequency opens its next issue itself as soon as the current
@@ -498,14 +519,35 @@ image::PublicationNewIssueDialog.png[New Issue, 400]
 
 The _New issue_ dialog shows the issue before it is created: its _Period start_ and _Period end_
 (change them if the proposal is wrong), each with a word that says where the proposal came from,
-such as _nominal_ for a moment taken from the series' schedule; its name in each language; and its
+such as _nominal_ for a moment taken from the series' schedule, or _chosen_ for one you typed; its name in each language; and its
 edition, when it is not the first. _Would be selected_ says how many messages the period would
 hold (_Not counted_ when it cannot be counted, for example for a series that is not generated from
 criteria or a period with no end yet), and _Chained from_ names
-the issue whose cut-off the period follows on from (a series' first issue has none). Warnings tell you what to know before you
-create it, for example that the period does not start where the previous issue closed, or, for a
-series that lists what is in force at the cut-off, that the period has no start. Click _Create
+the issue whose cut-off the period follows on from (a series' first issue has none). That is never a
+withdrawn issue: the new one follows the latest issue that is not withdrawn.
+Warnings tell you what to know before you create it, for example that the period does not start where the previous issue closed, or, for a
+series that lists what is in force at the cut-off, that the period has no start, or, for a series
+of uploads, links or references, that only the cut-off is kept and not the start. Click _Create
 issue_ to create it.
+
+[#publication-planned-cutoff]
+==== When the Next Issue Is Planned to Close
+
+The next issue is planned to close at the series' next scheduled time after the cut-off of the issue
+just published. If that would make its period shorter than half a normal one, the scheduled time after
+it is taken instead. A series without a complete schedule plans the next issue one period (a day, a
+week, a month or a year) after that cut-off.
+
+* A weekly series is scheduled for Wednesday at 12:00, and this week's issue is published late, on
+  Wednesday at 21:58. The next issue starts at 21:58 and is planned to close the following Wednesday
+  at 12:00.
+* A yearly series is scheduled for 1 January at 00:00, and an edition is published two days early, on
+  30 December 2026 at 22:16. 1 January 2027 is only two days away, so the next edition is planned to
+  close on 1 January 2028 at 00:00.
+
+The issue that opens by itself, the proposal in the _New issue_ dialog and the _Missing_ and _Upcoming_
+rows all follow this rule. An issue that is already open keeps the planned cut-off it has; change it
+with _Edit_ (see <<publication-issue-edit>>).
 
 [#publication-issue]
 === Working on an Open Issue
@@ -552,7 +594,10 @@ that is not public, such as a draft, is counted but not listed.
 ==== Editing the Period and Edition
 
 Click _Edit_ to change the issue's _Edition_ (usually 1; raise it when the same period goes out
-more than once), its _Period start_ and its _Planned cut-off_. The issue's name is changed with
+more than once), its _Period start_ and its _Planned cut-off_. A running edition number is counted by
+Niord, but an issue you create afterwards for a missing period before a later issue gets a number that
+is already used, so correct it. If Niord refuses a change, for example because another issue covers
+the period, the editor stays open with what you typed, so you can correct it. The issue's name is changed with
 _Tailor issue_ (see <<publication-tailor>>), together with its file name and numbering. Moving the
 start changes which messages fall in the period; moving the planned cut-off changes the name the
 series suggests and what the planned view shows. What actually goes out is decided by the cut-off
@@ -562,6 +607,13 @@ In the same editor you can tailor the _Criteria_ for this issue alone, for examp
 area for one week. The issue then shows its own criteria; _Use the series criteria again_ goes
 back to the series' ones. The pencil beside the criteria in the facts opens the same editor. _Save_
 keeps the changes; _Cancel_, or _Cancel edit_ in the header, throws them away.
+
+[#publication-edited-by-two]
+If somebody else changes the same details of the issue (not necessarily the same field) while you are
+editing or tailoring it, _Save_ saves nothing and Niord says so. The fields you have not changed then show the values as they are now, and the fields
+you have changed keep what you typed. Check them, and save again. Where the other person changed the
+same field as you, Niord names the field: saving again replaces the other change with yours, and
+_Cancel_ leaves it as it is and shows it.
 
 [#publication-tailor]
 ==== Tailoring an Issue
@@ -581,14 +633,17 @@ the series for one issue:
 * _Report_ and _Report parameters_: another report, or other parameter values, for this issue only.
 
 A tailored field shows _Follow the series again_ beside it, and _Reset all tailoring_ undoes them
-all. A tailored issue is marked _Tailored_ beside its name.
+all. A tailored issue is marked _Tailored_ beside its name. If somebody else changes the issue while
+the drawer is open, see <<publication-edited-by-two,what happens when you save>>.
 
 [#publication-issue-document]
 ==== The Document
 
 image::PublicationIssueDocument.png[The Document Card, 223]
 
-The _Document_ card shows the issue's file in each language and where it came from:
+The _Document_ card shows the issue's document in each language and where it came from:
+_Generated_, _Uploaded_ or _Link_. A file carried over from the old Niord shows none of the three,
+because where it came from is not recorded.
 
 * For a series generated from criteria the document is _generated when you publish_. _Generate
   preview_ renders it now, as it would look if you published at the moment the list is shown at
@@ -602,23 +657,43 @@ made._ and the issue stays as it was. The fault is in the report's template: tel
 administrator. A report that leaves messages out on purpose, such as a list of the temporary and
 preliminary notices, is not stopped; the messages it leaves out are named under the new preview.
 * For a series of uploaded files, _Upload file…_ adds the file, and _Clear file_ removes it
-  again.
+  again. If the series has one document for every language, one file is enough: there is one
+  _Upload file…_, and a new file replaces it for every language.
+* Languages can share one file also when the series has a separate file per language, for example in a
+  publication carried over from the old Niord. There is then one button for them, with the languages
+  beside it, and what you do there is done for all of them. After you withdraw an issue, or while
+  it is open, a language can be given a file of its own, where the row of that language has an
+  _Upload file…_; its file name must then differ from the names of the other files.
+* The file must be a PDF. Niord looks at the content and not at the name, and refuses anything else, also
+  when it replaces the document of a published issue.
+* A file must be smaller than 50 MB; a larger one is refused.
+* The document of a published issue can only be replaced by a file with the same name, because
+  messages cite it by its address. If the name differs, the refusal names the one to use.
 * A file uploaded to an open issue already has the address it will keep, so you can copy it. Until
   the issue is published, the file opens only for users of the series' own domain who are logged in;
   to everybody else it does not exist yet.
 * For a series of links, type the address in _Link_ and click _Save link_.
+* An issue of either kind can hold a file in one language and a link in another. It can be published
+  when every language has one or the other.
+* The last document you give is the one readers get. A link saved on a language that has a file takes the
+  file's place; empty the box and save again to go back to the file. A file uploaded where there is a link
+  removes the link; with one document for every language, it removes the link of every language the file
+  is for. The link of a language that the file is not for stays. In a series generated from criteria the document is still generated at publication, but
+  readers get the link for as long as it is there.
 
 [#publication-curation]
 === Adding and Excluding Messages by Hand
 
 The criteria decide which messages an issue holds, but you can overrule them for one issue. Every
 such decision needs a reason of 3 to 512 characters, is shown beside the message in the issue's
-list and is kept in the issue's history with your name and the time. Only an open issue can be
+list and is kept in the issue's history with the message, your name and the time. Only an open issue can be
 changed this way.
 
 To add a message that the criteria leave out, click _Add message_ above the list. In the dialog,
-search the message by its number or title (only published, expired and cancelled messages of the
-domain can be added), choose it, type the reason and click _Add to the issue_.
+search the message by its number or title, choose it, type the reason and click _Add to the issue_.
+The list offers the domain's published messages, and one whose whole number you typed comes first.
+Expired and cancelled messages can be added too, but the list does not offer them: type the whole
+number of the message instead.
 
 image::PublicationAddMessageDialog.png[Add a Message by Hand, 400]
 
@@ -630,7 +705,9 @@ image::PublicationExcludeDialog.png[Exclude Messages, 320]
 
 A message added by hand shows _Added by hand_ and who added it; an excluded one stays in the list,
 marked as left out by you, with _Include again_. _Withdraw decision_ removes a manual decision
-altogether, and the criteria decide again.
+altogether, and the criteria decide again. When a decision concerns a message of another domain that
+is not public, such as a draft, the list and the history show the decision without the message's number
+and title.
 
 [#publication-publish]
 === The Checklist and Publishing
@@ -669,23 +746,29 @@ others. The checks:
 | The issue's messages could be worked out, and there are no more than 1,000 of them.
 
 | No message cancelled after the cut-off is still counted
-| A message cancelled after the cut-off that is still dated as in force at it.
+| A message that was cancelled or expired after the cut-off, or at a time Niord does not know, and is
+  still in the issue. A message that was over by the cut-off is not warned about: a series with _Only
+  messages still in force at the cut-off_ leaves it out, and any other series is meant to hold it.
 
 | Every manual include or exclude still applies
 | A decision made by hand that no longer concerns any message.
 
-| Every language has a file; every language has a citation format; a report is configured
-| What the document and the citations need.
+| Every language has a file or a link; every language has a citation format; a report is configured
+| What the document and the citations need. In a series of uploaded files and in a series of links
+  alike, a language has its document when it has a link or a file. If the series has one document for
+  every language, one file is enough for all of them.
 
 | Every period of the source series has a published issue
-| For a compilation: a source period with nothing published, or a source issue still open.
+| For a compilation: a source period that has passed with nothing published, also after the last
+  source issue, or a source issue still open.
 |===
 
 A check that does not concern the issue, such as a report for a series of uploads, is left out:
 it is not shown, and it is not counted in the number of checks passed or in the verdict. That is
 why two issues can show a different number of checks passed.
 
-To publish, click _Publish…_. The dialog asks for the cut-off:
+To publish, click _Publish…_. An issue goes out as it was last saved, so if its editor holds changes
+you have not saved, Niord first asks whether to leave them. The dialog asks for the cut-off:
 
 image::PublicationPublishDialog.png[Publish, 400]
 
@@ -693,19 +776,42 @@ image::PublicationPublishDialog.png[Publish, 400]
   planned cut-off first.
 * _Now_ ends the content period at the present moment.
 
-The sentence at the top says what will happen: how many messages go out, when the cut-off is
-stamped, that the document is generated and, for a series with a frequency, that the next issue
-opens. If the checklist has warnings, they are listed and you acknowledge each before _Publish_ can
-be pressed.
+The heading names the issue as it will be published: a series that names its issues by week, for
+example, takes the week from the cut-off, so the name can change with the choice you make here. The
+text at the top says what will happen: how many messages go out (for a series that selects
+messages), when the cut-off is stamped, whether the next issue opens and what it is called,
+and where the document comes from: it is generated, an uploaded file is used, or it is the link
+you entered. An issue can have an uploaded file in one language and a generated one, or a link, in
+another. Where a language has a link, readers get the link, whatever else the language has.
+
+If the checklist has warnings, the dialog lists them. Tick each warning that has a box: if you leave
+one, Niord does not publish the issue and shows the warning again. A warning without a box is for
+your information.
+
+If no answer comes back while the issue is being published, because the connection fails or the
+answer takes too long, Niord reads the issue again. An issue that was published is shown as
+published. Otherwise the dialog says that it is not known whether it went through: look at the issue's status before you click _Publish_ again.
+
+An issue you create for a period that was missed, after a later issue has been published, cannot
+close at the present moment. _Publish…_ is then unavailable while the page shows the issue as of
+now, and the line under it says so: click _As of the planned cut-off_ there, and publish the issue
+at its planned cut-off.
 
 Publishing an issue:
 
 . stamps the cut-off and freezes the list of messages: later changes to a message no longer move
   it in or out of the issue;
-. generates the document from the series' report (unless a file was uploaded or linked);
-. opens the issue's public period, and ends the public period of the issue it follows (a
-  compilation's public period is set differently, see <<publication-compilations>>);
-. opens the next issue of a series with a frequency.
+. generates the document of a series that is generated from criteria, from its report, in each
+  language that has no uploaded file; an uploaded file is used as it is (an issue of a series of
+  links is generated too, if a report was chosen for it under _Tailor issue_);
+. starts the issue's public period at the cut-off, also when that is a planned cut-off some days
+  back, and ends the public period of the issue it follows at the same moment, together with that of
+  any other earlier issue of the series that has no end yet, such as a new edition published after
+  another one was withdrawn (a compilation's public period is set differently, see
+  <<publication-compilations>>);
+. opens the next issue of a series with a frequency, unless a later issue is already published (a
+  withdrawn one does not count) or another issue of the series is still open. If the series then has
+  no open issue, create the next one yourself (see <<publication-new-issue>>).
 
 [#publication-after-publish]
 === After Publishing: Amend, New Edition, Withdraw and Delete
@@ -716,9 +822,9 @@ A published issue shows the messages that went out, marked _frozen at publicatio
 has changed since then, for example expired, been cancelled or changed its type, keeps its place in
 the issue and gets a warning sign; point at it to read what changed. Amending the issue runs the
 selection again, so the issue in the picture, which was amended once, has no such sign. The
-_Checklist_ card now
-shows when the issue was published, its public period and its number of messages, and the
-issue's _History_ keeps the checklist as it was at publication.
+_Content period_ now ends at the _Cut-off_ that was stamped, also when that was not the planned one.
+The _Checklist_ card now shows when the issue was published, its public period and its number of
+messages, and the issue's _History_ keeps the checklist as it was at publication.
 
 For a series that selects its messages by criteria, a message published after the issue, with a
 publish date inside the issue's period, belongs to that period and so to no other issue of the
@@ -735,8 +841,11 @@ _Publication actions_ the other actions:
   stands, with the same links, the same public period and the same cut-off. Use it when something
   has to be corrected: messages cancelled, retyped or corrected since, or a change to the series'
   criteria or report. The messages are put in order again by the series' sort as it stands now,
-  so a change to the sort since the release shows in the amended document. Amending asks for a
-  reason; the replaced document is archived and can still
+  so a change to the sort since the release shows in the amended document. Only a generated
+  document is replaced: an uploaded file or a link stays as it is, and is corrected with _Replace
+  document…_ on the _Document_ card. Amending asks for a
+  reason; if no answer comes back, Niord reads the issue again and says that it is not known whether it
+  was amended: look at its history before you amend again. The replaced document is archived and can still
   be opened from the issue's history (_Replaced document_). On a test system, a PDF opened from
   there carries the test-data marks, and one that cannot be marked, because it is
   password-protected or damaged, is not shown (see
@@ -744,17 +853,30 @@ _Publication actions_ the other actions:
   previous system cannot be amended: its messages and document are a historical record.
 +
 image::PublicationAmendDialog.png[Amend Issue, 340]
-* *New edition* creates a new, open issue for the same period, linked to this one. This issue stays
-  the current one on the public site until the new edition is published. It is not offered on a
-  series that opens its next issue by itself, nor on a one-off publication.
+* *New edition* creates a new, open issue linked to this one, with the next edition number and
+  this issue's name. If the series has a name suggestion pattern, the pattern names the new edition
+  when it is published, unless this issue's name was typed by hand. In a series that selects the
+  messages published in the issue's interval, and in a compilation, the new edition takes over this
+  issue's content period: the same period start, with this issue's cut-off as its planned cut-off.
+  In any other series the content period is empty, and the cut-off is set when you publish the new
+  edition. This issue stays the current one on the public site until then. If the new edition's
+  cut-off is not later than this issue's, the new edition becomes the current one at the moment you
+  publish it. _New edition_ is not offered on a series that opens its next issue by itself, nor on a
+  one-off publication.
 * *Withdraw* takes the issue off the public list, with a reason. Its file and links stay, so the
   messages that cite it keep working. A withdrawn issue offers *Reinstate*, which puts it back on
   the public list with the public period it had. In a series whose issues follow each other period
   by period, a published issue that covers any part of the same period now, such as the
   replacement, stops it: _Another issue already covers that period._ Withdraw that issue first.
++
+The address that _Browse_ opens on the public site still lists a withdrawn issue's messages, without
+the issue's name, for a reader who has kept it. Withdrawing the newest issue does not make the issue
+before it current again: that one's public period has ended, so the series has no current issue until
+you publish another or reinstate the withdrawn one.
 * *Delete issue…* removes an open or withdrawn issue for good, with its history. A published issue
   must be withdrawn first, and an issue that a message still cites cannot be deleted: Niord names
-  the citing messages instead. The series keeps a one-line record of the deletion.
+  the citing messages instead. Messages of another domain that are not public, such as drafts, are
+  only counted. The series keeps a one-line record of the deletion.
 
 [#publication-compilations]
 === Compilations
@@ -807,21 +929,32 @@ Fill in:
 * _Category_ and _Can be cited from messages in_, as for a series. The _Owner domain_ is the
   current domain.
 * Under _Advanced_, if needed: the _Identifier_ (derived from the name when left empty; it cannot
-  be changed later), the _Sort order_, _A separate file per language_, the _File name pattern_ and
-  whether and how messages can cite the publication (_Selectable as a reference in messages_,
-  _Reference format_).
+  be changed later), the _Sort order_ (which of two publications of the same moment comes first on
+  the public list: the lowest number, and those without a number last), _A separate file per
+  language_, the _File name pattern_ and whether and how messages can cite the publication
+  (_Selectable as a reference in messages_, _Reference format_).
 
 _Check rules_ checks the publication without saving it, as for a series. Click _Create as draft_.
-The file of an uploaded publication is added after this first save, on the publication's own
-page, which opens when you click its name in the one-offs table:
+Every type is created as a draft, which is not on the public site. The file of an uploaded
+publication is added after this first save, and the publication is published, on the publication's
+own page, which opens when you click its name in the one-offs table:
 
 image::PublicationOneOffPage.png[A One-off Publication, 800]
 
-* *Document* shows the file or the link, with _Upload file…_ or _Replace file…_, and the
-  citation a message will show. Until the publication is published, its file opens only for users of
-  the publication's own domain who are logged in; the copied address works for others from then on.
+* *Document* shows the document that readers get, whatever the _Type_ says, and the citation a
+  message will show. One file for every language is one row. Otherwise there is a row for each
+  document, with its languages in front, in the order the languages are set up in: languages that
+  share a file have one row, and a language with a link has a row with its address. For an
+  uploaded publication the card has _Upload file…_ or _Replace file…_ for each file. On a draft,
+  _Clear file_ removes a file again, for every language that shares it. A file must be a PDF and
+  be smaller than 50 MB, and once the publication is published, its file can only be replaced by one
+  with the same name. Until the publication is published, its file opens only for users of the
+  publication's own domain who are logged in; the copied address works for others from then on.
 * *On the public site* says whether, and when, the publication is listed on the public site, with
-  its status, its public period and its category. _Publish_ releases a draft publication;
+  its status, its public period and its category. _Publish_ releases a draft publication once its
+  files or links are in place, and names the rules that fail if something else is missing.
+  If no answer comes back, Niord reads the publication again and shows it as published, or says that
+  it is not known whether it was published: look at its status again before you click _Publish_ again.
   _Withdraw from the public site_ takes it off the site (with a reason), and _Publish again_ puts it
   back. Messages that cite the publication keep working either way.
 * _Edit public period_ sets when the publication is on the public site. A start in the future is
@@ -831,9 +964,27 @@ image::PublicationOneOffPage.png[A One-off Publication, 800]
   on the site until somebody ends the period.
 +
 image::PublicationPublicPeriodDialog.png[Public Period, 380]
-* *History* records what was done to the publication.
+* *History* records what was done to the publication. A change made with _Edit_ is _Settings changed_,
+  with the names of the settings that were changed, or _Link set_ and _Link cleared_ for a link.
 * _Edit_ opens the same drawer as on creation, and the cog menu _Publication actions_ offers _Move
-  to domain…_.
+  to domain…_. A name corrected after the publication was published is also the name on the public
+  site and in the list from which an editor cites a publication. If somebody else has withdrawn the
+  publication or published it again since you opened _Edit_, or uploaded a file, saved a link or
+  changed a setting, your save is refused, and the publication stays as they left it. The drawer then
+  shows the publication as it is now, and the fields you have changed keep what you typed. Only
+  _Selectable as a reference in messages_ goes back to the saved choice if the publication has been
+  published meanwhile, as it can then no longer be changed. Check the fields, and save again. Where the
+  other person changed the same field as you, Niord names the field: saving again replaces the other
+  change with yours, and _Cancel_ leaves it as it is and shows it. If the publication could not be
+  read again, Niord says that the other change is not shown.
+* The _Edit_ drawer can upload the file as well. An upload is stored at once, also if you then click
+  _Cancel_, and it follows the _Type_ and the _A separate file per language_ that are saved. After you
+  change one of the two, save before you upload. If a language has both a link and a file, the
+  drawer names the file readers get when you empty the link.
+* _A separate file per language_ cannot be turned off while the languages have different files, and
+  the type cannot be _Reference only_ while the publication still has a document. Empty the links and
+  clear the files of a draft first. A file that has been published cannot be cleared: upload the same
+  document in each language, or withdraw the publication if it is not to be offered.
 
 [#publication-domains]
 === Domains: Owner, Citing and Moving
@@ -871,8 +1022,11 @@ An issue or one-off publication is listed on the public site when all three hold
 
 The site's _Downloads_ page lists them on the tab _Active NtM and Publications_, grouped under
 their categories in the categories' order. _Historical NtM and Publications_ lists the publications
-of a date range, with a button for each of the last five years. A compilation is only ever on the
-historical tab, under the period it covers (see <<publication-compilations>>).
+of a date range, with a button for each of the last five years; one whose public period is still to
+come is not among them, also when the range reaches past today. A compilation is only ever on the
+historical tab, under the period it covers (see <<publication-compilations>>). Where two editions of an
+issue have the same name, the list shows the edition after the name, such as ", edition 2"; so does the list
+from which an editor cites a publication.
 
 image::PublicSitePublications.png[Publications on the Public Site, 800]
 
@@ -910,6 +1064,12 @@ a line in the batch job's log. Click _Choose a file_ and pick the file. The impo
 batch job _publication-series-import_, which system administrators can follow on the
 link:../sysadmin-manual/manual.html#batch-jobs[Batch Jobs] page. Nothing is activated by an import:
 activate the imported series yourself once you have checked them.
+
+An import that adds a language to a series or removes one changes the open issues of the series as
+well, and the issue of a one-off publication whatever its status is. A language that is added gets a
+suggested name. Where each language needs a file or a link of its own, an open issue cannot be
+published before the new language has one. A language that is removed leaves the issue with its own
+file and link, and the issue's history says so. A file it shares with other languages stays with those.
 
 An example of one series in the file, a monthly overview generated from the messages published in
 each month. A moment in the file, such as `firstIssueStartsAt` (where the first content period

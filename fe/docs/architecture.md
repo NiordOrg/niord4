@@ -26,7 +26,7 @@ foundation, and a second library would fork the styling, accessibility and trans
 Singletons the whole application depends on: `auth/` (Keycloak session, roles, guards, one-time
 download tickets), `config/` (`APP_CONFIG` and the runtime settings overlay), `domain/` (the
 tenant the user works in, its capabilities and time zone), `i18n/` (translation loading and the
-runtime dictionary overrides), `interceptors/` (auth token, domain header), `guards/` (old
+runtime dictionary overrides), `interceptors/` (auth token, domain header, query encoding), `guards/` (old
 bookmark redirect), `main-shell/` (header, footer, menus, help anchors, title strategy, language
 and locale services), `notifications/` (the toast store) and `version/` (deploy-skew banner).
 
@@ -181,7 +181,8 @@ opens and cleared on `(hidden)`, so the editor is destroyed rather than merely e
 (`admin/sections/admin/publications/publications-page.ts` and `one-off-detail.ts` are the
 examples). Either way the drawer's two close events differ and the rule depends on the
 distinction: `closed` clears the model and starts the slide-out animation, `hidden` fires once the
-animation has finished.
+animation has finished. An editor that saves for itself passes `hidden` on only when its save is
+answered: destroyed before that, it could not tell the page to read again.
 
 Two things this does not forbid: a facade keeping its own rows visible while its own re-read of
 the same thing is in flight (replaced when the answer lands, dropped if the read fails), and a
@@ -320,6 +321,12 @@ Call `hierarchicalTreeState(...)` from a facade **field initialiser**, not from 
 closure has to capture the subclass's already-initialised API field. Reuse the scaffold for any
 future hierarchical CRUD tree.
 
+The base owns the read of the clicked node: a page supplies `fetchEditModel` and never sets
+`editorModel` from an answer itself. Selecting a node empties the editor at once, and another
+selection, New, or clearing the selection ends a read still in flight, so a late answer cannot put
+another entry in the form than the one on screen. A save, a delete or a move answered after another
+node was selected leaves that node and its editor alone.
+
 **Naming.** Section pages live under `features/admin/sections/<admin|sysadmin>/<path>/`, with
 shared machinery at the admin module root. View components are named by role —
 `<entity>-editor`, `<entity>-details`, `<entity>-picker` — never by presentation mechanism, so a
@@ -380,10 +387,11 @@ binds the kit, not the applications.
 **The kit's dependencies are `@angular/*`, `ol/*` and `rxjs`, and nothing else** — ESLint says so
 for `shared-map/**`. Anything an application owns arrives as an input, never as an injection (bar
 the one exception below): the layer switcher takes its heading as a required input rather than
-translating a key — a layer's `name` and the tile layer's `attributions` take their words the same
-way, which is the one sanctioned exception to translation ownership
-([angular-conventions.md](./angular-conventions.md) → _Translation ownership_) — and the WMS layer's
-HTTP client is optional because only its protected mode needs one. OpenLayers is imported by module
+translating a key — a layer's `name`, the tile layer's `attributions` and the map's `controlTips`
+(what the zoom buttons and the credits' button say under the pointer; given none, they say nothing,
+never OpenLayers' own English) take their words the same way, which is the one sanctioned exception
+to translation ownership ([angular-conventions.md](./angular-conventions.md) → _Translation
+ownership_) — and the WMS layer's HTTP client is optional because only its protected mode needs one. OpenLayers is imported by module
 path here (`ol/Map`, `ol/View`), never through the package barrel.
 
 **One injection is sanctioned: the tile addresses.** `tile-sources.ts` declares `MAP_TILE_SOURCES`
@@ -472,7 +480,9 @@ once, in `shared-html/` — the second folder that belongs to neither applicatio
 compile — behind the alias `@niord/html/*`, with the same shape as the map kit: no barrel (and no country file
 imports it: lint bans the alias in country code), both
 tsconfigs include it, both projects run its specs and lint it, and its ESLint block allows
-`@angular/*` and relative siblings and nothing else.
+`@angular/*` and relative siblings and nothing else. Beside the sanitiser it holds `ScrollRegion`
+(`shared-html/scroll-region.ts`), which makes a box around such HTML a named tab stop for as long as
+the content is wider than the box.
 
 `MessageHtmlSanitizer` (`shared-html/message-html-sanitizer.ts`) does four things:
 

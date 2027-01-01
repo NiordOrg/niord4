@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import { Setting } from '../../../services/api/settings-api.service';
 import { SettingEditor, SettingEditorModel } from './setting-editor';
 
@@ -158,7 +159,7 @@ describe('SettingEditor', () => {
     expect(editor.saveDisabled()).toBe(false);
   });
 
-  it('Save PUTs the URL-encoded key with the wire-shaped value and emits saved (no toast)', () => {
+  it('Save PUTs the URL-encoded key with the wire-shaped value and emits saved', () => {
     const { fixture, host, httpTesting, notifications } = setup();
     const editor = open(fixture, host, { key: 'web.title', type: 'String', value: 'Niord' });
     editor.form.value!().value.set('Niord 2');
@@ -176,7 +177,7 @@ describe('SettingEditor', () => {
     put.flush({ key: 'web.title', type: 'String', value: 'Niord 2' });
 
     expect(host.savedCount).toBe(1); // page closes + refetches on saved
-    expect(notifications.success).not.toHaveBeenCalled(); // no success toast
+    expect(notifications.success).toHaveBeenCalledExactlyOnceWith('admin.settings.toast.saved');
   });
 
   it('a json Save sends the PARSED object, not the string', () => {
@@ -376,5 +377,19 @@ describe('SettingEditor (an emptied number setting means its default)', () => {
       open(fixture, host, { key: `k-${type}`, type, value: '' });
       expect(document.querySelector('#setting-value-counter'), type).toBeNull();
     }
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { setting: { key: 'k', type: 'String', value: 'v' } },
+      'k',
+    );
   });
 });

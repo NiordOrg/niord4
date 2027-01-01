@@ -6,17 +6,18 @@ import type { SeriesFieldError } from '../../../services/api/publication-series-
  * Named here rather than spelled out at each of the call sites: a refusal whose
  * handling is "show it AND re-read the row" is one a caller can only get right
  * by recognising the code, and a code recognised by a string literal in five
- * places is one that goes wrong in the sixth. The pages re-read what they show;
- * the two editors re-read only the base under the typed values, and say so
- * (`STALE_NOT_SHOWN_KEY`).
+ * places is one that goes wrong in the sixth. The pages and the one-off editor
+ * re-read what they show; the series editor re-reads only the base under the
+ * typed values, and says so (`STALE_NOT_SHOWN_KEY`).
  */
 export const STALE_VERSION = 'STALE_VERSION';
 
 /**
- * What the two editors (series and one-off) say on `STALE_VERSION`.
+ * What the series editor says on `STALE_VERSION`, and the one-off editor where
+ * the publication could not be read again.
  *
- * Not the shared sentence ("it has been reloaded — check what moved"): an
- * editor re-reads only the series under the typed values, so the other admin's
+ * Not the shared sentence ("it has been reloaded — check what moved"): the
+ * series editor re-reads what it saves against under the typed values, so the other admin's
  * change is not shown, and the next Save carries the new revision and writes the
  * typed values over it in every field the form owns (last write wins). The
  * sentence says exactly that, and how to see the change: reload the page.
@@ -90,6 +91,87 @@ export const SERIES_INVALID = 'SERIES_INVALID';
 export const SERIES_NOT_FOUND = 'SERIES_NOT_FOUND';
 
 /**
+ * A file over the upload limit.
+ *
+ * A code the server never sends: the file is refused in front of it, as a bare 413 with a page of
+ * HTML, so the status is all there is to recognise it by.
+ */
+export const FILE_TOO_LARGE = 'FILE_TOO_LARGE';
+
+/** An upload whose answer named no code: a line cut on the way, or a proxy that gave up waiting. */
+export const UPLOAD_FAILED = 'UPLOAD_FAILED';
+
+/** Any other write whose answer named no code. */
+export const NO_CODE = 'UNKNOWN';
+
+/**
+ * A release that got no answer, on an issue that has been read again since and is still open.
+ *
+ * Not a refusal: the line was lost, and the server may have had the request or not.
+ */
+export const RELEASE_UNANSWERED = 'RELEASE_UNANSWERED';
+
+/** The same release while the issue could not be read again either, so the page may be out of date. */
+export const RELEASE_UNANSWERED_NOT_READ = 'RELEASE_UNANSWERED_NOT_READ';
+
+/**
+ * An amend that got no answer, on an issue that has been read again since.
+ *
+ * An amend leaves the issue published, so the read does not tell whether it went through.
+ */
+export const AMEND_UNANSWERED = 'AMEND_UNANSWERED';
+
+/** The same amend while the issue could not be read again either. */
+export const AMEND_UNANSWERED_NOT_READ = 'AMEND_UNANSWERED_NOT_READ';
+
+/** What a proxy answers when the browser left, the server's line broke, or the server took too long. */
+const PROXY_STATUSES: readonly unknown[] = [499, 502, 504];
+
+/**
+ * Whether the server gave a request no answer, so nobody can say whether it was carried out.
+ *
+ * Either the network failed and there is no HTTP status, or a proxy in front of the server answered in its place.
+ * A status of the second kind with a code in it is the server's own.
+ */
+export function gotNoAnswer(response: unknown): boolean {
+  const answer = response as
+    | { readonly status?: unknown; readonly error?: { readonly code?: string } | null }
+    | undefined;
+  return answer?.status === 0 || (PROXY_STATUSES.includes(answer?.status) && !answer?.error?.code);
+}
+
+/**
+ * Whether a refused write's code is one the server sent, and so one worth quoting to somebody.
+ *
+ * The others are made up here to pick a sentence by, and nobody can look them up.
+ */
+export function isServerCode(code: string): boolean {
+  return ![
+    NO_CODE,
+    FILE_TOO_LARGE,
+    UPLOAD_FAILED,
+    RELEASE_UNANSWERED,
+    RELEASE_UNANSWERED_NOT_READ,
+    AMEND_UNANSWERED,
+    AMEND_UNANSWERED_NOT_READ,
+  ].includes(code);
+}
+
+/**
+ * The code to keep for a refused write: the server's own where it sent one, and otherwise what the status
+ * alone says.
+ */
+export function refusalCode(response: unknown): string {
+  const code = (response as { readonly error?: { readonly code?: string } } | undefined)?.error
+    ?.code;
+  if (code) {
+    return code;
+  }
+  const status = statusOf(response);
+  return status === 403 ? 'FORBIDDEN' : status === 413 ? FILE_TOO_LARGE : NO_CODE;
+}
+
+/**
  * Server refusals this section can say something specific about.
  *
  * A refusal that reaches a toast as "could not be saved" tells the admin nothing
@@ -103,6 +185,10 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   PRINT_SETTING_NOT_ALLOWED: 'admin.publications.reportParams.serverRejected',
   CUTOFF_IN_FUTURE: 'admin.publications.publish.cutoffFuture',
   WARNING_NOT_ACKNOWLEDGED: 'admin.publications.publish.acknowledgeToContinue',
+  [RELEASE_UNANSWERED]: 'admin.publications.publish.unanswered',
+  [RELEASE_UNANSWERED_NOT_READ]: 'admin.publications.publish.unansweredNotRead',
+  [AMEND_UNANSWERED]: 'admin.publications.amend.unanswered',
+  [AMEND_UNANSWERED_NOT_READ]: 'admin.publications.amend.unansweredNotRead',
   REPORT_NOT_CONFIGURED: 'admin.publications.preview.noReport',
   // Neutral, because an edit, a curation, an upload, a file clear and a release
   // all meet it on a page that has gone stale. The preview keeps its own
@@ -127,9 +213,9 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   // button again is exactly the wrong response — what is wanted is to see what
   // moved underneath and decide whether the edit still applies. The pages that
   // answer it with this sentence (the issue page, the series page) refetch what
-  // they show, so it can say "it has been reloaded" and mean it. The two
-  // editors (series and one-off) do NOT: they re-read only the base under the
-  // typed values, so they say STALE_NOT_SHOWN_KEY instead.
+  // they show, so it can say "it has been reloaded" and mean it, and so does the
+  // one-off editor. The series editor does NOT: it re-reads only the base under
+  // the typed values, so it says STALE_NOT_SHOWN_KEY instead.
   [STALE_VERSION]: 'admin.publications.error.staleVersion',
 
   // Curation. Every one of these names a mistake with an obvious next step, and
@@ -154,6 +240,10 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
 
   // The document.
   FILE_NAME_NOT_DISTINCT: 'admin.publications.issue.fileNameNotDistinct',
+  // A one-off saved with a setting or a type its documents do not fit. Each
+  // sentence says what has to go first, and that a published file never does.
+  FILES_DIFFER_BY_LANGUAGE: 'admin.publications.error.filesDifferByLanguage',
+  DOCUMENT_STILL_SERVED: 'admin.publications.error.documentStillServed',
   // A link that is neither an http(s) address nor a repository path. The link
   // boxes have no pattern of their own, so this sentence is the whole answer.
   LINK_INVALID: 'admin.publications.error.linkInvalid',
@@ -175,12 +265,18 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   // sentence because the remedy is not "try again": renaming a released document
   // changes the address every citation resolves to, so the answer is that this
   // is not a correction the drawer can make.
+  // Replacing the document answers with FILE_NAME_REQUIRED_KEY instead, where
+  // the refusal names the file name it wants.
   FILE_NAME_IMMUTABLE: 'admin.publications.error.fileNameImmutable',
+  [FILE_TOO_LARGE]: 'admin.publications.error.fileTooLarge',
+  [UPLOAD_FAILED]: 'admin.publications.oneOff.detail.uploadFailed',
   // An upload to an issue that is no longer open, under a name whose file the
   // issue still keeps at an address citations may point at. That file stays for
   // the issue's lifetime, so the same upload never succeeds and the sentence
   // says the one thing that does: another name.
   FILE_NAME_TAKEN: 'admin.publications.error.fileNameTaken',
+  // The content is asked and not the name, so renaming the file does not help.
+  FILE_NOT_PDF: 'admin.publications.error.fileNotPdf',
   REPORT_NOT_FOUND: 'admin.publications.error.reportNotFound',
   // A report parameter answering something the numbering already decides. The
   // drawer refuses the four reserved keys in place, so this arrives only from a
@@ -307,6 +403,9 @@ const CODE_KEYS: Readonly<Record<string, string>> = {
   INVALID_FILTER_VALUE: 'admin.publications.error.invalidFilterValue',
 };
 
+/** What a replaced document is refused with: the one name it can be uploaded under, as `requiredFileName`. */
+export const FILE_NAME_REQUIRED_KEY = 'admin.publications.error.fileNameRequired';
+
 /**
  * The sentence for a resolution warning, in the ONE vocabulary that goes out.
  *
@@ -353,6 +452,7 @@ const DRAFT_WARNING_KEYS: Readonly<Record<string, string>> = {
   INTERVAL_NOT_CHAINED: 'admin.publications.issueDraft.warning.INTERVAL_NOT_CHAINED',
   SERIES_NOT_ACTIVE: 'admin.publications.issueDraft.warning.SERIES_NOT_ACTIVE',
   IN_FORCE_HAS_NO_LOWER_BOUND: 'admin.publications.issueDraft.warning.IN_FORCE_HAS_NO_LOWER_BOUND',
+  NO_PERIOD_START: 'admin.publications.issueDraft.warning.NO_PERIOD_START',
   NO_NOMINAL_CLOSE: 'admin.publications.issueDraft.warning.NO_NOMINAL_CLOSE',
   NO_ANCHOR: 'admin.publications.issueDraft.warning.NO_ANCHOR',
   NO_MEMBERSHIP_CRITERIA: 'admin.publications.issueDraft.warning.NO_MEMBERSHIP_CRITERIA',
@@ -599,7 +699,8 @@ export interface CitingMessage {
  *
  * The list is CAPPED server-side and the count is the real answer — a withdrawn
  * weekly issue can be cited by hundreds, and a panel reading `messages.length`
- * would report twenty of them as the whole obstacle.
+ * would report twenty of them as the whole obstacle. The list also holds only
+ * messages the reader may read, so it can be empty while the count is not.
  */
 export interface IssueCitations {
   readonly messages: readonly CitingMessage[];
@@ -610,9 +711,8 @@ export interface IssueCitations {
  * The messages a removal was refused over, or `undefined` for any other failure.
  *
  * `undefined` rather than an empty list, so a caller can tell "this refusal was
- * not about citations" from "it was, and the server named none" — the second
- * would be a server bug worth showing as one rather than rendering as a blank
- * space under a sentence promising a list.
+ * not about citations" from "it was, and the server named none" — the second is
+ * a refusal over messages the reader may not read, and its count is still shown.
  */
 export function issueCitationsOf(response: unknown): IssueCitations | undefined {
   const decoded = decodePublicationError(response);
@@ -680,7 +780,19 @@ export function publicationFieldErrors(response: unknown): readonly PublicationF
  */
 export function publicationErrorKey(response: unknown, fallbackKey: string): string {
   const decoded = decodePublicationError(response);
-  return decoded.kind === 'publication' ? (CODE_KEYS[decoded.code] ?? fallbackKey) : fallbackKey;
+  if (decoded.kind === 'bare') {
+    return decoded.status === 413 ? CODE_KEYS[FILE_TOO_LARGE] : fallbackKey;
+  }
+  if (decoded.details['requiredFileName'] !== undefined) {
+    return FILE_NAME_REQUIRED_KEY;
+  }
+  return CODE_KEYS[decoded.code] ?? fallbackKey;
+}
+
+/** The values the sentence of {@link publicationErrorKey} takes: whatever the refusal carried beside its code. */
+export function publicationErrorParams(response: unknown): Readonly<Record<string, unknown>> {
+  const decoded = decodePublicationError(response);
+  return decoded.kind === 'publication' ? decoded.details : {};
 }
 
 /**
@@ -708,6 +820,18 @@ export function publicationErrorMessage(response: unknown): string | undefined {
 export function publicationErrorCode(response: unknown): string | undefined {
   const decoded = decodePublicationError(response);
   return decoded.kind === 'publication' && CODE_KEYS[decoded.code] ? decoded.code : undefined;
+}
+
+/**
+ * Whether a refusal says the screen is behind the server.
+ *
+ * Its revision is out of date, or work it did not know about is running. Either
+ * way the answer is to read again: pressing the button again would only repeat
+ * the refusal.
+ */
+export function refusedAsBehind(response: unknown): boolean {
+  const code = publicationErrorCode(response);
+  return code === STALE_VERSION || code === ISSUE_BUSY;
 }
 
 /**

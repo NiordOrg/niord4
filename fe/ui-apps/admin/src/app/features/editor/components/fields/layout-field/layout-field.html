@@ -34,14 +34,19 @@
       </div>
     }
 
-    <app-file-upload
-      [url]="uploadUrl()"
-      accept="image/png,image/jpeg,image/gif"
-      responseType="text"
-      [disabled]="!facade.editableNow() || !uploadUrl()"
-      browseLabel="editor.layout.upload"
-      (uploaded)="onUploaded($event)"
-    />
+    <!-- One uploader per edit folder: when another message is opened in the same form, or this one is
+         loaded again, the upload in flight ends with the folder it was for, and the files still
+         waiting are dropped. A save waits for them, and a reload asks first. -->
+    @for (folder of [editFolder()]; track folder) {
+      <app-file-upload
+        [url]="uploadUrl()"
+        accept="image/png,image/jpeg,image/gif"
+        responseType="text"
+        [disabled]="!facade.editableNow() || !uploadUrl()"
+        browseLabel="editor.layout.upload"
+        (uploaded)="onUploaded($event)"
+      />
+    }
 
     <div class="flex flex-wrap items-center gap-2">
       <button

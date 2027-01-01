@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { TicketedDownloadService } from '../../../../core/auth/services/ticketed-download.service';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
@@ -44,13 +45,18 @@ export class MailingListReportsDialog {
   protected readonly resultReport = signal<MailingListReport | undefined>(undefined);
   protected readonly executing = signal(false);
 
+  /** The reads under way for this opening: the list of reports, and the report being run. */
+  private reportsRead: Subscription | undefined;
+  private reportRead: Subscription | undefined;
+
   open(): void {
+    this.endReads();
     this.reports.set(undefined);
     this.result.set(undefined);
     this.resultReport.set(undefined);
     this.executing.set(false);
     this.visible.set(true);
-    this.api.getReports(this.language.selectedLanguage()).subscribe({
+    this.reportsRead = this.api.getReports(this.language.selectedLanguage()).subscribe({
       next: (reports) => this.reports.set(reports),
       error: () => {
         this.reports.set([]);
@@ -61,6 +67,14 @@ export class MailingListReportsDialog {
 
   protected onVisibleChange(visible: boolean): void {
     this.visible.set(visible);
+    if (!visible) {
+      this.endReads();
+    }
+  }
+
+  private endReads(): void {
+    this.reportsRead?.unsubscribe();
+    this.reportRead?.unsubscribe();
   }
 
   protected scheduleText(report: MailingListReport): string {
@@ -97,17 +111,19 @@ export class MailingListReportsDialog {
       return;
     }
     this.executing.set(true);
-    this.api.executeReport(report.id, this.language.selectedLanguage()).subscribe({
-      next: (html) => {
-        this.executing.set(false);
-        this.result.set(html);
-        this.resultReport.set(report);
-      },
-      error: () => {
-        this.executing.set(false);
-        this.notifications.error('messages.mailingListReports.executeError');
-      },
-    });
+    this.reportRead = this.api
+      .executeReport(report.id, this.language.selectedLanguage())
+      .subscribe({
+        next: (html) => {
+          this.executing.set(false);
+          this.result.set(html);
+          this.resultReport.set(report);
+        },
+        error: () => {
+          this.executing.set(false);
+          this.notifications.error('messages.mailingListReports.executeError');
+        },
+      });
   }
 
   protected openInNewWindow(report: MailingListReport): void {

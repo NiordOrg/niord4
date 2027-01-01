@@ -76,13 +76,14 @@ changes; a role on the base client holds at every desk, also with no session dom
 
 The non-obvious helpers in `ui-apps/admin/src/app/core/auth/facades/auth.facade.ts`:
 
-| Helper                  | Rule                                                                                                                                                                                                                                                                                                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hasRole('user')`       | A synonym for `isAuthenticated()` — the app assumes every signed-in account holds `user`; the backend still requires it as a client role. Routes and the header menu read it.                                                                                                                                                                                       |
-| `hasDomainUserRole`     | The backend's `user` client role in the session domain, on its client or on the base client. Gates what a `user`-role endpoint serves: the Status filter's non-public statuses, and the Actions menu's and the message cog's selection print and export, report, tag actions and tag manager, the tag picker's Manage link, and the User filter's directory search. |
-| `hasRolesFor(domainId)` | Does the user hold **any** client role on that domain? Deliberately no realm-wide fast path. Decides which domains count as editable and whether the switcher draws a pencil or an eye.                                                                                                                                                                             |
-| `adminIn(domainId)`     | Administers a **named other** domain (the `admin` or `sysadmin` client role on that domain; no realm role, and no role on the base client, which the backend applies to the header's domain only). Used where an action moves work to a desk the user is not sitting at.                                                                                            |
-| `canManageUsers`        | A verbatim `manage-users` client-role check on Keycloak's own `realm-management` client — no realm fallback, no session-domain fallback. Gates the admin Users section.                                                                                                                                                                                             |
+| Helper                  | Rule                                                                                                                                                                                                                                                                                                                                                           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hasRole('user')`       | A synonym for `isAuthenticated()` — the app assumes every signed-in account holds `user`; the backend still requires it as a client role. Routes and the header menu read it.                                                                                                                                                                                  |
+| `hasDomainUserRole`     | The backend's `user` client role in the session domain, on its client or on the base client. Gates what a `user`-role endpoint serves: the Status filter's non-public statuses, and the Actions menu's and the message cog's selection print and export, report, tag actions and tag manager, the tag picker's Manage link, and the User and Comments filters. |
+| `hasRolesFor(domainId)` | Does the user hold **any** client role on that domain? Deliberately no realm-wide fast path. Decides which domains count as editable and whether the switcher draws a pencil or an eye.                                                                                                                                                                        |
+| `holdsAnyIn(id, roles)` | Holds one of the roles as a client role on the **named** domain or on the base client. `user` is the backend's role here, not signed in alone. Decides whether a desk change can stay on the page.                                                                                                                                                             |
+| `adminIn(domainId)`     | Administers a **named other** domain (the `admin` or `sysadmin` client role on that domain; no realm role, and no role on the base client, which the backend applies to the header's domain only). Used where an action moves work to a desk the user is not sitting at.                                                                                       |
+| `canManageUsers`        | A verbatim `manage-users` client-role check on Keycloak's own `realm-management` client — no realm fallback, no session-domain fallback. Gates the admin Users section.                                                                                                                                                                                        |
 
 `hasAnyRole(roles)` is the single helper behind both the route guard and the menu.
 
@@ -103,7 +104,9 @@ rather than guess — see [coding-standards.md](../coding-standards.md) → _Dat
 Bootstrap picks the initial session domain in strict order (`DomainService.bootstrap`):
 
 1. a `?domain=<id>` query parameter on the first load that matches a known domain (the Messages
-   Domain filter is `searchDomain` on the address, so it never selects the session domain);
+   Domain filter is `searchDomain` on the address, so it never selects the session domain). Once used
+   it is taken off the address (`startSessionDomain`), so it does not win over a later choice at the
+   next reload; it stays when the catalogue could not be read, for the retry;
 2. the id persisted in `localStorage`;
 3. the first domain in the catalogue.
 
@@ -127,13 +130,25 @@ bug: the message being written belongs to the desk that was left. What the reloa
 lives in memory, never in the address: a screen that carries the reader's place in the URL — an archive
 filter, a saved message search — comes back up where the reader was, under the new desk.
 
+**The new domain takes effect only when the page is left.** With unsaved changes on the page the browser
+asks first, and no event tells the page that the user stayed. So the switch changes neither the session
+domain nor the persisted id: it reloads onto the address with `?domain=<id>` added, and the start-up
+takes the domain from there. A user who stays is in the old domain with the work intact and can save
+it. Never set the session domain before a navigation.
+
 A page **addressed inside one desk** says so on its route, `data: { onDeskChange: '<address>' }`, and the
 reload goes there instead — read off the deepest activated route, a child's declaration winning over its
 parent's, so nothing in `core/` knows which pages those are. The publication detail addresses use it to
 leave for their section's front page, an address whose record belongs to the desk being left meaning
-nothing under the desk just chosen. A caller may pass `{ keepAddress: true }` to override any
-declaration, which is how the foreign-domain refusal's "switch to the owning desk" stays on the page it
-is offering to unlock.
+nothing under the desk just chosen.
+
+A page whose route asks for a role (`rolesRequired`, at any level) that the user does not hold in the domain
+just chosen (`AuthFacade.holdsAnyIn`) is left for `/messages`, the new domain's message list. Reloading it
+could only end in the role guard's _Access denied_, for a domain the switcher itself offered. A guest keeps
+the address and is asked to sign in there.
+
+A caller may pass `{ keepAddress: true }` to override both, which is how the foreign-domain refusal's
+"switch to the owning desk" stays on the page it is offering to unlock.
 
 Domain names are localized by the backend, so the catalogue is re-fetched on a language change —
 inside `untracked()`, for the reason given in
@@ -201,7 +216,9 @@ than the live token, so the snapshot is re-captured after every successful refre
 mid-session role change would stay invisible until a full reload.
 
 Login, logout and _Edit account_ are all full-page redirects to Keycloak; the app never touches
-credentials, and all password/profile editing happens in Keycloak's own hosted account pages.
+credentials, and all password/profile editing happens in Keycloak's own hosted account pages. _Logout_
+does not clear the session snapshot: the browser may ask about unsaved changes, and a user who stays
+is still signed in and can save them. Once the page is left there is nothing to clear.
 
 Downloads that leave the app (PDF, exports) cannot carry a bearer header, so they use a short-lived
 single-use ticket instead — `AuthTicketService` / `TicketedDownloadService`, with an explicit
@@ -332,12 +349,12 @@ without it, a raw key could end up baked into the tab title with nothing to fix 
 
 ## Deep links and redirects
 
-| Input                        | Result                                                                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `/messages?messageId={id}`   | Opens the [message details dialog](./messages.md#message-details-dialog) over the messages list.                                |
-| `/#/message/{id}`            | Forwarded to `/messages?messageId={id}` by `ui-apps/admin/src/app/core/guards/legacy-hash-redirect.guard.ts` on the home route. |
-| `?domain={id}` on first load | Wins over the persisted session domain (only on the initial load). The Messages Domain filter is `?searchDomain=`, not this.    |
-| Any unknown path             | Redirected to home by the `**` route.                                                                                           |
+| Input                        | Result                                                                                                                                                         |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/messages?messageId={id}`   | Opens the [message details dialog](./messages.md#message-details-dialog) over the messages list.                                                               |
+| `/#/message/{id}`            | Forwarded to `/messages?messageId={id}` by `ui-apps/admin/src/app/core/guards/legacy-hash-redirect.guard.ts` on the home route.                                |
+| `?domain={id}` on first load | Wins over the persisted session domain, on the initial load only, and is then taken off the address. The Messages Domain filter is `?searchDomain=`, not this. |
+| Any unknown path             | Redirected to home by the `**` route.                                                                                                                          |
 
 Both message forms are share and bookmark URLs that stay in circulation. The message links the
 backend writes into mails and tweets are `/messages?messageId={id}` on the address of its

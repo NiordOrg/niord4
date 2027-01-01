@@ -11,7 +11,7 @@ import { TAG_SELECTION_STORE } from '../../../core/domain/services/tag-selection
 import { Menu } from '../../../shared/components/menu/menu';
 import { MenuTrigger } from '../../../shared/components/menu-trigger/menu-trigger';
 import type { MenuItem } from '../../../shared/models/menu-item.model';
-import type { Message } from '../models/message.model';
+import { isSystemMessage, type Message } from '../models/message.model';
 import type { MessageTag } from '../../../shared/models/message-tag.model';
 import { TagPicker } from '../components/tag-picker/tag-picker';
 import { MessageCopyDialogService } from '../dialogs/message-copy-dialog/message-copy-dialog.service';
@@ -57,19 +57,28 @@ export class MessageDetailsMenu {
 
   private readonly seriesId = computed(() => this.message().messageSeries?.seriesId);
 
-  // Opening a message in the editor is available to any logged-in user whose active domain owns the
-  // series: a plain user lands on a read-only working copy but can still add comments. Content
+  // Opening a message in the editor asks for the backend's `user` role in the session domain, which
+  // must own the series: a plain user lands on a read-only working copy but can still add comments,
+  // while a user without a role there is refused by the backend. Content
   // mutation stays gated inside the editor (`editableNow`); only Copy — which mints a new message —
   // keeps the editor-role requirement (see `canCopy`).
   protected readonly canEdit = computed(() => {
-    if (!this.auth.hasRole('user')()) return false;
+    if (!this.auth.hasDomainUserRole()) return false;
     const series = this.seriesId();
     if (!series) return false;
     return this.domain.canEditMessageSeries(series)();
   });
-  // Copy creates a brand-new message, so it needs the editor role on top of the shared edit-entry
-  // preconditions (logged in + a domain-editable series).
-  protected readonly canCopy = computed(() => this.auth.hasRole('editor')() && this.canEdit());
+  // Copy creates a brand-new message in the session domain, so it asks for the editor role there and
+  // a message series to put the copy in, not for the message to belong to that domain: the backend
+  // clears the type and the series the domain does not have. A cancellation warning, which Niord
+  // writes itself, is not copied, as the editor offers no copy of one either.
+  protected readonly canCopy = computed(
+    () =>
+      this.auth.hasRole('editor')() &&
+      this.auth.hasDomainUserRole() &&
+      this.domain.domainMessageSeriesIds().length > 0 &&
+      !isSystemMessage(this.message()),
+  );
   // Tagging asks for the backend's `user` role in the session domain (a client role there or on
   // the base client); signed in alone, the tag endpoints answer 403.
   protected readonly canTag = computed(() => this.auth.hasDomainUserRole());
@@ -118,21 +127,26 @@ export class MessageDetailsMenu {
   });
 
   /**
-   * The "Remove from…" submenu children — one per tag the message is in. Kept as
+   * The "Remove from…" submenu children — one per tag the message is in, but for a public tag of
+   * another domain, which only that domain changes. Kept as
    * its OWN computed so the child array reference is stable while other menu inputs
    * change (a fresh array on every `items()` recompute churned the open CDK submenu).
    */
   private readonly removeFromTagItems = computed<MenuItem[]>(() =>
-    (this.tagsResource.hasValue() ? this.tagsResource.value() : []).map((tag) => ({
-      label: tag.name,
-      icon: 'lucideTag',
-      command: () =>
-        this.tagActions.removeMessagesFromTag([this.messageId()], tag).subscribe({
-          next: (result) => {
-            if (result) this.tagsResource.reload();
-          },
-        }),
-    })),
+    (this.tagsResource.hasValue() ? this.tagsResource.value() : [])
+      .filter((tag) => !tag.otherDomain)
+      .map((tag) => ({
+        label: tag.name,
+        icon: 'lucideTag',
+        command: () =>
+          this.tagActions.removeMessagesFromTag([this.messageId()], tag).subscribe({
+            next: (result) => {
+              if (!result) return;
+              this.tagsResource.reload();
+              this.tagActions.tagContentsChanged([result.tagId]);
+            },
+          }),
+      })),
   );
 
   readonly items = computed<MenuItem[]>(() => {
@@ -144,13 +158,15 @@ export class MessageDetailsMenu {
         icon: 'lucidePencil',
         command: () => void this.router.navigate(['/editor/edit', this.messageId()]),
       });
-      if (this.canCopy()) {
-        items.push({
-          label: this.t.copy(),
-          icon: 'lucideCopy',
-          command: () => this.openCopyDialog(),
-        });
-      }
+    }
+    if (this.canCopy()) {
+      items.push({
+        label: this.t.copy(),
+        icon: 'lucideCopy',
+        command: () => this.openCopyDialog(),
+      });
+    }
+    if (items.length > 0) {
       items.push({ separator: true });
     }
 
@@ -180,7 +196,9 @@ export class MessageDetailsMenu {
           command: () =>
             this.tagActions.addMessagesToLastSelectedTag([this.messageId()]).subscribe({
               next: (tag) => {
-                if (tag) this.tagsResource.reload();
+                if (!tag) return;
+                this.tagsResource.reload();
+                this.tagActions.tagContentsChanged([tag.tagId]);
               },
             }),
         });

@@ -489,6 +489,21 @@ describe('SafetyNetAreasPlugin', () => {
     expect(dialogPanel()?.textContent).toContain('Circle 1');
   });
 
+  it('shows the list of the type it was opened for last, whichever answer comes last', () => {
+    const { fixture, host, httpTesting } = setup();
+    const internals = internalsOf(fixture);
+    openDialog(fixture);
+    const late = httpTesting.expectOne(LIST_URL);
+    host.typeId.set('other');
+    fixture.detectChanges();
+    openDialog(fixture);
+    httpTesting.expectOne(LIST_URL.replace('safetynet%20dk', 'other')).flush([]);
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush([CIRCLE]);
+    expect(internals.areas()).toEqual([]);
+  });
+
   it('every safetynet key resolves in the en bundle', () => {
     const leafPaths = (node: unknown, prefix = ''): string[] =>
       Object.entries(node as Record<string, unknown>).flatMap(([key, value]) => {

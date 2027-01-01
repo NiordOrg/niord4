@@ -22,6 +22,7 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
 import org.niord.core.batch.BatchData;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessageHistory;
 import org.niord.core.message.MessagePart;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageService;
@@ -29,6 +30,7 @@ import org.niord.core.message.MessageTag;
 import org.niord.core.message.MessageTagService;
 import org.niord.core.message.batch.BatchMsgArchiveImportProcessor.ExtractedArchiveMessage;
 import org.niord.core.message.vo.MessageTagVo.MessageTagType;
+import org.niord.core.user.User;
 import org.niord.model.message.MainType;
 import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Status;
@@ -42,6 +44,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -101,6 +104,7 @@ class BatchMsgArchiveImportWriterGapITTest extends ITTest {
     @Autowired
     MessageTagService messageTagService;
 
+
     @PersistenceContext
     EntityManager em;
 
@@ -123,6 +127,21 @@ class BatchMsgArchiveImportWriterGapITTest extends ITTest {
             this.messageTagService = mts;
             this.job = j;
         }
+    }
+
+    private static final String IMPORTER = "it-message-importer";
+
+    /** Persists the person who started the import */
+    private User newImporter() {
+        User user = new User();
+        user.setUsername(IMPORTER);
+        user.setEmail(IMPORTER + "@example.com");
+        user.setFirstName("Import");
+        user.setLastName("Person");
+        user.setLanguage("en");
+        em.persist(user);
+        em.flush();
+        return user;
     }
 
     /** Wires a fresh {@link TestableWriter} with the injected beans and the supplied batch data. */
@@ -210,6 +229,45 @@ class BatchMsgArchiveImportWriterGapITTest extends ITTest {
     }
 
     // ------------------------------------------------------------------------------------------- //
+    // The importer
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    @Transactional
+    void theImporterIsTheCreatorAndIsNamedInTheHistory() throws Exception {
+        User importer = newImporter();
+        BatchData job = jobWithTagId(null);
+        job.setUser(importer);
+        ExtractedArchiveMessage item = archiveItem("Archive import by a person");
+
+        writerFor(job).writeItems(new ArrayList<>(List.of(item)));
+
+        em.flush();
+        em.clear();
+        Message reloaded = reloadByUid(item.getMessage().getUid());
+        assertNotNull(reloaded.getCreatedBy(), "an imported message has a creator");
+        assertEquals(IMPORTER, reloaded.getCreatedBy().getUsername());
+        List<MessageHistory> history = messageService.getMessageHistory(reloaded.getId());
+        assertEquals(1, history.size());
+        assertNotNull(history.get(0).getUser(), "the history names the importer, not the system");
+        assertEquals(IMPORTER, history.get(0).getUser().getUsername());
+    }
+
+    @Test
+    @Transactional
+    void anImportThatNobodyStartedHasNoCreator() throws Exception {
+        ExtractedArchiveMessage item = archiveItem("Archive import by the system");
+
+        writerFor(jobWithTagId(null)).writeItems(new ArrayList<>(List.of(item)));
+
+        em.flush();
+        em.clear();
+        Message reloaded = reloadByUid(item.getMessage().getUid());
+        assertNull(reloaded.getCreatedBy());
+        assertNull(messageService.getMessageHistory(reloaded.getId()).get(0).getUser());
+    }
+
+    // ------------------------------------------------------------------------------------------- //
     // Tag membership
     // ------------------------------------------------------------------------------------------- //
 
@@ -232,7 +290,7 @@ class BatchMsgArchiveImportWriterGapITTest extends ITTest {
         MessageTag reloaded = em.find(MessageTag.class, tagId);
         assertNotNull(reloaded, "the tag must still exist after the import");
         assertEquals(1, reloaded.getMessageCount(),
-                "saveMessageTag must persist a message count matching the single imported archive message");
+                "addMessagesToTag must persist a message count matching the single imported archive message");
         assertEquals(1, reloaded.getMessages().size(),
                 "the imported archive message must be a member of the tag");
         List<String> memberUids = reloaded.getMessages().stream().map(Message::getUid).toList();
@@ -268,7 +326,7 @@ class BatchMsgArchiveImportWriterGapITTest extends ITTest {
     @Test
     @Transactional
     void writerWithoutTagIdLeavesNoTagMembership() throws Exception {
-        // A tag exists, but the job carries no tagId, so getMessageTag() returns null and nothing is tagged.
+        // A tag exists, but the job carries no tagId, so nothing is tagged.
         MessageTag tag = createPublicTag();
         Integer tagId = tag.getId();
         em.flush();

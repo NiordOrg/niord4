@@ -16,6 +16,7 @@
 package org.niord.core.area;
 
 import org.hibernate.collection.spi.PersistentBag;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.junit.jupiter.api.Test;
 import org.niord.core.area.vo.SystemAreaVo.AreaMessageSorting;
 
@@ -23,7 +24,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
 
 /**
  * Unit tests for {@link Area#hasChanged(Area)}, which decides whether an area differs from a
@@ -35,10 +39,16 @@ public class AreaHasChangedTest {
 
     /** A fully-populated reference area; each test mutates one field on the template. */
     private Area base() {
+        Area a = baseWithoutSortOrder();
+        a.setSiblingSortOrder(1.0);
+        return a;
+    }
+
+    /** The same area as an import file without a sort order gives it */
+    private Area baseWithoutSortOrder() {
         Area a = AreaTestFactory.area(1, "da", "Danmark");
         a.setMrn("urn:mrn:dma:area:dk");
         a.setType(AreaType.COUNTRY);
-        a.setSiblingSortOrder(1.0);
         a.setActive(true);
         a.setGeometry(AreaTestFactory.point(56.0, 10.0));
         a.setMessageSorting(AreaMessageSorting.CW);
@@ -59,6 +69,16 @@ public class AreaHasChangedTest {
         Area template = base();
         template.setSiblingSortOrder(2.0);
         assertTrue(base().hasChanged(template));
+    }
+
+    /** 0 is an order given, and one left out is no change */
+    @Test
+    public void onlyASortOrderTheTemplateGivesIsCompared() {
+        assertFalse(base().hasChanged(baseWithoutSortOrder()));
+
+        Area first = baseWithoutSortOrder();
+        first.setSiblingSortOrder(0.0);
+        assertTrue(base().hasChanged(first));
     }
 
     @Test
@@ -172,10 +192,22 @@ public class AreaHasChangedTest {
 
     @Test
     public void editorFieldsInAHibernateBagCompareByContent() {
-        // A stored area holds its editor fields in a PersistentBag, whose equals() is identity
+        // A stored area holds its editor fields in a PersistentBag, whose equals() is identity. Hibernate always
+        // makes the bag with a session, and reads the session's load settings while it does
+        SharedSessionContractImplementor session =
+                mock(SharedSessionContractImplementor.class, RETURNS_DEEP_STUBS);
+        PersistentBag<String> bag = new PersistentBag<>(session, new ArrayList<>(List.of("title", "charts")));
         Area original = base();
-        original.setEditorFields(new PersistentBag<>(null, new ArrayList<>(List.of("title", "charts"))));
+        original.setEditorFields(bag);
         assertFalse(original.hasChanged(base()));
+
+        // The same bag when its session is gone, as in an area kept after its transaction
+        assertTrue(bag.unsetSession(session));
+        assertNull(bag.getSession());
+        assertFalse(original.hasChanged(base()));
+        Area template = base();
+        template.getEditorFields().remove("charts");
+        assertTrue(original.hasChanged(template));
     }
 
     @Test

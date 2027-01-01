@@ -4,8 +4,9 @@ import {
   TestRequest,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { Component } from '@angular/core';
+import { Component, type WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
@@ -13,7 +14,9 @@ import { KEYCLOAK } from '../../../../../core/auth/services/keycloak.token';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
+import { expectRowWaitsForItsSave } from '../../../../../shared/testing/late-save-testing';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { ContactEditor, type ContactEditorModel } from './contact-editor';
 import { ContactsTab } from './contacts-tab';
 import { UsersFacade } from './users.facade';
 
@@ -148,5 +151,166 @@ describe('ContactsTab', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('app-error-banner')).not.toBeNull();
+  });
+
+  it('a contact saved while another was opened searches again and keeps the open one', () => {
+    const { fixture, httpTesting } = setup();
+    const contactsTab = fixture.debugElement.query(By.directive(ContactsTab));
+    const tab = contactsTab.componentInstance as unknown as {
+      editorModel: WritableSignal<ContactEditorModel | undefined>;
+    };
+    const editor = contactsTab.query(By.directive(ContactEditor)).componentInstance as unknown as {
+      form: ContactEditor['form'];
+      save: () => void;
+    };
+    const show = (id: number, email: string): ContactEditorModel => {
+      const model: ContactEditorModel = { mode: 'edit', contact: { id, email } };
+      tab.editorModel.set(model);
+      fixture.detectChanges();
+      httpTesting.expectOne(`/rest/mailing-lists/search?contactEmail=${email}`).flush([]);
+      return model;
+    };
+
+    show(7, 'a@example.org');
+    editor.form.name().value.set('Anne');
+    editor.save();
+    const save = httpTesting.expectOne('/rest/contacts/contact/7');
+    tab.editorModel.set(undefined);
+    fixture.detectChanges();
+    const other = show(8, 'b@example.org');
+
+    save.flush({});
+    searchFor(httpTesting, undefined).flush({ data: [], size: 0, total: 0 });
+    expect(tab.editorModel()).toBe(other);
+
+    // The save of the open contact still closes the drawer.
+    editor.form.name().value.set('Bo');
+    editor.save();
+    httpTesting.expectOne('/rest/contacts/contact/8').flush({});
+    searchFor(httpTesting, undefined).flush({ data: [], size: 0, total: 0 });
+    expect(tab.editorModel()).toBeUndefined();
+  });
+
+  it('Edit contact waits, after a save, until the list has been read again', () => {
+    const { fixture, httpTesting } = setup();
+    const contactsTab = fixture.debugElement.query(By.directive(ContactsTab));
+    const tab = contactsTab.componentInstance as unknown as {
+      editorModel: WritableSignal<ContactEditorModel | undefined>;
+      search: () => void;
+    };
+    const editor = contactsTab.query(By.directive(ContactEditor)).componentInstance as unknown as {
+      form: ContactEditor['form'];
+      save: () => void;
+    };
+    const row = { id: 7, email: 'a@example.org', name: 'Ann' };
+    const edit = () =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        'button[aria-label="admin.users.contacts.editContact"]',
+      )!;
+    const opened = () =>
+      httpTesting.expectOne('/rest/mailing-lists/search?contactEmail=a@example.org').flush([]);
+    tab.search();
+    // While a search runs that follows no save, the rows can still be opened.
+    fixture.detectChanges();
+    searchFor(httpTesting, undefined).flush({ data: [row], size: 1, total: 1 });
+    fixture.detectChanges();
+
+    edit().click();
+    fixture.detectChanges();
+    opened();
+    editor.form.name().value.set('Anne');
+    editor.save();
+    httpTesting.expectOne('/rest/contacts/contact/7').flush({});
+    fixture.detectChanges();
+    expect(edit().getAttribute('aria-disabled')).toBe('true');
+    edit().click();
+    expect(tab.editorModel()).toBeUndefined();
+
+    // The rows stay when the list cannot be read, and are still those from before the save.
+    searchFor(httpTesting, undefined).flush('down', { status: 502, statusText: 'Bad Gateway' });
+    fixture.detectChanges();
+    edit().click();
+    expect(tab.editorModel()).toBeUndefined();
+
+    tab.search();
+    searchFor(httpTesting, undefined).flush({
+      data: [{ ...row, name: 'Anne' }],
+      size: 1,
+      total: 1,
+    });
+    fixture.detectChanges();
+    expect(edit().hasAttribute('aria-disabled')).toBe(false);
+    edit().click();
+    fixture.detectChanges();
+    opened();
+    expect(tab.editorModel()?.contact.name).toBe('Anne');
+  });
+
+  it('Edit contact waits for a save of that contact, and then opens what was saved', () => {
+    const { fixture, httpTesting } = setup();
+    const contactsTab = fixture.debugElement.query(By.directive(ContactsTab));
+    contactsTab.componentInstance.search();
+    searchFor(httpTesting, undefined).flush(answer('a@example.org'));
+    fixture.detectChanges();
+    expectRowWaitsForItsSave({
+      fixture,
+      httpTesting,
+      page: contactsTab.componentInstance,
+      editor: contactsTab.query(By.directive(ContactEditor)).componentInstance,
+      editLabel: 'admin.users.contacts.editContact',
+      answerOpening: () =>
+        httpTesting
+          .match('/rest/mailing-lists/search?contactEmail=a@example.org')
+          .forEach((read) => read.flush([])),
+      answerList: () => {
+        const { data, ...page } = answer('a@example.org');
+        searchFor(httpTesting, undefined).flush({ ...page, data: [{ ...data[0], name: 'Anne' }] });
+      },
+    });
+  });
+
+  it('opened anew while a save runs, Edit contact waits until the list has been read after it', () => {
+    const { fixture, httpTesting } = setup();
+    const before = answer('a@example.org');
+    const contactsTab = fixture.debugElement.query(By.directive(ContactsTab));
+    contactsTab.componentInstance.search();
+    searchFor(httpTesting, undefined).flush(before);
+    fixture.detectChanges();
+    const edit = (tab: ComponentFixture<Host>) =>
+      (tab.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        'button[aria-label="admin.users.contacts.editContact"]',
+      )!;
+    edit(fixture).click();
+    fixture.detectChanges();
+    httpTesting.expectOne('/rest/mailing-lists/search?contactEmail=a@example.org').flush([]);
+    const editor = contactsTab.query(By.directive(ContactEditor)).componentInstance;
+    editor.form.name().value.set('Anne');
+    editor.save();
+    const save = httpTesting.expectOne(`/rest/contacts/contact/${before.data[0].id}`);
+    fixture.destroy();
+
+    const later = TestBed.createComponent(Host);
+    later.detectChanges();
+    httpTesting.expectOne('/rest/mailing-lists/search?lang=en').flush([]);
+    searchFor(httpTesting, undefined).flush(before);
+    later.detectChanges();
+    expect(edit(later).getAttribute('aria-disabled')).toBe('true');
+
+    save.flush({});
+    later.detectChanges();
+    expect(edit(later).getAttribute('aria-disabled')).toBe('true');
+
+    // The rows on the screen are still those from before the save when the list cannot be read.
+    searchFor(httpTesting, undefined).flush('down', { status: 502, statusText: 'Bad Gateway' });
+    later.detectChanges();
+    expect(edit(later).getAttribute('aria-disabled')).toBe('true');
+
+    later.debugElement.query(By.directive(ContactsTab)).componentInstance.search();
+    searchFor(httpTesting, undefined).flush({
+      ...before,
+      data: [{ ...before.data[0], name: 'Anne' }],
+    });
+    later.detectChanges();
+    expect(edit(later).hasAttribute('aria-disabled')).toBe(false);
   });
 });

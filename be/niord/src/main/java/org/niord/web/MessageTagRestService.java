@@ -106,9 +106,7 @@ public class MessageTagRestService {
             params.types(types);
         }
 
-        return messageTagService.searchMessageTags(params).stream()
-                .map(MessageTag::toVo)
-                .collect(Collectors.toList());
+        return messageTagService.toVos(messageTagService.searchMessageTags(params));
     }
 
     /** Returns the tags which contain the message with the given ID */
@@ -118,20 +116,18 @@ public class MessageTagRestService {
             @PathVariable("messageUid") String messageUid,
             @RequestParam(name = "locked", required = false) Boolean locked
     ) {
-        return messageTagService.findTagsByMessageId(messageUid).stream()
+        return messageTagService.toVos(messageTagService.findTagsByMessageId(messageUid).stream()
                 .filter(m -> locked == null || m.isLocked() == locked)
-                .map(MessageTag::toVo)
-                .collect(Collectors.toList());
+                .toList());
     }
 
     /** Returns the tags with the given IDs */
     @GetMapping(value = "/tag/{tagIds}", produces = "application/json;charset=UTF-8")
     public List<MessageTagVo> getTags(@PathVariable("tagIds") String tagIds) {
         boolean domainTags = mayViewDomainTags();
-        return messageTagService.findTags(tagIds.split(",")).stream()
+        return messageTagService.toVos(messageTagService.findTags(tagIds.split(",")).stream()
                 .filter(t -> domainTags || t.getType() != DOMAIN)
-                .map(MessageTag::toVo)
-                .collect(Collectors.toList());
+                .toList());
     }
 
     /** Creates a new tag from the given template; a tag without a type or a name answers 400 */

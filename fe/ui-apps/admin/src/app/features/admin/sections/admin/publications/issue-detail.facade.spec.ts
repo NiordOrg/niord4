@@ -9,7 +9,7 @@ import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { ISSUE_IN_FLIGHT_POLL_MS, IssueDetailFacade } from './issue-detail.facade';
 import type { PublicationSeries } from '../../../services/api/publication-series-api.service';
-import { publicationErrorKey } from './publication-errors';
+import { isServerCode, publicationErrorKey } from './publication-errors';
 
 const ID = 'i-1';
 // ONE address for the whole screen. The active language travels with it because
@@ -98,6 +98,28 @@ function flushAll(
 }
 
 describe('IssueDetailFacade', () => {
+  /**
+   * A file over the limit is refused in front of the server, with a page of HTML
+   * and no code of its own.
+   */
+  it('names a file that is too large', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    facade.uploadFile('da', new File(['pdf'], 'EfS.pdf'));
+    httpTesting
+      .expectOne(`/rest/publication-issues/issue/${ID}/file/da`)
+      .flush('<html>413 Request Entity Too Large</html>', {
+        status: 413,
+        statusText: 'Request Entity Too Large',
+      });
+
+    expect(publicationErrorKey({ error: { code: facade.lastActionError() } }, 'fallback')).toBe(
+      'admin.publications.error.fileTooLarge',
+    );
+  });
+
   afterEach(() => TestBed.inject(HttpTestingController).verify());
   // The in-flight poll is the one thing here that runs on a clock, and a test
   // that fakes it must not leave the clock faked for the next one.
@@ -291,6 +313,42 @@ describe('IssueDetailFacade', () => {
     });
 
     expect(facade.informationalWarnings().map((r) => r.code)).toEqual(['NO_INEFFECTIVE_OVERRIDES']);
+  });
+
+  /**
+   * A check that does not concern the issue was never asked, so it warns of nothing.
+   *
+   * The server sends such a row as failed and not applicable: a series of uploads
+   * has no messages to resolve.
+   */
+  it('leaves out the rows the server marks as not applicable', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting, {
+      checklist: {
+        rows: [
+          {
+            code: 'MEMBERS_RESOLVED',
+            severity: 'WARN',
+            passed: false,
+            acknowledgeable: false,
+            applicable: false,
+          },
+          {
+            code: 'FEW_MEMBERS',
+            severity: 'WARN',
+            passed: false,
+            acknowledgeable: true,
+            applicable: false,
+          },
+        ],
+        canPublish: true,
+        blockingCodes: [],
+      },
+    });
+
+    expect(facade.informationalWarnings()).toEqual([]);
+    expect(facade.acknowledgeableWarnings()).toEqual([]);
   });
 
   /**
@@ -782,6 +840,259 @@ describe('IssueDetailFacade', () => {
     flushAll(httpTesting, { issue: { publicId: ID, status: 'PUBLISHED', descs: [] } });
   });
 
+  // ------------------------------------------- a publish whose answer is lost
+
+  /** Press publish and lose the answer: the network fails, so there is no HTTP status. */
+  function publishAndLoseTheAnswer(
+    facade: IssueDetailFacade,
+    httpTesting: HttpTestingController,
+    onPublished?: () => void,
+  ): void {
+    facade.publish({ acknowledgedWarnings: [] }, onPublished);
+    httpTesting.expectOne(PUBLISH_URL).error(new ProgressEvent('error'));
+    TestBed.tick();
+  }
+
+  const PUBLISHED = { publicId: ID, status: 'PUBLISHED', version: 4, descs: [] };
+
+  /** The server published it, so the page says so as after any other release. */
+  it('reads the issue again after a lost answer and reports it published', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    // Nothing is claimed, and nothing can be pressed, until the read has told.
+    expect(facade.lastActionError()).toBeUndefined();
+    expect(facade.publishing()).toBe(true);
+    expect(published).toBe(0);
+
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+    expect(published).toBe(1);
+    expect(facade.lastActionError()).toBeUndefined();
+    expect(facade.working()).toBe(false);
+    expect(facade.issue()?.status).toBe('PUBLISHED');
+  });
+
+  it('says it is not known whether a lost publish went through while the issue is open', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    expect(published).toBe(0);
+    expect(facade.working()).toBe(false);
+    const code = facade.lastActionError();
+    expect(publicationErrorKey({ error: { code } }, 'fallback')).toBe(
+      'admin.publications.publish.unanswered',
+    );
+    // Made up here, so it is not printed for somebody to look up.
+    expect(isServerCode(code!)).toBe(false);
+  });
+
+  /** The proxy in front gave up or lost the server: its page of HTML says nothing about the release. */
+  it.each([
+    [499, 'Client Closed Request'],
+    [502, 'Bad Gateway'],
+    [504, 'Gateway Timeout'],
+  ])('reads the issue again after a %i from in front of the server', (status, statusText) => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    facade.publish({ acknowledgedWarnings: [] }, () => published++);
+    httpTesting.expectOne(PUBLISH_URL).flush('<html></html>', { status, statusText });
+    TestBed.tick();
+    expect(facade.lastActionError()).toBeUndefined();
+    expect(facade.publishing()).toBe(true);
+
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+    expect(published).toBe(1);
+    expect(facade.lastActionError()).toBeUndefined();
+  });
+
+  /** What an earlier refusal carried belongs to that refusal alone. */
+  it('does not explain a lost publish with the values of an earlier refusal', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+    facade.uploadFile('en', new File(['pdf'], 'other.pdf'));
+    httpTesting
+      .expectOne(`/rest/publication-issues/issue/${ID}/file/en`)
+      .flush(
+        { code: 'FILE_NAME_IMMUTABLE', requiredFileName: 'week-1.pdf' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+    publishAndLoseTheAnswer(facade, httpTesting);
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    const error = { ...facade.lastActionDetails(), code: facade.lastActionError() };
+    expect(publicationErrorKey({ error }, 'fallback')).toBe(
+      'admin.publications.publish.unanswered',
+    );
+  });
+
+  /** The server can still be at work on the release whose answer was lost. */
+  it('waits for a lost publish the server is still working on', () => {
+    vi.useFakeTimers();
+    const { facade, httpTesting } = setup(5_000);
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    flushAll(httpTesting, { inFlight: { action: 'PUBLISH', since: 1 } });
+    TestBed.tick();
+    expect(facade.publishing()).toBe(true);
+    expect(facade.lastActionError()).toBeUndefined();
+
+    vi.advanceTimersByTime(5_000);
+    TestBed.tick();
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+    expect(published).toBe(1);
+    expect(facade.working()).toBe(false);
+  });
+
+  /** The line is usually still down for the read, so the page does not claim to have read the issue. */
+  it('says the issue could not be read either, and reports the release once a read tells', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    httpTesting.expectOne(WORKBENCH_URL).error(new ProgressEvent('error'));
+    TestBed.tick();
+    expect(publicationErrorKey({ error: { code: facade.lastActionError() } }, 'fallback')).toBe(
+      'admin.publications.publish.unansweredNotRead',
+    );
+    expect(facade.working()).toBe(false);
+
+    facade.refresh();
+    TestBed.tick();
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+    expect(published).toBe(1);
+    expect(facade.lastActionError()).toBeUndefined();
+  });
+
+  /** The second press meets the first one's release, which nobody else made. */
+  it('does not blame somebody else for its own lost publish', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    httpTesting.expectOne(WORKBENCH_URL).error(new ProgressEvent('error'));
+    TestBed.tick();
+
+    facade.publish({ acknowledgedWarnings: [] }, () => published++);
+    httpTesting
+      .expectOne(PUBLISH_URL)
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    TestBed.tick();
+    expect(facade.lastActionError()).toBeUndefined();
+
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+    expect(published).toBe(1);
+    expect(facade.lastActionError()).toBeUndefined();
+    expect(facade.working()).toBe(false);
+  });
+
+  /** An issue that is open after all has been changed by somebody, and that is still said. */
+  it('says the issue was changed where the read shows the lost publish did not do it', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+    publishAndLoseTheAnswer(facade, httpTesting);
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    facade.publish({ acknowledgedWarnings: [] });
+    httpTesting
+      .expectOne(PUBLISH_URL)
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    TestBed.tick();
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    expect(facade.lastActionError()).toBe('STALE_VERSION');
+    expect(facade.working()).toBe(false);
+  });
+
+  /** A write accepted afterwards moved the revision on, so a release seen later is somebody else's. */
+  it('does not claim a later release as its own once a write was accepted after the lost publish', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    facade.setLink('en', 'https://example.org/week-1.pdf');
+    httpTesting
+      .expectOne(`/rest/publication-issues/issue/${ID}/link/en`)
+      .flush({ publicId: ID, status: 'OPEN', descs: [] });
+    TestBed.tick();
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    facade.setLink('en', '');
+    httpTesting
+      .expectOne(`/rest/publication-issues/issue/${ID}/link/en`)
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    TestBed.tick();
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+
+    expect(facade.issue()?.status).toBe('PUBLISHED');
+    expect(published).toBe(0);
+    expect(facade.lastActionError()).toBe('STALE_VERSION');
+    expect(facade.working()).toBe(false);
+  });
+
+  /** Open at a later revision: the lost publish was composed against the earlier one and cannot succeed. */
+  it('does not claim a later release as its own once somebody else changed the open issue', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+
+    let published = 0;
+    publishAndLoseTheAnswer(facade, httpTesting, () => published++);
+    flushAll(httpTesting);
+    TestBed.tick();
+
+    facade.setLink('en', '');
+    httpTesting
+      .expectOne(`/rest/publication-issues/issue/${ID}/link/en`)
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    TestBed.tick();
+    flushAll(httpTesting);
+    TestBed.tick();
+    expect(facade.lastActionError()).toBe('STALE_VERSION');
+
+    facade.refresh();
+    TestBed.tick();
+    flushAll(httpTesting, { issue: PUBLISHED });
+    TestBed.tick();
+    expect(published).toBe(0);
+  });
+
   // --------------------------------------------- work the server is doing
 
   /**
@@ -968,6 +1279,37 @@ describe('IssueDetailFacade', () => {
       },
     });
     expect(facade.checklist()?.rows[0].passed).toBe(true);
+  });
+
+  it('does not offer the previews of the issue open before under the one open now', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+    facade.generatePreview();
+    const late = httpTesting.expectOne(PREVIEW_URL);
+
+    facade.load('other-issue');
+    expect(facade.previewWorking()).toBe(false);
+    // An ended render is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush([{ lang: 'da', renderedAt: 1, href: '/rest/preview/da.pdf' }]);
+    expect(facade.previewRows()).toEqual([]);
+    expect(facade.previewWorking()).toBe(false);
+    httpTesting.match(() => true);
+  });
+
+  it('does not hand over a document of the issue open before', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    flushAll(httpTesting);
+    const seen: Blob[] = [];
+    facade.fetchPreview('da', (file) => seen.push(file));
+    const late = httpTesting.expectOne((r) => r.url.includes('/preview'));
+
+    facade.load('other-issue');
+    if (!late.cancelled) late.flush(new Blob(['%PDF']));
+    expect(seen).toEqual([]);
+    expect(facade.previewWorking()).toBe(false);
+    httpTesting.match(() => true);
   });
 
   /** A series with no report has nothing to render, and the refusal says which. */
@@ -1324,6 +1666,74 @@ describe('IssueDetailFacade', () => {
     expect(facade.working()).toBe(false);
     TestBed.tick();
     flushAll(httpTesting, { issue: { publicId: ID, status: 'PUBLISHED', descs: [] } });
+  });
+
+  /** An amend leaves the issue published, so no read can tell whether it is the one that was asked for. */
+  describe('an amend whose answer is lost', () => {
+    const AMEND_URL = `/rest/publication-issues/issue/${ID}/amend`;
+    const RELEASED = { publicId: ID, status: 'PUBLISHED', version: 4, descs: [] };
+
+    function amendAndLoseTheAnswer(pollMs?: number) {
+      const page = setup(pollMs);
+      load(page.facade);
+      flushAll(page.httpTesting, { issue: RELEASED });
+      const amended = vi.fn();
+      page.facade.amend({ reason: 'Wrong chart number', acknowledgedWarnings: [] }, amended);
+      page.httpTesting
+        .expectOne(AMEND_URL)
+        .flush('<html></html>', { status: 504, statusText: 'Gateway Timeout' });
+      TestBed.tick();
+      return { ...page, amended };
+    }
+
+    const sentence = (facade: IssueDetailFacade) =>
+      publicationErrorKey({ error: { code: facade.lastActionError() } }, 'fallback');
+
+    it('reads the issue again and says that the outcome is not known', () => {
+      const { facade, httpTesting, amended } = amendAndLoseTheAnswer();
+      expect(facade.amending()).toBe(true);
+      expect(facade.lastActionError()).toBeUndefined();
+
+      flushAll(httpTesting, { issue: { ...RELEASED, version: 5 } });
+      TestBed.tick();
+      expect(sentence(facade)).toBe('admin.publications.amend.unanswered');
+      expect(isServerCode(facade.lastActionError()!)).toBe(false);
+      expect(facade.working()).toBe(false);
+      expect(amended).not.toHaveBeenCalled();
+    });
+
+    it('waits while the server is still at work on it', () => {
+      vi.useFakeTimers();
+      const { facade, httpTesting } = amendAndLoseTheAnswer(5_000);
+      flushAll(httpTesting, { issue: RELEASED, inFlight: { action: 'AMEND', since: 1 } });
+      TestBed.tick();
+      expect(facade.amending()).toBe(true);
+      expect(facade.lastActionError()).toBeUndefined();
+
+      vi.advanceTimersByTime(5_000);
+      TestBed.tick();
+      flushAll(httpTesting, { issue: { ...RELEASED, version: 5 } });
+      TestBed.tick();
+      expect(sentence(facade)).toBe('admin.publications.amend.unanswered');
+      expect(facade.working()).toBe(false);
+    });
+
+    /** The issue may have moved on because of that very amend. */
+    it('does not blame somebody else when the issue could not be read either', () => {
+      const { facade, httpTesting } = amendAndLoseTheAnswer();
+      httpTesting.expectOne(WORKBENCH_URL).error(new ProgressEvent('error'));
+      TestBed.tick();
+      expect(sentence(facade)).toBe('admin.publications.amend.unansweredNotRead');
+
+      facade.amend({ reason: 'Wrong chart number', acknowledgedWarnings: [] });
+      httpTesting
+        .expectOne(AMEND_URL)
+        .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+      TestBed.tick();
+      flushAll(httpTesting, { issue: { ...RELEASED, version: 5 } });
+      TestBed.tick();
+      expect(sentence(facade)).toBe('admin.publications.amend.unanswered');
+    });
   });
 
   /** An imported issue is a historical record; the refusal is named as itself. */
@@ -2073,6 +2483,9 @@ describe('IssueDetailFacade — a period being proposed', () => {
     shape: {
       issue?: Record<string, unknown>;
       members?: unknown[];
+      audit?: unknown[];
+      overrides?: unknown[];
+      inFlight?: { action: 'PUBLISH' | 'AMEND'; since: number };
       afterPlannedCutoff?: unknown[];
       lateAfter?: number | null;
       viewedAt?: number;
@@ -2083,8 +2496,9 @@ describe('IssueDetailFacade — a period being proposed', () => {
     httpTesting.expectOne(url).flush({
       issue: shape.issue ?? OPEN_ISSUE,
       members: shape.members ?? [],
-      audit: [],
-      overrides: [],
+      audit: shape.audit ?? [],
+      overrides: shape.overrides ?? [],
+      inFlight: shape.inFlight,
       checklist: { rows: [], canPublish: true, blockingCodes: [] },
       afterPlannedCutoff: shape.afterPlannedCutoff,
       lateAfter: shape.lateAfter,
@@ -2329,6 +2743,175 @@ describe('IssueDetailFacade — a period being proposed', () => {
 
     expect(facade.periodProblem()).toBe('START_IN_FUTURE');
     expect(facade.members().length).toBe(2);
+  });
+
+  /**
+   * A refresh over such a period reads the ISSUE, over the period on file.
+   *
+   * Its version is what the next write is sent under, so a screen that did not
+   * ask would be refused again and again. The member list is the one it had.
+   */
+  it('reads the issue again on a refresh over a period that has not started yet', () => {
+    const { facade, httpTesting } = loaded();
+    const from = Date.now() + 24 * HOUR;
+    facade.setPreviewPeriod({ from, to: from + HOUR });
+    TestBed.tick();
+
+    facade.refresh();
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, { issue: { ...OPEN_ISSUE, version: 9 }, members: [] });
+
+    expect(facade.issue()?.version).toBe(9);
+    expect(facade.members()).toEqual([EARLY, LATE]);
+
+    // And the next keystroke asks for nothing: the afterEach verify would report a request.
+    facade.setPreviewPeriod({ from, to: from + 2 * HOUR });
+    TestBed.tick();
+    expect(facade.issue()?.version).toBe(9);
+  });
+
+  /** What has happened to the issue, and what runs on it, is the issue's own and moves with it. */
+  it('takes the history and the work in progress along with the issue', () => {
+    const { facade, httpTesting } = loaded();
+    facade.setPreviewPeriod({ from: Date.now() + 24 * HOUR });
+    TestBed.tick();
+    facade.refresh();
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, {
+      issue: { ...OPEN_ISSUE, version: 9 },
+      members: [EARLY],
+      audit: [{ action: 'CREATED' }],
+      inFlight: { action: 'PUBLISH', since: 1 },
+    });
+
+    expect(facade.audit()).toEqual([{ action: 'CREATED' }]);
+    expect(facade.serverInFlight()).toEqual({ action: 'PUBLISH', since: 1 });
+    expect(facade.members()).toEqual([EARLY, LATE]);
+  });
+
+  /**
+   * The messages and the decisions about them are ONE table, so they wait together.
+   *
+   * New decisions beside the list from before them would show a message just excluded twice, among the
+   * members and among the excluded, and one just included again not at all.
+   */
+  it('keeps the decisions with the list of messages until the list is read again', () => {
+    const { facade, httpTesting } = setup();
+    load(facade);
+    const before = [{ messageUid: 'uid-left-out', kind: 'EXCLUDE' }];
+    answer(httpTesting, WORKBENCH_URL, { members: [EARLY, LATE], overrides: before });
+    facade.setPreviewPeriod({ from: Date.now() + 24 * HOUR });
+    TestBed.tick();
+
+    facade.excludeMembers([LATE.messageUid], 'Superseded before release');
+    httpTesting.expectOne((r) => r.url.endsWith('/overrides/exclude')).flush(null);
+    TestBed.tick();
+    const after = {
+      issue: { ...OPEN_ISSUE, version: 9 },
+      members: [EARLY],
+      overrides: [...before, { messageUid: LATE.messageUid, kind: 'EXCLUDE' }],
+    };
+    answer(httpTesting, WORKBENCH_URL, after);
+
+    expect(facade.issue()?.version).toBe(9);
+    expect(facade.members()).toEqual([EARLY, LATE]);
+    expect(facade.overrides()).toEqual(before);
+
+    facade.setPreviewPeriod(undefined);
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, after);
+
+    expect(facade.members()).toEqual([EARLY]);
+    expect(facade.overrides()).toEqual(after.overrides);
+  });
+
+  /**
+   * An inverted period has an end that COULD be asked about, and it is not.
+   *
+   * It lies before the start the issue has on file here, which the server refuses as an instant to read
+   * that issue at. The exact address is the assertion: neither end goes on the wire.
+   */
+  it('sends neither end of a period that starts after it ends when it reads the issue again', () => {
+    const { facade, httpTesting } = loaded();
+    facade.setPreviewPeriod({ from: TYPED_TO, to: TYPED_FROM });
+    TestBed.tick();
+    expect(facade.periodProblem()).toBe('START_AFTER_CUTOFF');
+
+    facade.refresh();
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, { issue: { ...OPEN_ISSUE, version: 9 } });
+
+    expect(facade.issue()?.version).toBe(9);
+    expect(facade.members()).toEqual([EARLY, LATE]);
+  });
+
+  /** Somebody else released it: there is no period left to type, and the page shows what went out. */
+  it('shows the whole answer once the issue read over such a period is published', () => {
+    const { facade, httpTesting } = loaded();
+    facade.setPreviewPeriod({ from: Date.now() + 24 * HOUR });
+    TestBed.tick();
+    facade.refresh();
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, {
+      issue: { ...OPEN_ISSUE, status: 'PUBLISHED', version: 9 },
+      members: [EARLY],
+    });
+
+    expect(facade.issue()?.status).toBe('PUBLISHED');
+    expect(facade.members()).toEqual([EARLY]);
+    expect(facade.checklist()).toBeUndefined();
+  });
+
+  /** The list then belongs to an older revision than the one held, so a release must not go out on it. */
+  it('waits for the list of the issue it read before a release may go out', () => {
+    const { facade, httpTesting } = loaded();
+    facade.setPreviewPeriod({ from: Date.now() + 24 * HOUR });
+    TestBed.tick();
+    facade.refresh();
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, { issue: { ...OPEN_ISSUE, version: 9 } });
+
+    facade.setPreviewPeriod(undefined);
+    TestBed.tick();
+    expect(facade.answersThisPeriod()).toBe(false);
+
+    answer(httpTesting, WORKBENCH_URL, { issue: { ...OPEN_ISSUE, version: 9 }, members: [EARLY] });
+    expect(facade.answersThisPeriod()).toBe(true);
+    expect(facade.members()).toEqual([EARLY]);
+  });
+
+  /** A failed read has brought nothing, so the next change of the boxes asks once more. */
+  it('asks for the issue again after a read of it that failed', () => {
+    const { facade, httpTesting } = loaded();
+    const from = Date.now() + 24 * HOUR;
+    facade.setPreviewPeriod({ from });
+    TestBed.tick();
+    facade.refresh();
+    TestBed.tick();
+    httpTesting.expectOne(WORKBENCH_URL).flush('no', { status: 500, statusText: 'Server Error' });
+    TestBed.tick();
+    expect(facade.error()).toBe(true);
+
+    facade.setPreviewPeriod({ from: from + HOUR });
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL, { issue: { ...OPEN_ISSUE, version: 9 } });
+    expect(facade.error()).toBe(false);
+    expect(facade.issue()?.version).toBe(9);
+  });
+
+  /** The issue was read, so the page does not say that it could not be. */
+  it('says what it read after a lost publish, over a period that has not started yet', () => {
+    const { facade, httpTesting } = loaded();
+    facade.setPreviewPeriod({ from: Date.now() + 24 * HOUR });
+    TestBed.tick();
+
+    facade.publish({ acknowledgedWarnings: [] });
+    httpTesting.expectOne((r) => r.url.endsWith('/publish')).error(new ProgressEvent('error'));
+    TestBed.tick();
+    answer(httpTesting, WORKBENCH_URL);
+
+    expect(facade.lastActionError()).toBe('RELEASE_UNANSWERED');
+    expect(facade.working()).toBe(false);
   });
 
   /** And it reads again the moment the boxes describe a period that can be read. */

@@ -90,7 +90,7 @@ interface FollowUpSummary {
         <div class="flex flex-col gap-1 text-sm">
           <span class="text-fg-subtle">{{ 'editor.field.publishFrom' | transloco }}</span>
           <app-date-time-field
-            class="w-72"
+            class="w-80 max-w-full"
             [formField]="fromField()"
             [ariaLabel]="'editor.field.publishFrom' | transloco"
             [defaultToCurrentTime]="true"
@@ -101,7 +101,7 @@ interface FollowUpSummary {
         <div class="flex flex-col gap-1 text-sm">
           <span class="text-fg-subtle">{{ 'editor.field.publishTo' | transloco }}</span>
           <app-date-time-field
-            class="w-72"
+            class="w-80 max-w-full"
             [formField]="toField()"
             [ariaLabel]="'editor.field.publishTo' | transloco"
             [defaultToCurrentTime]="true"
@@ -112,7 +112,7 @@ interface FollowUpSummary {
         <div class="flex flex-col gap-1 text-sm">
           <span class="text-fg-subtle">{{ 'msg.field.follow_up_date' | transloco }}</span>
           <app-date-picker
-            class="w-72"
+            class="w-80 max-w-full"
             [formField]="followUpField()"
             [ariaLabel]="'msg.field.follow_up_date' | transloco"
             [showClear]="true"

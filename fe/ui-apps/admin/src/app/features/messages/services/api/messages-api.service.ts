@@ -66,7 +66,12 @@ export class MessagesApiService {
 
   searchMessageIds(
     query: string,
-    options?: { includeDeleted?: boolean; language?: string },
+    options?: {
+      includeDeleted?: boolean;
+      /** False leaves the searched text itself out of the answers, which lead with it otherwise. */
+      includeText?: boolean;
+      language?: string;
+    },
   ): Observable<MessageIdSearchResult[]> {
     const lang = options?.language ?? this.languageService.selectedLanguage();
     // Always send `deleted` (defaulting to 'false'). Omitting it makes the
@@ -74,6 +79,7 @@ export class MessagesApiService {
     const params = new HttpParams()
       .set('txt', query)
       .set('deleted', options?.includeDeleted ? 'true' : 'false')
+      .set('includeText', options?.includeText === false ? 'false' : 'true')
       .set('lang', lang);
 
     return this.http.get<MessageIdSearchResult[]>(
@@ -203,12 +209,13 @@ export class MessagesApiService {
 
   /**
    * Bulk status transition. The wire field is named `messageId` but carries the
-   * UUID `Message.id` (the backend resolves it via `findByUid`) — never `shortId`.
+   * UUID `Message.id` (the backend resolves it via `findByUid`) — never `shortId`. Answers the
+   * changed messages, in every language, with the ID and the dates a publish gave them.
    */
   updateStatuses(
     updates: readonly { messageId: string; status: MessageStatus }[],
-  ): Observable<void> {
-    return this.http.put<void>(`${this.apiBaseUrl}/messages/update-statuses`, updates);
+  ): Observable<Message[]> {
+    return this.http.put<Message[]>(`${this.apiBaseUrl}/messages/update-statuses`, updates);
   }
 
   /** Messages that reference this one with any of `referenceTypes`, in the given status. */

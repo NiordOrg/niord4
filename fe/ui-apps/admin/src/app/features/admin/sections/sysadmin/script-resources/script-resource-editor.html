@@ -4,6 +4,7 @@
   [header]="headerKey()"
   size="xwide"
   [dirty]="changed()"
+  [saving]="saving()"
   (closed)="closed.emit()"
 >
   @if (model(); as m) {

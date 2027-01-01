@@ -1,7 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { TranslocoService } from '@jsverse/transloco';
 import { toLonLat } from 'ol/proj';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { OlTileLayer } from '@niord/map/layers/ol-tile-layer';
 import { MapShellService } from '@niord/map/map-shell.service';
@@ -105,6 +106,21 @@ describe('MessageMapComponent', () => {
     expect(shellOf(fixture).map()).toBeDefined();
   });
 
+  // OpenLayers names its own buttons in English on a page in any language.
+  it('names the buttons of the chart in the language of the page, and follows a switch', () => {
+    const fixture = createMap({ messages: MESSAGES });
+    const titles = () =>
+      ['.ol-zoom-in', '.ol-zoom-out', '.ol-attribution button'].map(
+        (button) =>
+          shellOf(fixture).map()!.getViewport().querySelector<HTMLButtonElement>(button)!.title,
+      );
+    expect(titles()).toEqual(['Zoom in', 'Zoom out', 'Attributions']);
+
+    TestBed.inject(TranslocoService).setActiveLang('zz');
+    fixture.detectChanges();
+    expect(titles()).toEqual(['[Zóóm ín]', '[Zóóm óút]', '[Áttríbútíóns]']);
+  });
+
   // OpenLayers writes the credits into the page itself, so they arrive sanitised, and their links
   // open in the same tab, as the footer's do.
   it('hands the base map its credits sanitised, with links that open in the same tab', () => {
@@ -166,6 +182,46 @@ describe('MessageMapComponent', () => {
     const fixture = createMap({ messages: MESSAGES, maxZoom: 12 });
 
     expect(featuresLayer(fixture).maxZoom()).toBe(12);
+  });
+
+  // On a phone the switcher and the credits cover a good part of the map of one message, so the
+  // fit keeps the message out of the corner and the line they stand in. jsdom has no matchMedia.
+  describe('the margins a message is fitted with', () => {
+    const originalMatchMedia = window.matchMedia;
+
+    afterEach(() => {
+      window.matchMedia = originalMatchMedia;
+    });
+
+    function paddingOf(phone: boolean, inputs: Record<string, unknown>): number[] | undefined {
+      window.matchMedia = ((media: string) => ({
+        matches: phone && media === '(width < 48rem)',
+        media,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      })) as unknown as typeof window.matchMedia;
+      const fixture = createMap({ ...inputs, fitExtent: true });
+      const fit = vi.spyOn(shellOf(fixture).map()!.getView(), 'fit');
+      const [name] = Object.keys(inputs);
+      const again = { ...PLACED, id: 'again' };
+      fixture.componentRef.setInput(name, name === 'message' ? again : [again]);
+      fixture.detectChanges();
+      return fit.mock.lastCall?.[1]?.padding;
+    }
+
+    it('keeps one message clear of the switcher and the credits on a phone', () => {
+      const [top, right, bottom, left] = paddingOf(true, { message: PLACED })!;
+      expect([top, right]).toEqual([5, 5]);
+      // The switcher stands 56 px up, over the credits, and ends some 87 px in; a position is
+      // drawn as a circle of 12 px around the point that is fitted.
+      expect(bottom).toBeGreaterThan(56);
+      expect(left).toBeGreaterThanOrEqual(87 + 12);
+    });
+
+    it('keeps the narrow margins on a wider screen, and on the chart of a list', () => {
+      expect(paddingOf(false, { message: PLACED })).toEqual([5, 5, 5, 5]);
+      expect(paddingOf(true, { messages: [PLACED] })).toEqual([5, 5, 5, 5]);
+    });
   });
 
   // The country's first root area is known before anything loads, so the first tiles fetched
@@ -234,6 +290,28 @@ describe('MessageMapComponent', () => {
       ['Skydeøvelser', 'da'],
       ['Firing exercises', null],
     ]);
+  });
+
+  // To the eye by the small flag, or by the code of a language the build ships no flag for.
+  it('shows the language of a title in the panel that is not in the language of the page', () => {
+    const fixture = createMap(
+      {
+        messages: [
+          { ...MESSAGES[0], descs: [{ lang: 'en', title: 'Firing exercises' }] },
+          { ...MESSAGES[1], descs: [{ lang: 'da', title: 'Skydeøvelser' }] },
+          { ...MESSAGES[1], id: 'm9', descs: [{ lang: 'zz', title: 'Fíríng' }] },
+        ],
+        showNoPosMessages: true,
+      },
+      { config: { defaultLanguage: 'zz' } },
+    );
+
+    const marks = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll(
+        '#no-pos-messages app-language-flag',
+      ),
+    ].map((mark) => mark.querySelector('img')?.alt ?? mark.textContent!.trim());
+    expect(marks).toEqual(['[English flág]', 'DA', '']);
   });
 
   // The list of an issue being browsed holds its cancelled messages: they stay findable in the

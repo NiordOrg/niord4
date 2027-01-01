@@ -491,6 +491,28 @@ class ApiRestServiceITTest extends ITTest {
                 .then().statusCode(400);
     }
 
+    /**
+     * The problem description of an error names the path that was called in {@code instance}, as the OpenAPI
+     * document and the public API guide show it: for a refusal Spring makes and for one the application throws.
+     */
+    @Test
+    void aProblemDescriptionNamesThePathThatWasCalled() {
+        given()
+                .queryParam("mainType", "XX")
+                .when().get("/rest/public/v1/messages")
+                .then().statusCode(400)
+                .contentType("application/problem+json")
+                .body("title", is("Bad Request"))
+                .body("status", is(400))
+                .body("detail", is("Failed to convert 'mainType' with value: 'XX'"))
+                .body("instance", is("/rest/public/v1/messages"));
+        given()
+                .when().get("/rest/public/v1/xsd/bogus.xsd")
+                .then().statusCode(400)
+                .contentType("application/problem+json")
+                .body("instance", is("/rest/public/v1/xsd/bogus.xsd"));
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // GET /public/v1/area/{areaId} and /sub-areas
     // ------------------------------------------------------------------------------------------- //

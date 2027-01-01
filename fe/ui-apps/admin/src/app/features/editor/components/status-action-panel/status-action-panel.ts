@@ -9,6 +9,7 @@ import { ConfirmService } from '../../../../shared/services/confirm.service';
 import { StatusClassPipe } from '../../../../shared/pipes/status-class.pipe';
 import {
   isSystemMessage,
+  isWarningWithoutArea,
   type Message,
   type MessageStatus,
 } from '../../../messages/models/message.model';
@@ -124,6 +125,8 @@ import { LocaleDatePipe } from '../../../../shared/pipes/locale-date.pipe';
     <app-publish-confirm-dialog
       [(visible)]="publishVisible"
       [referencedMessages]="references()"
+      [withoutArea]="withoutArea()"
+      [channelsWithoutText]="facade.channelsWithoutText()"
       (confirmed)="statusService.publish($event)"
     />
     <app-cancel-confirm-dialog
@@ -149,18 +152,39 @@ export class StatusActionPanel {
   protected readonly systemMessage = computed<boolean>(() =>
     isSystemMessage(this.facade.message()),
   );
-  /** Every action waits while the editor holds unsaved changes or a status change runs. */
+  /** Every action waits while the editor holds unsaved changes, a file uploads or a status change runs. */
   protected readonly actionsDisabled = computed<boolean>(
-    () => this.facade.hasUnsavedChanges() || this.statusService.busy(),
+    () => this.facade.hasUnsavedChanges() || this.facade.uploading() || this.statusService.busy(),
   );
   protected readonly scheduled = computed<boolean>(() => !!this.facade.message()?.publishDateFrom);
   protected readonly publishDateFrom = computed<string | undefined>(
     () => this.facade.message()?.publishDateFrom,
   );
 
+  /** Verifying and publishing warn about it, and refuse nothing. */
+  protected readonly withoutArea = computed<boolean>(() =>
+    isWarningWithoutArea(this.facade.message()),
+  );
+
   protected readonly references = signal<readonly Message[]>([]);
   protected readonly publishVisible = signal(false);
   protected readonly cancelVisible = signal(false);
+
+  /** What the question before verifying warns about: no area, and the channels that are not stored. */
+  private verifyWarning(): string | undefined {
+    const channels = this.facade.channelsWithoutText();
+    const warnings = [
+      ...(this.withoutArea() ? [this.transloco.translate('editor.status.noAreaWarning')] : []),
+      ...(channels.length
+        ? [
+            this.transloco.translate('editor.save.channelsWithoutText', {
+              channels: channels.join(', '),
+            }),
+          ]
+        : []),
+    ];
+    return warnings.join(' ') || undefined;
+  }
 
   protected confirmVerify(): void {
     // Validate before the confirm (order: validate → confirm); the service re-validates.
@@ -169,6 +193,7 @@ export class StatusActionPanel {
     }
     this.confirm.confirmNeutral({
       message: this.transloco.translate('editor.status.confirm.verify'),
+      warning: this.verifyWarning(),
       acceptLabel: this.transloco.translate('editor.status.verify_msg'),
       rejectLabel: this.transloco.translate('term.cancel'),
       accept: () => this.statusService.verify(),
@@ -190,16 +215,24 @@ export class StatusActionPanel {
     if (!this.statusService.validateForPublish()) {
       return;
     }
+    const messageId = this.facade.message()?.id;
     this.statusService
       .referencedMessages()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (refs) => {
+          // Asked for the message open before: its dialog does not open over this one.
+          if (this.facade.message()?.id !== messageId) {
+            return;
+          }
           this.references.set(refs);
           this.publishVisible.set(true);
         },
         // A failed lookup must not silently no-op: toast, then open the plain confirm (no cascade).
         error: () => {
+          if (this.facade.message()?.id !== messageId) {
+            return;
+          }
           this.notify.error('editor.status.error.lookupFailed');
           this.references.set([]);
           this.publishVisible.set(true);

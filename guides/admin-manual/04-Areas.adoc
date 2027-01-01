@@ -28,10 +28,11 @@ page shows, not the language of the application. With one language, the list is 
 
 To change an area, select it in the tree. Its fields open beside the tree, under _Edit area_.
 
-To add an area, click *New area* when no area is selected: the new area becomes a root area, at the
-top of the tree. With an area selected, the button is called *New sub-area*, and the new area
+To add an area, click *New area* when no area is selected: the new area becomes a root area, one
+without a parent. With an area selected, the button is called *New sub-area*, and the new area
 becomes a sub-area of the selected one; the editor shows that area as its *Parent area*. The button
-waits until the selected area has loaded. To add a root area while an area is selected, click
+waits until the selected area has loaded. A new area is placed last among the areas of its parent, so
+its messages come after theirs when messages are sorted by area. To add a root area while an area is selected, click
 *Cancel* first, which clears the selection.
 
 The fields of an area:
@@ -42,19 +43,23 @@ The fields of an area:
 | Description
 
 | Active
-| Only an active area can be given to a message. A new area is active.
+| Only an active area can be given to a message. A new area is active. Making an area inactive also
+  makes all its sub-areas inactive, and making it active again does not bring them back: make each
+  of them active yourself. Saving an active sub-area makes the areas above it active.
 
 | Name
 | The name of the area, with a field for each language the deployment writes its messages in (the
   flag before each field shows which). The name in the deployment's default language, a setting
-  of the system administrator (English unless it is changed), is required.
+  of the system administrator (English unless it is changed), is required. While only another
+  language is filled, a line below the fields says which language still needs a name.
 
 | MRN
 | Optionally, a _Maritime Resource Name_: a unique name of the form `urn:mrn:...` that identifies
   the area across systems, for example `urn:mrn:iho:country:dk`. The import uses it to find an
   existing area (<<importing-and-exporting-areas>>). An MRN is matched without regard to case: the
   area whose MRN is exactly the one given, and only when there is none, the area whose MRN differs
-  from it only in capital letters.
+  from it only in capital letters. An MRN belongs to one area: Niord does not save an MRN that another
+  area has, and names that area.
 
 | Type
 | Optionally, the kind of area: _Country_ or _Firing area_ (<<areas-firing-areas>>). _None_ is an
@@ -72,7 +77,8 @@ The fields of an area:
 
 | Origin latitude, Origin longitude, Origin angle
 | The centre and the starting bearing of a _Clockwise_ or _Counter-clockwise_ sorting. The fields
-  are shown only for those two.
+  are shown only for those two. The latitude must be from -90 to 90 and the longitude from -180 to
+  180, in degrees; otherwise the field says so and the area cannot be saved.
 
 | Extent
 | The geographical extent of the area; see <<extent-editor-field>>.
@@ -84,6 +90,10 @@ name. *Cancel* closes the editor without saving and clears the selection.
 While you have unsaved changes in the editor, Niord asks before it lets you select another area,
 add one or leave the page (_Unsaved changes_), and the browser warns you before it reloads or
 closes the page.
+
+When the connection fails while you save, move or delete an area, Niord cannot know whether the change
+went through. It says so ("There was no answer, so it is not known whether the change went through.")
+and reads the tree again: look there before you repeat the change. What you typed stays in the editor.
 
 [#message-sorting-editor-field]
 ==== Message Sorting
@@ -159,8 +169,12 @@ Editors. The extent is saved with *Save area*, like the other fields.
   *Move area up* and *Move area down* in the toolbar. They work while the area's editor has no
   unsaved changes.
 * To move an area to another parent area, drag it by the grip at the right end of its row and drop
-  it on the new parent, or on the empty space below the tree to make it a root area. Niord asks
-  first (_Move area?_) and names the area and its new parent. An area cannot move under one of its
+  it on the new parent, or on the empty space below the tree to make it a root area. It is placed last
+  among the areas there. Niord asks
+  first (_Move area?_) and names the area and its new parent. When the editor holds unsaved changes
+  to the area you move, or to one of its sub-areas, Niord asks about them before that, since the
+  move closes the editor. The same goes for unsaved changes to an inactive area that you move another
+  area under, because an active area makes the areas above it active. An area cannot move under one of its
   own sub-areas: Niord then says _The area was not moved_ and gives the reason.
 
 [#deleting-an-area]
@@ -222,7 +236,8 @@ image::AreasFiringGenerateDialog.png[The Generate Firing Area Messages dialog, 2
 
 * *Message series*: the series of the current domain the messages are written in. Required.
 * *Message tag*: optionally, a tag the messages are put in, so you can find them together. A public
-  tag of another domain is refused, and no message is made.
+  tag of another domain is not listed, since only that domain can change it. The list holds at most 1,000 tags and says
+  so when there may be more; search by name to find the others.
 
 *Generate messages* drafts one message for every active firing area of the domain: a miscellaneous
 notice for a series of notices to mariners, or a local warning for a series of navigational
@@ -234,10 +249,11 @@ drafts, so generate them once.
 [#importing-and-exporting-areas]
 === Importing and Exporting Areas
 
-*Export…* in the _Area actions_ menu opens the whole area tree, as JSON, in a new browser tab, where
-you can save it as a file. *Import…* opens _Upload Areas File_: choose a JSON file, or drop it on
+*Export…* in the _Area actions_ menu downloads the whole area tree as a JSON file, `areas.json`.
+*Import…* opens _Upload Areas File_: choose a JSON file, or drop it on
 the dialog. The file is imported by the batch job _area-import_ in the background; _Upload Result_
-shows the answer to the upload, and a system administrator can follow the job on the
+shows the answer to the upload, or why the file was refused. A system administrator also gets the
+link *View batch job*, which opens the job on the
 link:../sysadmin-manual/manual.html#batch-jobs[Batch Jobs] page.
 
 The file holds the root areas at its top level, and each area's sub-areas in its `children`. The
@@ -247,6 +263,11 @@ with the existing area under the same parent that has the same name in one of th
 area at the top level of the file without a matching MRN
 is matched by name with any area of the tree, not only a root area, so give a root area an MRN, or
 a name no other area has. A matched area is updated, and any other area is added.
+
+The `siblingSortOrder` of an area is its place among its siblings, the lowest first. When the file
+gives it, the area gets that place. When the file leaves it out, an added area comes last among its
+siblings, so the areas a file adds stand in the order of the file, and a matched area keeps the place
+it has, also one it was moved to by hand.
 
 For example:
 

@@ -1,10 +1,12 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, input, output, signal, WritableSignal } from '@angular/core';
+import { Component, computed, inject, input, output, signal, WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { catchError, concatMap, EMPTY, Observable, Subject, tap } from 'rxjs';
 
 import { NotificationService } from '../../../core/notifications/notification.service';
+import { refusalReason } from '../../api/refusal-reason';
+import { overUploadLimit } from '../../api/upload-limit';
 import { Icon } from '../../icons/icon';
 import { formatByteSize } from '../../utils/format-byte-size';
 import { ProgressBar } from '../progress-bar/progress-bar';
@@ -50,7 +52,8 @@ interface PendingUpload {
  * across picks made in a row. `(uploaded)` therefore fires in pick order, which the
  * attachments field relies on, since the backend keeps the list order it is sent.
  * Leaving the page (destroying the component) cancels the request in flight and drops
- * the files still waiting.
+ * the files still waiting, without a word: a host that must not lose a file reads
+ * {@link uploading} and holds what would destroy the component.
  *
  * The upload {@link url} is re-read when each file's request starts — callers may change
  * it between uploads (e.g. after a save bumps the edit-repo revision). Auth + domain headers
@@ -91,6 +94,11 @@ export class FileUpload {
 
   protected readonly dragOver = signal(false);
   protected readonly queue = signal<readonly UploadItem[]>([]);
+
+  /** A picked file is on its way or waits for its turn; a failed one no longer counts. */
+  readonly uploading = computed<boolean>(() =>
+    this.queue().some((item) => item.status() === 'uploading'),
+  );
 
   private nextId = 0;
   private readonly pending = new Subject<PendingUpload>();
@@ -171,12 +179,24 @@ export class FileUpload {
         },
         error: (error: HttpErrorResponse) => {
           item.status.set('error');
-          this.notifications.error('shared.fileUpload.error', { fileName: item.fileName });
+          this.notifyFailure(item.fileName, error);
           this.failed.emit({ fileName: item.fileName, status: error.status ?? 0 });
         },
       }),
       catchError(() => EMPTY),
     );
+  }
+
+  /** Says why the file was not uploaded: the limit for a file that is too large, else the server's reason. */
+  private notifyFailure(fileName: string, error: HttpErrorResponse): void {
+    const detail = refusalReason(error);
+    if (overUploadLimit(error)) {
+      this.notifications.error('shared.fileUpload.tooLarge', { fileName });
+    } else if (detail !== undefined) {
+      this.notifications.error('shared.fileUpload.refused', { fileName, detail });
+    } else {
+      this.notifications.error('shared.fileUpload.error', { fileName });
+    }
   }
 
   private request(target: string, formData: FormData): Observable<unknown> {

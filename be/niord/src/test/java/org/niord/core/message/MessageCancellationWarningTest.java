@@ -130,7 +130,7 @@ public class MessageCancellationWarningTest {
         assertEquals(source.getCharts(), cancellation.getCharts());
         assertNotSame(source.getCharts(), cancellation.getCharts());
 
-        // A single CANCELLATION reference points at the source by its (stable) UID
+        // A single CANCELLATION reference points at the source by its UID, which no other message has
         assertEquals(1, cancellation.getReferences().size());
         Reference reference = cancellation.getReferences().get(0);
         assertEquals(source.getUid(), reference.getMessageId());
@@ -170,6 +170,7 @@ public class MessageCancellationWarningTest {
         Message cancellation = messageService.composeCancellationWarning(source);
 
         assertEquals("Cancellation of " + source.getUid(), cancellation.getDesc("en").getTitle());
+        assertEquals(source.getUid(), cancellation.getReferences().get(0).getMessageId());
     }
 
     // ------------------------------------------------------------------------------------------- //

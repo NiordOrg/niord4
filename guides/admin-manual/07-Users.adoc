@@ -51,8 +51,9 @@ image::UserDetailsPanel.png[The User details tab of the Edit User drawer, 512]
 | Description
 
 | Username
-| The name the user signs in with. It is required and must be unique. It is set when you add the
-  user and cannot be changed here afterwards (it can in Keycloak, with *Keycloak…*).
+| The name the user signs in with. It is required and must be unique. Keycloak keeps it in small
+  letters, however you type it. It is set when you add the user and cannot be changed here
+  afterwards (it can in Keycloak, with *Keycloak…*).
 
 | E-mail
 | The user's e-mail address. It is required and must be unique.
@@ -62,7 +63,8 @@ image::UserDetailsPanel.png[The User details tab of the Edit User drawer, 512]
 
 | Password
 | The user's password. When you add a user, give a first password. When you change a user, the
-  field is empty: leave it empty to keep the password, or type a new one to replace it.
+  field is empty: leave it empty to keep the password, or type a new one to replace it. Niord refuses
+  a password of only spaces, and then saves nothing.
 
 | Preferred Language
 | The language of the mails the user receives from Niord's mailing lists. Which mail a user with no
@@ -70,14 +72,34 @@ image::UserDetailsPanel.png[The User details tab of the Edit User drawer, 512]
   <<mailing-list-triggers>>.
 
 | Required actions
-| What Keycloak asks the user to do at the next sign-in: *Update Profile* (check the name and
-  e-mail address), *Update Password* (choose a new password, useful after you gave a first one)
-  and *Verify Email* (confirm the e-mail address). They are sent to Keycloak when the user is added
-  only; ticking them when you change a user has no effect.
+| Shown only when you add a user. What Keycloak asks the user to do at the next sign-in: *Update
+  Profile* (check the name and e-mail address), *Update Password* (choose a new password, useful
+  after you gave a first one) and *Verify Email* (confirm the e-mail address). With *Update
+  Password*, the first password you gave is used once, to sign in and choose a new one; without it,
+  the first password stays the user's password. While *Update Password* is still pending, a new
+  password you give the user is also used once: the user is still asked to choose their own. For a
+  user who exists, the actions are set in Keycloak itself, with *Keycloak…*.
 |===
 
 *Save* saves the user and closes the drawer; it can be clicked once you have changed something and
-the user has a username and a valid e-mail address. *Cancel* closes the drawer without saving.
+the user has a username and a valid e-mail address. *Cancel* closes the drawer without saving. The
+pencil of a user is dimmed while a save of that user runs, and all pencils of the list for the moment
+it takes to read the list again after a save.
+
+When Keycloak refuses the user, nothing is saved. The drawer stays open, and Niord says why: the
+username or the e-mail address is already in use (it says which), or Keycloak does not accept a
+value, such as a username with a space in it. Correct the value and click *Save* again.
+
+When Keycloak refuses only the password, for example because it is too short, the other fields are
+already saved; only the preferred language is not. Niord says "Saved in part:" with the reason, and
+the list shows what was saved:
+
+* When you were adding a user, the user now exists, without a password. The drawer closes, and the
+  message stays until you close it. Find the user in the list, click *Edit user*, give another
+  password and choose the preferred language again.
+* When you were changing a user, the user keeps the old password, and the drawer stays open. Type
+  another password, or empty the field to keep the old one, and click *Save* again; this also saves
+  the preferred language.
 
 An administrator of one domain manages the users of all domains, but only up to the administrator's
 own roles. When a user holds a role above your own, in any domain, Niord refuses to save the user, to
@@ -108,11 +130,19 @@ image::UserGroupsPanel.png[The Groups tab of the Edit User drawer, 512]
 
 The changes take effect at once, without *Save*.
 
+When you take yourself out of a group, Niord asks first, with _Leave your own group?_: you lose the
+rights the group gives you, and if they are what lets you manage users, you cannot join the group
+again yourself. Another administrator must then put you back. Taking another user out of a group asks
+nothing.
+
 You can only manage a group that gives, in the domain you are working in, a role you hold
 yourself, and that gives nothing above your own roles: no higher role in any other domain, and no
 right to administer Keycloak that you do not hold. Any other group is shown in grey italics and cannot
 be selected, and when the user is in such a group, it has no bin. An administrator, for example,
 cannot put anybody, themselves included, in a group that gives the _Sysadmin_ role in any domain.
+What counts as above your own is the level of a role, not the domain it is held in: an administrator
+of a single domain, for example, can put a user in a group that also makes the user an editor in
+other domains.
 Niord makes the same check again when you join or leave, and also refuses the change when the user
 holds a role above your own. Since your roles are those of the current domain, the groups you may give
 can change when you switch domain in the header.
@@ -126,15 +156,17 @@ column is coloured when the user is one of the list's recipients and grey when n
 image::UserMailingListsPanel.png[The Mailing lists tab of the Edit User drawer, 512]
 
 *Join* makes the user a recipient of the list, and *Leave* takes the user off it. The change takes
-effect at once, without *Save*. The mailing lists themselves are described in
-<<mailing-lists>>.
+effect at once, without *Save*. When a change fails, the dot stays as it was, and Niord says so, with
+the reason when there is one: a user who has been deleted in the meantime, for example, cannot join
+a list. The mailing lists themselves are described in <<mailing-lists>>.
 
 [#deleting-a-user]
 ==== Deleting a User
 
 Click the bin, *Delete user*, on a user's row, and confirm with _Delete user?_. The user's account
 is deleted in Keycloak at once, whatever the user has done in Niord, and the user can no longer
-sign in. The messages, comments and history the user made in Niord are kept, with the user's name.
+sign in. If the user is signed in at that moment, an open tab of Niord keeps working until its sign-in
+token ends, at most five minutes later. The messages, comments and history the user made in Niord are kept, with the user's name.
 
 Niord also takes the user off every mailing list, and off the lists' mails that wait to be sent,
 and forgets the user's e-mail address. So no list mails the user any more, the _Manage Recipients_
@@ -158,7 +190,8 @@ image::ContactsPanel.png[The Contacts tab of the Users & Contacts page, 800]
 
 The list shows each contact's *E-mail*, *Name* and preferred language (*Lang*), 20 at a time, with
 a line below it that says how many contacts match, and a pager. To find a contact, type in *Filter
-contacts*: the text is looked for in the names and e-mail addresses when you stop typing.
+contacts*: the text is looked for, as you typed it but in any case, in the names and e-mail
+addresses when you stop typing.
 
 [#adding-or-editing-a-contact]
 ==== Adding or Editing a Contact
@@ -174,7 +207,8 @@ image::ContactDetailsPanel.png[The Contact details tab of the Edit Contact drawe
 | Description
 
 | E-mail
-| The contact's e-mail address. It is required and must be unique.
+| The contact's e-mail address. It is required and must be unique: Niord refuses an address another
+  contact has, also when only the capital letters differ, and says so.
 
 | Name
 | The contact's name.
@@ -206,9 +240,8 @@ contact that is a recipient of mailing lists is taken off them with it.
 
 The cog, _Contact actions_, beside *Add* holds the export and the import:
 
-* *Export…* opens every contact in a new browser tab, one line each, with the e-mail address, the
-  name and the preferred language separated by semicolons. Save it as a file to open it in a
-  spreadsheet. A field that a spreadsheet would read as a formula, because it starts with `=`, `+`, `-`
+* *Export…* downloads every contact as a file, `contacts.csv`, which a spreadsheet can open: one line
+  each, with the e-mail address, the name and the preferred language separated by semicolons. A field that a spreadsheet would read as a formula, because it starts with `=`, `+`, `-`
   or `@`, has an apostrophe in front, so it is read as text.
 * *Import emails…* opens _Import contact emails_. Paste a list of e-mail addresses, separated by
   commas, semicolons or line breaks, and click *Import*. Each valid address that is not already a

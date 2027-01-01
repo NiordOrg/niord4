@@ -891,6 +891,12 @@
   .tree-row-main:focus {
     outline: none;
   }
+  /* An entry shown only as the way to one below it: it can be opened, not picked. */
+  .tree-row-check:disabled,
+  .tree-row-main:disabled {
+    cursor: default;
+    color: var(--niord-fg-muted);
+  }
   .tree-row-folder {
     flex: none;
     color: var(--niord-fg-muted);
@@ -938,6 +944,37 @@
   font-size: 1.875rem;
 }
 
+/* Where nothing hovers, the star of an unselected message always shows, and the middle of
+   the thumbnail is where the symbol of a message with one position is drawn. So the star
+   stands beside the symbol, dark on a light disc. The symbol grows with the thumbnail: its
+   ring reaches about 5.5% of the thumbnail's width from the middle, hence the percentage.
+   The rest of the width is the disc (1.75rem) and a gap, on both sides of the middle, so that
+   the tap target stays the same when a selected message's star takes its place there. */
+@media (hover: none) {
+  .selection-star-overlay {
+    width: calc(11% + 3.75rem);
+  }
+  .selection-star-overlay app-message-selection-toggle {
+    width: 100%;
+  }
+  .selection-star-overlay .selection-star {
+    flex: 1;
+    text-align: center;
+  }
+  .selection-star-overlay:not(.is-selected) .selection-star {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 2.75rem;
+  }
+  .selection-star-overlay:not(.is-selected) .selection-star app-icon {
+    padding: 0.375rem;
+    border-radius: 9999px;
+    background: var(--niord-surface-0);
+    color: var(--niord-fg);
+  }
+}
+
 /* The width cap on a content-sized autocomplete panel (`[panelWidth]="'content'"`).
    Unlayered because the CDK injects its OWN copy of `.cdk-overlay-pane` — including
    `max-width: 100%` — as a runtime <style> outside every layer, and unlayered CSS
@@ -947,6 +984,12 @@
    beside the control. */
 .cdk-overlay-pane.ac-overlay-content {
   max-width: min(40rem, 90vw);
+}
+
+/* The toast container takes no clicks between, above or beside its toasts: it lies over
+   whatever is open. Unlayered for the same reason as the rule above. */
+.cdk-overlay-pane.toast-pane {
+  pointer-events: none;
 }
 
 /* ============================================================
@@ -1331,6 +1374,11 @@
     gap: 0.5rem;
     width: min(24rem, calc(100vw - 2rem));
     pointer-events: none;
+  }
+  /* Over an open drawer or dialog the stack starts below its header, or it would cover the
+     close button: a dialog starts 5vh down, a drawer and a near-fullscreen dialog higher. */
+  :root:has(.niord-drawer-panel.is-open, .dialog-pane, .confirm-pane) .toast-stack {
+    margin-top: calc(5vh + 2.75rem);
   }
   .toast {
     pointer-events: auto;

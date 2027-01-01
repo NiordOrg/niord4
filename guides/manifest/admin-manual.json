@@ -252,7 +252,7 @@
     "steps": "Users tab: click the pencil 'Edit user' on the 'editor' user; nothing is saved",
     "crop": "the 'Edit User' side drawer on its 'User details' tab, in a window 580 px tall",
     "needsData": "the local realm user 'editor'",
-    "note": "First Name and Last Name are separate fields. The password placeholder reads 'Leave blank to keep the current password'. Required actions: Update Profile, Update Password, Verify Email. One of the 12 old images opened."
+    "note": "First Name and Last Name are separate fields. The password placeholder reads 'Leave blank to keep the current password'. To be taken again: the required actions are no longer shown for a user who exists. One of the 12 old images opened."
   },
   {
     "manual": "admin-manual", "chapterFile": "07-Users.adoc", "line": 102, "file": "UserGroupsPanel.png",
@@ -428,7 +428,7 @@
     "steps": "Sign in in the NM domain (niord-nm); open Admin > Publications",
     "crop": "viewport, in a window 1150 px tall so the Retired line at the foot shows",
     "needsData": "the NM domain's series, and one retired series",
-    "note": "Taken in NM, whose series carry the period strips (the one-offs are shown by PublicationOneOffTable.png, from NM Annex). The retired series is the seeded 'Guide example retired weekly list' (data/seed-examples.mjs), left folded as the page opens; the text says how to unfold it. The example weekly card's cells follow the day the seed ran (2026-11-12: week 46 missing, week 47 to come): a run a week or more after the seed shows more missing cells, until the seed is run again."
+    "note": "Taken in NM, whose series carry the period strips (the one-offs are shown by PublicationOneOffTable.png, from NM Annex). The retired series is the seeded 'Guide example retired weekly list' (data/seed-examples.mjs), left folded as the page opens; the text says how to unfold it. The example weekly card's cells follow the day the seed ran (2026-11-12: week 46 missing, week 47 to come): a run a week or more after the seed shows more missing cells, until the seed is run again. To be taken again: the next issue of a weekly series is planned at the scheduled weekday and time, no longer one week after the last publication, so the planned cut-off and the expected public period of the open NtM issue read differently once an issue has been published again. The line that counts the missing periods has a singular and a plural now, no longer 'period(s)'."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 138, "file": "PublicationSeriesCard.png",
@@ -527,7 +527,7 @@
     "steps": "NM domain: open 'Weekly NtM' from Publications",
     "crop": "viewport",
     "needsData": "a weekly series with published and open issues",
-    "note": "In the copy the weekly series is dormant (its open issue's period ended in September), so no Missing or Upcoming rows are drawn; the text describes them. The withdrawn issues sit far down the 26 pages. The seeded 'Guide example weekly list' has a missing and an upcoming period, but its page cannot show them: a series with no issue at all says 'No issues yet' instead of the list (series-detail.facade.ts isEmpty counts the real issues only, and the gap line is hidden with it), so that page would show less than this one; the Weekly NtM page is kept. Rows with Create need a non-dormant series with at least one issue and a gap."
+    "note": "In the copy the weekly series is dormant (its open issue's period ended in September), so no Missing or Upcoming rows are drawn; the text describes them. The withdrawn issues sit far down the 26 pages. The seeded 'Guide example weekly list' has a missing and an upcoming period, but its page cannot show them: a series with no issue at all says 'No issues yet' instead of the list (series-detail.facade.ts isEmpty counts the real issues only, and the gap line is hidden with it), so that page would show less than this one; the Weekly NtM page is kept. Rows with Create need a non-dormant series with at least one issue and a gap. To be taken again: the next issue of a weekly series is planned at the scheduled weekday and time, no longer one week after the last publication, so the planned cut-off and the expected public period of the open NtM issue read differently once an issue has been published again."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 443, "file": "PublicationSeriesHistory.png",
@@ -543,13 +543,13 @@
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 470, "file": "PublicationNewIssueDialog.png",
     "caption": "New Issue", "inline": false,
-    "shows": "The 'New issue' dialog for the missing week of a weekly series generated from criteria: Period start and Period end (4 Nov 2026 to 11 Nov 2026, 12:00 PM) both marked 'nominal', Name (EN) 'Guide example weekly list, week 46 - 2026' and Would be selected 0 message(s); no Chained from (the series has no issue yet) and no warning",
+    "shows": "The 'New issue' dialog for the missing week of a weekly series generated from criteria: Period start and Period end (4 Nov 2026 to 11 Nov 2026, 12:00 PM) both marked 'nominal', Name (EN) 'Guide example weekly list, week 46 - 2026' and Would be selected 0 messages; no Chained from (the series has no issue yet) and no warning",
     "kind": "dialog", "disposition": "new", "app": "admin",
     "route": "/admin/publications/guide-example-weekly", "role": "admin",
     "steps": "NM domain: open the series page of 'Guide example weekly list' (a weekly series with no issue and a missing week); under 'Current issue' click 'New issue'; never 'Create issue'",
     "crop": "the 'New issue' dialog",
     "needsData": "a weekly series generated from criteria with a missing period (the seeded guide-example-weekly)",
-    "note": "The series is made by data/seed-examples.mjs with its first period a week or more before the seed ran. Its page shows no Missing row (a series with no issue shows 'No issues yet'), so the dialog is opened with 'New issue', which proposes the first missing period, the same dialog the Missing row's Create opens. The proposal follows the backend's clock, not the specs' fixed clock: taken on 2026-11-12, after the seed of that day, it is week 46; a run a week later proposes the same week 46 (the first missing one) until the seed is run again, which moves the first period on. The series' criteria are those of the weekly NtM, and the copy has no NM notice published in November, hence 0 messages."
+    "note": "The series is made by data/seed-examples.mjs with its first period a week or more before the seed ran. Its page shows no Missing row (a series with no issue shows 'No issues yet'), so the dialog is opened with 'New issue', which proposes the first missing period, the same dialog the Missing row's Create opens. The proposal follows the backend's clock, not the specs' fixed clock: taken on 2026-11-12, after the seed of that day, it is week 46; a run a week later proposes the same week 46 (the first missing one) until the seed is run again, which moves the first period on. The series' criteria are those of the weekly NtM, and the copy has no NM notice published in November, hence 0 messages. To be taken again: the number of messages is written '0 messages', no longer '0 message(s)'."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 486, "file": "PublicationOpenIssue.png",
@@ -560,7 +560,7 @@
     "steps": "NM domain, 'Weekly NtM P&T' (the in-force series): 'Open the issue'",
     "crop": "viewport",
     "needsData": "an open weekly issue with members and at least one message published after the planned cut-off",
-    "note": "The issue opens on the series route with ?issue=<publicId> (publications-page.ts:548). The issue's History card is left out (hide): with one entry it reads '1 entries' (admin.publications.issue.historyCount has no singular), a slip of the application's English; PublicationIssueHistory.png shows the card."
+    "note": "The issue opens on the series route with ?issue=<publicId> (publications-page.ts:548). To be taken again: the lines under 'Publish…' on the Checklist card read differently, and the issue's History card, left out of the picture so far, is shown."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 515, "file": "PublicationIssueLeftOut.png",
@@ -626,7 +626,7 @@
     "steps": "NM domain: the open 2026 issue of 'Accumulated Yearly NtM'; the 'Checklist' card",
     "crop": "the 'Checklist' card",
     "needsData": "an open issue that raises warnings",
-    "note": "The open compilation has two warnings (period not chained to the previous issue; a source issue still open)."
+    "note": "The open compilation has two warnings (period not chained to the previous issue; a source issue still open). To be taken again: the lines under 'Publish…' read differently, and so does the line with the numbers of compiled, open and uncovered source issues."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 650, "file": "PublicationPublishDialog.png",
@@ -637,7 +637,7 @@
     "steps": "Open issue of 'Weekly NtM P&T' (its planned cut-off has passed): click 'Publish…'; never 'Publish'",
     "crop": "the dialog",
     "needsData": "an open issue whose planned cut-off has passed",
-    "note": "Stop at the dialog. Clicking 'Publish' changes niord_guides."
+    "note": "Stop at the dialog. Clicking 'Publish' changes niord_guides. To be taken again: where the document comes from is a sentence of its own, and so is the name of the next issue."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 672, "file": "PublicationPublishedIssue.png",
@@ -648,7 +648,7 @@
     "steps": "NM domain, 'Weekly NtM': the latest published issue released in Niord itself with five or more messages (NtM Week 36 - 2026 in the copy)",
     "crop": "viewport",
     "needsData": "a published issue released in Niord itself",
-    "note": "Week 36 was amended once by data/seed-examples.mjs, so that PublicationIssueHistory.png shows a replaced document. Amending runs the selection again, so its members no longer carry the warning sign of a message changed after the cut-off (the picture before the amendment showed two); the text says so and describes the sign. The issues carried over from the old system still show the sign, but every row reads 'Carried over from the legacy issue' and they have no cog menu, so they are not used. A picture with the sign needs a second issue released in Niord with five or more members and drift, left unamended."
+    "note": "Week 36 was amended once by data/seed-examples.mjs, so that PublicationIssueHistory.png shows a replaced document. Amending runs the selection again, so its members no longer carry the warning sign of a message changed after the cut-off (the picture before the amendment showed two); the text says so and describes the sign. The issues carried over from the old system still show the sign, but every row reads 'Carried over from the legacy issue' and they have no cog menu, so they are not used. A picture with the sign needs a second issue released in Niord with five or more members and drift, left unamended. To be taken again: the Content period of a published issue ends at the stamped cut-off, so the line 'Entered by hand' under it, which was about the planned end, is gone. The Checklist card also shows when the issue was published now, no longer its cut-off."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 694, "file": "PublicationAmendDialog.png",
@@ -692,7 +692,7 @@
     "steps": "NM domain, 'Accumulated Yearly NtM': its published issue (2019)",
     "crop": "viewport",
     "needsData": "a published compilation issue",
-    "note": "The published 2019 issue is frozen and cannot take a manual include (overrides need an open issue); PublicationCompilationOpen.png shows the 'Added by hand' group on the open 2026 issue."
+    "note": "The published 2019 issue is frozen and cannot take a manual include (overrides need an open issue); PublicationCompilationOpen.png shows the 'Added by hand' group on the open 2026 issue. To be taken again: the Checklist card shows when the issue was published, no longer its cut-off."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 741, "file": "PublicationNewOneOffDialog.png",
@@ -714,7 +714,7 @@
     "steps": "NM Annex domain, Publications: click 'Navigation through Danish Waters' in the One-offs table",
     "crop": "viewport",
     "needsData": "an Uploaded PDF one-off with a file, published to the public site",
-    "note": ""
+    "note": "To be taken again: the Document card has a row for each document readers get, with its languages in front and its own Replace file button unless one file is for every language, and an edit is in the History as Settings changed."
   },
   {
     "manual": "admin-manual", "chapterFile": "05-Publications.adoc", "line": 770, "file": "PublicationPublicPeriodDialog.png",

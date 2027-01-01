@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 import type { MenuItem } from '../../../../../shared/models/menu-item.model';
 import { Icon } from '../../../../../shared/icons/icon';
 import { Menu } from '../../../../../shared/components/menu/menu';
@@ -25,6 +26,7 @@ import {
 import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { createClientPager } from '../../../utils/client-pager';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { ParamTypeEditor, ParamTypeEditorModel } from './param-type-editor';
 import { ParamTypesFacade } from './param-types.facade';
 
@@ -69,6 +71,8 @@ export class ParamTypesPage {
 
   protected readonly search = signal('');
   protected readonly editorModel = signal<ParamTypeEditorModel | undefined>(undefined);
+  /** The details read in flight; a later New, edit or copy ends it, so a late answer opens nothing. */
+  private pendingDetails: Subscription | undefined;
 
   protected readonly filtered = computed(() => {
     const term = this.search().trim().toLowerCase();
@@ -125,6 +129,7 @@ export class ParamTypesPage {
   }
 
   protected addParamType(kind: Exclude<ParamTypeKind, 'STANDARD'>): void {
+    this.pendingDetails?.unsubscribe();
     this.editorModel.set({
       mode: 'add',
       paramType: { type: kind, values: [], templateParams: [] },
@@ -135,10 +140,7 @@ export class ParamTypesPage {
     if (paramType.type === 'STANDARD' || paramType.id === undefined) {
       return;
     }
-    this.api.getDetails(paramType.id).subscribe({
-      next: (detail) => this.editorModel.set({ mode: 'edit', paramType: detail }),
-      error: () => this.notifications.error('admin.paramTypes.toast.loadError'),
-    });
+    this.openEditor(paramType.id, (detail) => ({ mode: 'edit', paramType: detail }));
   }
 
   /** Copy = load detail, strip id + name, open in add mode. */
@@ -146,12 +148,16 @@ export class ParamTypesPage {
     if (paramType.type === 'STANDARD' || paramType.id === undefined) {
       return;
     }
-    this.api.getDetails(paramType.id).subscribe({
-      next: (detail) =>
-        this.editorModel.set({
-          mode: 'add',
-          paramType: { ...detail, id: undefined, name: undefined },
-        }),
+    this.openEditor(paramType.id, (detail) => ({
+      mode: 'add',
+      paramType: { ...detail, id: undefined, name: undefined },
+    }));
+  }
+
+  private openEditor(id: number, toModel: (detail: ParamType) => ParamTypeEditorModel): void {
+    this.pendingDetails?.unsubscribe();
+    this.pendingDetails = this.api.getDetails(id).subscribe({
+      next: (detail) => this.editorModel.set(toModel(detail)),
       error: () => this.notifications.error('admin.paramTypes.toast.loadError'),
     });
   }
@@ -171,7 +177,13 @@ export class ParamTypesPage {
             this.notifications.success('admin.paramTypes.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.paramTypes.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.paramTypes.toast.deleteRefused',
+              'admin.paramTypes.toast.deleteError',
+            ),
         });
       },
     });
@@ -181,8 +193,9 @@ export class ParamTypesPage {
     void this.downloads.openTicketed(this.api.exportUrl(), 'sysadmin');
   }
 
-  protected onEditorSaved(): void {
-    this.editorModel.set(undefined);
+  /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
+  protected onEditorSaved(saved: ParamTypeEditorModel): void {
+    this.editorModel.update((open) => (open === saved ? undefined : open));
     this.facade.refresh();
   }
 

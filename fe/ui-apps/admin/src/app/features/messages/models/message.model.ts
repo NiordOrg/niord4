@@ -122,6 +122,11 @@ export interface MessageReference {
   readonly messageId: string;
   readonly type?: ReferenceType;
   readonly descs?: MessageReferenceDescription[];
+  /**
+   * The short ID to show when `messageId` is the UID of the message this reference cancels. The
+   * backend gives it out and never stores it; what opens the message is `messageId`.
+   */
+  readonly shortId?: string;
 }
 
 export interface MessageReferenceDescription {
@@ -212,6 +217,8 @@ export interface CategoryRef {
   readonly parent?: CategoryRef;
   /** Populated by /api/categories/category-roots (the tree-browser dialog). */
   readonly children?: readonly CategoryRef[];
+  /** False in a domain's tree for an entry that is there only for one below it. */
+  readonly offered?: boolean;
 }
 
 export interface Message {
@@ -255,7 +262,8 @@ export interface Message {
   readonly editorFields?: Record<string, boolean>;
   readonly autoTitle?: boolean;
   readonly unackComments?: number;
-  // The message's kind. A list row does not carry it; a message without one is a WARNING.
+  // The message's kind, which the backend tells the users of the current domain, in a list as well;
+  // a message without one is taken for a WARNING.
   readonly kind?: MessageKind;
   // Cancelling this message makes Niord publish a cancellation warning for it at once.
   readonly autoCancellationWarning?: boolean;
@@ -269,4 +277,12 @@ export function isSystemMessage(message: Message | undefined): boolean {
 /** A cancellation warning, which Niord published when the warning it references was cancelled. */
 export function isCancellationWarning(message: Message | undefined): boolean {
   return message?.kind === 'CANCELLATION';
+}
+
+/**
+ * Whether verifying or publishing `message` deserves a warning about its area: a navigational warning
+ * without one is missing from public lists shown by region. Nothing is refused for it.
+ */
+export function isWarningWithoutArea(message: Message | undefined): boolean {
+  return message?.mainType === 'NW' && !message.areas?.length;
 }

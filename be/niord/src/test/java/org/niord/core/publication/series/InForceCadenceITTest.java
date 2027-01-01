@@ -97,6 +97,7 @@ public class InForceCadenceITTest extends ITTest {
         return series(SeriesCadence.WEEKLY, TimeRelation.IN_FORCE_AT_CUTOFF, next, status);
     }
 
+    /** Without a planned day and time, so the next issue closes one period after the cut-off just stamped. */
     private PublicationSeries series(SeriesCadence cadence, TimeRelation relation,
                                      NextIssueCreation next, SeriesStatus status) {
         PublicationCategory c = new PublicationCategory();

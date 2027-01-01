@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,6 +13,7 @@ import { DomainService } from '../../../../../core/domain/services/domain.servic
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { BatchExecution, BatchInstance } from '../../../services/api/batch-api.service';
+import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { BatchPage } from './batch-page';
 
 interface PageInternals {
@@ -23,7 +25,6 @@ interface PageInternals {
   restart: (e: BatchExecution) => void;
   abandon: (e: BatchExecution) => void;
   download: (instance: BatchInstance) => Promise<void>;
-  jobLinkFor: (name: string) => string;
   facade: { selectedType: () => string | undefined };
 }
 
@@ -225,9 +226,12 @@ describe('BatchPage', () => {
     expect(notifications.error).toHaveBeenCalledWith('admin.batch.toast.downloadError');
   });
 
-  it('builds the view-batch-job link target', () => {
-    const { page } = setup();
-    expect(page.jobLinkFor('charts-import')).toBe('/sysadmin/batch/charts-import');
+  it('offers no link to the job page from the upload of a batch set: it is the page already open', () => {
+    const { fixture } = setup({ batchName: 'chart-import' });
+    fixture.detectChanges();
+    const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
+      .componentInstance as JsonImportDialog;
+    expect(dialog.jobLink()).toBeUndefined();
   });
 });
 

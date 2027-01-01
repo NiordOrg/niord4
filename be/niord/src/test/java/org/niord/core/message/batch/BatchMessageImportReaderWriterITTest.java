@@ -22,6 +22,7 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
 import org.niord.core.batch.BatchData;
 import org.niord.core.message.Message;
+import org.niord.core.message.MessageHistory;
 import org.niord.core.message.MessagePart;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.MessageService;
@@ -29,6 +30,7 @@ import org.niord.core.message.MessageTag;
 import org.niord.core.message.MessageTagService;
 import org.niord.core.message.vo.MessageTagVo.MessageTagType;
 import org.niord.core.message.vo.SystemMessageVo;
+import org.niord.core.user.User;
 import org.niord.model.message.MainType;
 import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Status;
@@ -79,7 +81,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * {@code open()}→{@code readItem()} progression, null-on-exhaustion, the checkpoint {@code messageNo}
  * round-trip (resuming from a previous checkpoint), and the periodic progress callback; the writer's
  * create-vs-save dispatch by {@link Message#isNew()} (asserted against persisted DB state) and the
- * {@link AbstractMessageImportWriter#checkAddMessageToTag}/{@code saveMessageTag} tag-membership and
+ * {@link AbstractMessageImportWriter#checkAddMessageToTag}/{@code addMessagesToTag} tag-membership and
  * message-count maintenance.
  *
  * <p>Every test is wrapped in {@link TestTransaction}: the writer's {@code createMessage}/{@code
@@ -96,6 +98,7 @@ class BatchMessageImportReaderWriterITTest extends ITTest {
 
     @Autowired
     MessageTagService messageTagService;
+
 
     @PersistenceContext
     EntityManager em;
@@ -289,6 +292,21 @@ class BatchMessageImportReaderWriterITTest extends ITTest {
         }
     }
 
+    private static final String IMPORTER = "it-message-importer";
+
+    /** Persists the person who started the import */
+    private User newImporter() {
+        User user = new User();
+        user.setUsername(IMPORTER);
+        user.setEmail(IMPORTER + "@example.com");
+        user.setFirstName("Import");
+        user.setLastName("Person");
+        user.setLanguage("en");
+        em.persist(user);
+        em.flush();
+        return user;
+    }
+
     /** Wires a fresh {@link TestableWriter} with the injected beans and the supplied batch data. */
     private TestableWriter writerFor(BatchData job) {
         TestableWriter writer = new TestableWriter();
@@ -398,6 +416,27 @@ class BatchMessageImportReaderWriterITTest extends ITTest {
 
     @Test
     @Transactional
+    void theHistoryOfACreatedAndOfASavedMessageNamesTheImporter() throws Exception {
+        User importer = newImporter();
+        BatchData job = jobWithTagId(null);
+        job.setUser(importer);
+        Message fresh = newDraftNw("Batch import create by a person");
+        Message existing = persistMinimalMessage();
+
+        writerFor(job).writeItems(new ArrayList<>(List.of(fresh, existing)));
+
+        em.flush();
+        em.clear();
+        for (Integer id : List.of(fresh.getId(), existing.getId())) {
+            MessageHistory newest = messageService.getMessageHistory(id).get(0);
+            assertNotNull(newest.getUser(), "the history names the importer, not the system");
+            assertEquals(IMPORTER, newest.getUser().getUsername());
+        }
+        assertEquals(IMPORTER, em.find(Message.class, fresh.getId()).getCreatedBy().getUsername());
+    }
+
+    @Test
+    @Transactional
     void writerHandlesMixedNewAndExistingItems() throws Exception {
         Message fresh = newDraftNw("Mixed batch new");
         Message existing = persistMinimalMessage();
@@ -442,7 +481,7 @@ class BatchMessageImportReaderWriterITTest extends ITTest {
         MessageTag reloaded = em.find(MessageTag.class, tagId);
         assertNotNull(reloaded, "the tag must still exist after the import");
         assertEquals(2, reloaded.getMessageCount(),
-                "saveMessageTag must persist a message count matching the two imported messages");
+                "addMessagesToTag must persist a message count matching the two imported messages");
         assertEquals(2, reloaded.getMessages().size(),
                 "both imported messages must be members of the tag");
         List<String> memberUids = reloaded.getMessages().stream().map(Message::getUid).toList();
@@ -453,7 +492,7 @@ class BatchMessageImportReaderWriterITTest extends ITTest {
     @Test
     @Transactional
     void writerWithoutTagIdLeavesNoTagMembership() throws Exception {
-        // A tag exists, but the job carries no tagId, so getMessageTag() returns null and nothing is tagged.
+        // A tag exists, but the job carries no tagId, so nothing is tagged.
         MessageTag tag = createPublicTag();
         Integer tagId = tag.getId();
         em.flush();

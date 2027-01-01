@@ -23,7 +23,9 @@ import org.niord.core.service.BaseService;
 import org.niord.core.user.User;
 import org.niord.core.util.WebUtils;
 
+import org.niord.core.repo.RepoPaths;
 import org.niord.core.repo.RepoStore;
+import org.niord.core.repo.TestDataPdfStamp;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
@@ -59,6 +61,23 @@ public class IssueFileService extends BaseService {
     /** An upload under a name whose file a released issue still keeps (see {@link #upload}). */
     public static final String FILE_NAME_TAKEN = "FILE_NAME_TAKEN";
 
+    /** An upload whose content is not a PDF, whatever its name says (see {@link #upload}). */
+    public static final String FILE_NOT_PDF = "FILE_NOT_PDF";
+
+    /** A published document is replaced under its own name alone. Carries that name, so a client can say it. */
+    public static class FileNameImmutableException extends IssueLifecycleService.TransitionRefusedException {
+        private final String requiredFileName;
+
+        FileNameImmutableException(String requiredFileName, String message) {
+            super("FILE_NAME_IMMUTABLE", message);
+            this.requiredFileName = requiredFileName;
+        }
+
+        public String requiredFileName() {
+            return requiredFileName;
+        }
+    }
+
     @Inject
     RepoStore store;
 
@@ -91,17 +110,47 @@ public class IssueFileService extends BaseService {
         return WebUtils.bareFileName(fileName);
     }
 
+    /**
+     * Stores the document of one language, replacing the one it has.
+     *
+     * Languages that share a file have one document, and it is replaced for all of them: written once, archived once,
+     * and filed under the one language {@link IssueDocuments} names. So an upload in a language without a file goes to
+     * the one that holds the file of every language: a second file would give the languages different documents, and
+     * move a released address with nothing archived. A language that gets a file of its own leaves the shared one
+     * with the others.
+     *
+     * The document is a PDF: every door that serves one says so, and a reader is offered nothing else. The content is
+     * asked rather than the name, which says nothing about the bytes.
+     *
+     * The last document given is the one served, so an upload also takes away the link its language has
+     * ({@link #clearReplacedLinks}).
+     *
+     * @return the row the file is filed under, which need not be the one of the language it was uploaded for
+     */
     @Transactional
-    public PublicationIssueDesc upload(PublicationIssue issue, String lang, String fileName,
+    public PublicationIssueDesc upload(PublicationIssue issue, String uploadedFor, String fileName,
                                        byte[] bytes, User actor) {
-        PublicationIssueDesc desc = descFor(issue, lang);
-        boolean replacing = desc.getFilePath() != null;
+        PublicationIssueDesc uploaded = descFor(issue, uploadedFor);
+        PublicationIssueDesc desc = IssueDocuments.leadOf(uploaded);
+        List<PublicationIssueDesc> together = IssueDocuments.replacedTogether(uploaded);
+        List<PublicationIssueDesc> left = issue.getDescs().stream()
+                .filter(d -> !together.contains(d) && IssueDocuments.sameFile(d, desc)).toList();
+        String lang = desc.getLang();
+        String replacedPath = desc.getFilePath();
+        boolean replacing = replacedPath != null;
         boolean published = issue.getStatus() == IssueStatus.PUBLISHED;
         // A RETIRED issue's released document, uploaded again under its own name, is replaced in place and archived
-        // first, as a PUBLISHED one is; a new name stays the documented way to move a retired issue's address.
-        boolean retiredSameName = issue.getStatus() == IssueStatus.RETIRED && replacing
+        // first, as a PUBLISHED one is; a new name stays the documented way to move a retired issue's address. Not
+        // where other languages keep the file: this one is to get its own, under a name they do not have.
+        boolean retiredSameName = issue.getStatus() == IssueStatus.RETIRED && replacing && left.isEmpty()
                 && fileName.equals(desc.getFileName());
         boolean inPlace = replacing && (published || retiredSameName);
+
+        if (!TestDataPdfStamp.hasPdfHeader(bytes)) {
+            throw new IssueLifecycleService.TransitionRefusedException(FILE_NOT_PDF,
+                    "the " + lang + " document '" + fileName + "' is not a PDF. A publication's document is a "
+                            + "PDF file: save it as one and upload that.");
+        }
 
         // EVERY REFUSAL HAPPENS BEFORE A BYTE IS WRITTEN.
         //
@@ -111,14 +160,24 @@ public class IssueFileService extends BaseService {
         // answered with an error. @Transactional cannot undo it: the rollback
         // reverts the row and leaves the bytes.
 
-        // D-3. One file name per issue, across ALL its languages.
+        // The target. For a published replacement it is the desc's OWN stored
+        // path, not one re-derived from the issue's folder: an imported issue keeps
+        // the legacy layout, revision segment and all, so a re-derived path would
+        // write beside the cited file rather than over it.
+        String target = inPlace
+                ? desc.getFilePath()
+                : issue.getRepoPath() + "/" + fileName;
+
+        // D-3. A new file name is one no other language has, whose file this is not.
         //
         // Every language writes into the SAME repoPath, so two languages sharing
         // a name are two languages sharing a file: whichever uploads second
         // overwrites the first, and the issue then serves the Danish PDF to an
-        // English reader with nothing anywhere recording that it happened.
+        // English reader with nothing anywhere recording that it happened. A file
+        // replaced in place keeps its own address, whatever the others are called.
         for (PublicationIssueDesc other : issue.getDescs()) {
-            if (!other.getLang().equals(lang) && fileName.equals(other.getFileName())) {
+            if (!inPlace && !together.contains(other) && (fileName.equals(other.getFileName())
+                    || IssueDocuments.samePath(target, other.getFilePath()))) {
                 throw new IssueLifecycleService.TransitionRefusedException("FILE_NAME_NOT_DISTINCT",
                         "'" + fileName + "' is already the file name for '" + other.getLang()
                                 + "'. Both languages write into the same folder, so sharing a name "
@@ -131,21 +190,13 @@ public class IssueFileService extends BaseService {
         // lives -- a replacement under a new name leaves every citation pointing
         // at the old bytes and the download link pointing at the new ones.
         if (inPlace && !fileName.equals(desc.getFileName())) {
-            throw new IssueLifecycleService.TransitionRefusedException("FILE_NAME_IMMUTABLE",
+            throw new FileNameImmutableException(desc.getFileName(),
                     "this issue is published and its " + lang + " document already lives at '"
                             + desc.getFileName() + "'. A correction replaces those bytes in place; "
                             + "uploading under the name '" + fileName + "' would leave every stored "
                             + "citation pointing at the old file. Retire the issue if the address "
                             + "itself has to change.");
         }
-
-        // The target. For a published replacement it is the desc's OWN stored
-        // path, not one re-derived from the issue's folder: an imported issue keeps
-        // the legacy layout, revision segment and all, so a re-derived path would
-        // write beside the cited file rather than over it.
-        String target = inPlace
-                ? desc.getFilePath()
-                : issue.getRepoPath() + "/" + fileName;
 
         // A new address must be a free one once the issue has been released.
         //
@@ -176,6 +227,13 @@ public class IssueFileService extends BaseService {
                     "could not write " + target + ": " + e.getMessage());
         }
 
+        // Read before the rows change: a replacement records what it replaced.
+        FileSource replacedSource = inPlace ? desc.getFileSource() : null;
+
+        if (!inPlace) {
+            IssueDocuments.leaveFileWith(desc, left);
+        }
+
         // Who replaced what was there, and when.
         //
         // Only on a REPLACEMENT: a first upload replaces nothing, and recording
@@ -188,15 +246,17 @@ public class IssueFileService extends BaseService {
             desc.setReplacedAt(new Date());
         }
 
-        // Read before the line below overwrites it: a replacement records what it replaced.
-        FileSource replacedSource = inPlace ? desc.getFileSource() : null;
-
-        if (!inPlace) {
-            desc.setFileName(fileName);
-            desc.setFilePath(issue.getRepoPath() + "/" + fileName);
+        for (PublicationIssueDesc row : together) {
+            row.setFileName(fileName);
+            row.setFilePath(target);
+            row.setFileSource(row == desc ? FileSource.UPLOADED : null);
+            row.setFileSourceSticky(true);
         }
-        desc.setFileSource(FileSource.UPLOADED);
-        desc.setFileSourceSticky(true);
+        if (issue.getStatus() != IssueStatus.OPEN) {
+            IssueDocuments.nameTheOneFileInEveryLanguage(issue);
+        }
+
+        clearReplacedLinks(issue, uploaded, together, target, inPlace ? null : replacedPath, actor);
 
         // A hand replacement of a released document is its own action. Reading
         // "FILE_UPLOADED" against a published issue tells nobody whether a
@@ -214,27 +274,97 @@ public class IssueFileService extends BaseService {
     }
 
     /**
+     * The links the uploaded file replaces, cleared, each with its entry in the history.
+     *
+     * A link is served before a file, so one left in place would hide the file that was given after it. The link of
+     * the language the file was uploaded for goes, and where the publication is one uploaded file for every language,
+     * the link of every language the file serves. Any other language keeps its link, which is the last document
+     * given for it, unless it links to the file that was left for the new one. A link to the very file that was
+     * written stays: a carried-over issue holds its own file's address as its link, and replacing the file in place
+     * changes nothing about that.
+     *
+     * @param together the rows that were given the file
+     * @param left     the path those rows had before, or null where the file was replaced in place
+     */
+    private void clearReplacedLinks(PublicationIssue issue, PublicationIssueDesc uploaded,
+                                    List<PublicationIssueDesc> together, String target, String left, User actor) {
+        PublicationSeries series = issue.getSeries();
+        boolean oneFileForAll = series != null && !series.isLanguageSpecific()
+                && series.getContentMode() == ContentMode.UPLOADED_FILE;
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            String link = desc.getLink();
+            if (link == null || link.isBlank() || namesFile(link, target)) {
+                continue;
+            }
+            boolean serves = oneFileForAll && IssueDocuments.samePath(
+                    target, IssuePublicationMapping.documentHolder(desc).getFilePath());
+            boolean namesLeft = left != null && together.contains(desc) && namesFile(link, left);
+            if (desc == uploaded || serves || namesLeft) {
+                clearLink(issue, desc, actor);
+            }
+        }
+    }
+
+    private void clearLink(PublicationIssue issue, PublicationIssueDesc desc, User actor) {
+        String link = desc.getLink();
+        desc.setLink(null);
+        audit.linkEvent(issue, actor, AuditAction.LINK_CLEARED, desc.getLang(), link);
+    }
+
+    /**
+     * Whether the link is this installation's address of the file at the path, in any spelling a link is stored in.
+     *
+     * The address starts at the root. One that names a host is a link to another place, whatever path it has there.
+     */
+    static boolean namesFile(String link, String path) {
+        String address = link.trim();
+        if (!address.startsWith(RepoPaths.FILE_URL_PREFIX)) {
+            return false;
+        }
+        String written = address.substring(RepoPaths.FILE_URL_PREFIX.length()).split("[?#]", 2)[0];
+        return RepoPaths.candidates(written).stream().anyMatch(named -> IssueDocuments.samePath(named, path));
+    }
+
+    /**
      * Clears an uploaded file, returning the language to generated content.
      *
      * Only while the issue is OPEN. Clearing a published file would leave a dead
      * link where a cited document used to be; the way to fix a published file is
-     * to upload a replacement over it.
+     * to upload a replacement over it. As an upload does, it finds the one file of
+     * a publication that has one for every language, and takes it from every row
+     * that names it, with the links to it. With a file per language it takes the
+     * file from its own language alone, and the others that share it keep it.
      */
     @Transactional
-    public PublicationIssueDesc clear(PublicationIssue issue, String lang, User actor) {
+    public PublicationIssueDesc clear(PublicationIssue issue, String clearedFor, User actor) {
         if (issue.getStatus() != IssueStatus.OPEN) {
             throw new IssueLifecycleService.TransitionRefusedException("ISSUE_NOT_OPEN",
                     "clearing a published file would leave a dead link where a cited document was; "
                             + "upload a replacement instead");
         }
-        PublicationIssueDesc desc = descFor(issue, lang);
+        PublicationIssueDesc asked = descFor(issue, clearedFor);
+        PublicationIssueDesc desc = IssueDocuments.leadOf(asked);
+        List<PublicationIssueDesc> together = IssueDocuments.replacedTogether(asked);
+        String lang = desc.getLang();
         // Read before it is cleared: the entry names the file that went.
         String cleared = desc.getFileName();
-        desc.setFileName(null);
-        desc.setFilePath(null);
-        desc.setFileSource(null);
-        desc.setFileSourceSticky(false);
+        String path = desc.getFilePath();
+        List<PublicationIssueDesc> served = issue.getDescs().stream()
+                .filter(d -> together.contains(d) || IssuePublicationMapping.documentHolder(d) == desc).toList();
+        IssueDocuments.leaveFileWith(desc, issue.getDescs().stream()
+                .filter(d -> !together.contains(d) && IssueDocuments.sameFile(d, desc)).toList());
+        for (PublicationIssueDesc row : together) {
+            row.setFileName(null);
+            row.setFilePath(null);
+            row.setFileSource(null);
+            row.setFileSourceSticky(false);
+        }
         audit.fileEvent(issue, actor, AuditAction.FILE_CLEARED, lang, cleared, null, null, null);
+        for (PublicationIssueDesc row : served) {
+            if (path != null && row.getLink() != null && namesFile(row.getLink(), path)) {
+                clearLink(issue, row, actor);
+            }
+        }
         PublicationIssueDesc merged = em.merge(desc);
         bumpIssueRevision(issue);
         return merged;
@@ -256,6 +386,12 @@ public class IssueFileService extends BaseService {
      * leaves nothing at all, which is the honest state for a publication whose
      * external host took the document down.
      *
+     * A link is served before a file, so a link saved on a language that has one
+     * takes its place, as the last document given. The file is kept: it is the
+     * language's document again once the link is cleared. On a released issue the
+     * file is then named in the language's own row, as a release does, so that no
+     * later change of the publication's settings takes it away.
+     *
      * Blank is normalised to null. An empty string is not an address, and a desc
      * holding one reports itself as a LINK publication that resolves nowhere.
      *
@@ -268,8 +404,14 @@ public class IssueFileService extends BaseService {
         PublicationIssueDesc desc = descFor(issue, lang);
         String cleaned = IssueLinkRule.validated(link);
 
+        // A clear records the address that went, which is gone from the row once it is written
+        String removed = desc.getLink();
         desc.setLink(cleaned);
-        audit.linkEvent(issue, actor, cleaned == null ? AuditAction.LINK_CLEARED : AuditAction.LINK_SET, lang, cleaned);
+        if (cleaned == null && issue.getStatus() != IssueStatus.OPEN) {
+            IssueDocuments.nameTheOneFileInEveryLanguage(issue);
+        }
+        audit.linkEvent(issue, actor, cleaned == null ? AuditAction.LINK_CLEARED : AuditAction.LINK_SET, lang,
+                cleaned == null ? removed : cleaned);
         PublicationIssueDesc merged = em.merge(desc);
         bumpIssueRevision(issue);
         return merged;

@@ -14,7 +14,7 @@ import {
   referenceLabelKey,
 } from '../../../../core/models/message.model';
 import { Icon } from '../../../../shared/icons/icon';
-import { ScrollRegion } from '../../../../shared/directives/scroll-region';
+import { ScrollRegion } from '@niord/html/scroll-region';
 import { ContentLang } from '../../../../shared/directives/content-lang';
 
 const [ABOVE, BELOW] = ATTACHMENT_DISPLAYS;
@@ -148,7 +148,7 @@ interface PartRow {
             @for (ref of references(); track ref.messageId) {
               <div>
                 <button type="button" class="link-button" (click)="onDetailsClick(ref.messageId)">
-                  {{ ref.messageId }}
+                  {{ ref.shortId || ref.messageId }}
                 </button>
                 @if (referenceLabelKey(ref.type); as key) {
                   {{ key | transloco }}

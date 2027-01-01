@@ -18,7 +18,8 @@ image::MessageSeriesPage.png[The Message Series page, 800]
 
 The columns are:
 
-* *Series ID*: the series' identifier.
+* *Series ID*: the series' identifier. A warning below it marks an identifier with a character that is no
+  longer allowed (see <<adding-or-editing-a-message-series>>).
 * *Type*: the main type, NW (navigational warnings) or NM (notices to mariners), and in brackets the
   types the series is restricted to, if any.
 * *Sequence*: how the series numbers its messages (below).
@@ -44,8 +45,15 @@ image::MessageSeriesEditPage.png[The Edit Message Series drawer, 324]
 | Description
 
 | Message Series ID
-| A unique identifier, which should be unique across Niord installations too. It cannot be changed
-  once the series is saved; a copy starts with it empty.
+| A unique identifier, which should be unique across Niord installations too. It holds only the
+  characters `A-Z`, `a-z`, `0-9`, dot, underscore and hyphen. It cannot be changed once the series is
+  saved; a copy starts with it empty.
+
+  A series from before this rule may have another character in its identifier, which the public site
+  cannot always use, for example in a PDF of the messages. The series works as before, and its row and
+  this drawer warn about it. To get rid of it, copy the series, give the copy an allowed identifier, and
+  put the copy in place of the old series in its domains (see <<domains,Domains>>). The messages that are
+  there already stay in the old series.
 
 | Main Type
 | _Navigational Warnings_ or _Notices to Mariners_: the main type of the series' messages.
@@ -126,7 +134,7 @@ short ID. The *Insert* menu beside the field adds a token where the cursor is:
 For example, the format `NW-${number-3-digits}-${year-2-digits}` gives the twelfth warning of
 2026 the short ID "NW-012-26". For a series with the sequence type _Manual_, Niord forms the short ID
 from the format when the editor gives the number; with no format, the editor types the short ID
-itself, and a message without one cannot be published. For a series with the sequence type _Manual_ or
+itself, and a message without one cannot be verified or published. For a series with the sequence type _Manual_ or
 _None_, a message cannot be verified or published with a short ID that a published, expired or
 cancelled message of another series already has.
 

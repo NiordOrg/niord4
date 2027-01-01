@@ -125,6 +125,7 @@ class Chart {
 class Reference {
   messageId : String
   type : ReferenceType [0..1]
+  shortId : String [0..1]
 }
 
 class ReferenceDesc #LightYellow {
@@ -407,7 +408,8 @@ A reference from one message to another.
 
 |messageId|String|Always|The id of the message referred to. It is usually the short id of the
 other message (see <<message,Message>>), and a client can then link to it; the public API resolves a
-short id as well as a message id. The model does not require any format, however.
+short id as well as a message id. The model does not require any format, however. The reference of a
+cancellation warning holds the message id of the warning it cancels, which no two messages share.
 
 |type|ReferenceType|Optional|The kind of reference: `REFERENCE` (a plain reference),
 `REPETITION` (this message repeats the other), `REPETITION_NEW_TIME` (it repeats the other with a
@@ -415,6 +417,10 @@ new time), `CANCELLATION` (it cancels the other) or `UPDATE` (it updates the oth
 
 |descs|ReferenceDesc[]|Optional|The localized description of the reference. See
 <<referencedesc,ReferenceDesc>>.
+
+|shortId|String|Optional|The short id of the message referred to, to show instead of `messageId`. It is
+given when the reference is a `CANCELLATION` whose `messageId` is the message id of a public message
+that has a short id. Otherwise show `messageId`. Follow the reference by `messageId` in both cases.
 |===
 
 [#referencedesc]

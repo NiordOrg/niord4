@@ -166,7 +166,7 @@ public class HtmlMail extends Mail {
         setHtmlText(doc.toString());
         setInlineParts(new ArrayList<>(inlinePartsLookup.values()));
         if (includePlainText) {
-            setPlainText(new HtmlToPlainText().getPlainText(doc.body()));
+            setPlainText(new HtmlToPlainText(true).getPlainText(doc.body()));
         }
     }
 

@@ -47,7 +47,6 @@ import org.niord.core.NiordApp;
 import org.niord.core.repo.RepositoryService;
 import org.niord.core.repo.TestDataPdfStamp;
 import org.niord.core.publication.series.IssueArchiveService;
-import org.niord.core.publication.series.IssueAuditEntry;
 import org.niord.core.publication.series.IssueAuditService;
 import org.niord.core.publication.series.IssueCurationService;
 import org.niord.core.publication.series.IssueDeleteService;
@@ -57,6 +56,7 @@ import org.niord.core.publication.series.IssueListService;
 import org.niord.core.publication.series.IssueMemberListService;
 import org.niord.core.publication.series.IssuePickerService;
 import org.niord.core.publication.series.IssueStatusTokens;
+import org.niord.core.publication.series.IssueSuccession;
 import org.niord.core.publication.series.IssueWorkMarker;
 import org.niord.core.publication.series.IssueWorkbenchService;
 import org.niord.core.publication.series.vo.IssueOverrideVo;
@@ -165,6 +165,8 @@ public class PublicationIssueRestService {
 
     private final PublishChecklistService checklist;
 
+    private final IssueSuccession succession;
+
     private final IssueWorkbenchService workbenches;
 
     private final EntityManager em;
@@ -182,7 +184,8 @@ public class PublicationIssueRestService {
             IssueLifecycleService lifecycle, MessageIssueLookup messageIssues, IssueFileService fileService,
             IssueEditService editService, IssueCurationService curation, IssueListService issueList,
             IssueMemberListService memberList, IssuePickerService picker, IssueAuditService audit,
-            IssueDeleteService deletion, PublishChecklistService checklist, IssueWorkbenchService workbenches,
+            IssueDeleteService deletion, PublishChecklistService checklist, IssueSuccession succession,
+            IssueWorkbenchService workbenches,
             EntityManager em, PublicationDomainGuard domainGuard,
             org.niord.core.publication.series.IssuePreviewService previews, IssueArchiveService archives,
             IssueDraftService drafts, NiordApp app, TestDataPdfStamp testDataStamp) {
@@ -202,6 +205,7 @@ public class PublicationIssueRestService {
         this.audit = audit;
         this.deletion = deletion;
         this.checklist = checklist;
+        this.succession = succession;
         this.workbenches = workbenches;
         this.em = em;
         this.domainGuard = domainGuard;
@@ -248,8 +252,7 @@ public class PublicationIssueRestService {
         domainGuard.assertWritable(series);
 
         // A PUBLISHED_IN_INTERVAL series chains: intervalFrom is usually the
-        // previous issue's close, and the caller supplying it with recovered=true
-        // is how a recovered issue is created. IN_FORCE_AT_CUTOFF has no interval
+        // previous issue's close. IN_FORCE_AT_CUTOFF has no interval
         // at all, so null is the right value there rather than a missing one.
         Date intervalFrom = request.intervalFrom() == null ? null : new Date(request.intervalFrom());
         // The close, where the caller reviewed one. Absent lets the cadence derive
@@ -261,7 +264,7 @@ public class PublicationIssueRestService {
         // moved them, and a start at the head of the chain or a cadence close sent
         // back unchanged is nominal, not stamped or typed.
         IssueDraftService.BoundSources sources =
-                drafts.boundSourcesFor(series, intervalFrom, intervalTo, request.recovered());
+                drafts.boundSourcesFor(series, intervalFrom, intervalTo);
 
         PublicationIssue issue = lifecycle.create(series, intervalFrom, sources.from(), intervalTo,
                 sources.to(), userService.currentUser());
@@ -290,6 +293,9 @@ public class PublicationIssueRestService {
      * pressing create. Absent, and a language absent from it, keeps the
      * suggestion. Creating and then renaming would be two writes with a window in
      * between where the issue is listed under a name nobody chose.
+     *
+     * `recovered` says the create fills in a missing period. It is accepted and
+     * decides nothing: the bounds say for themselves where they came from.
      */
     public record CreateIssueRequest(String seriesId, Long intervalFrom, Long intervalTo,
                                      boolean recovered, Map<String, String> names) {
@@ -884,8 +890,9 @@ public class PublicationIssueRestService {
      * service never hands the rail to a reader without the role; every caller this
      * gate admits holds it.
      *
-     * `lang` names the language the member rows are TITLED in and nothing else,
-     * exactly as on the member list. Every other part is language-independent.
+     * `lang` names the language the member rows are TITLED in, exactly as on the
+     * member list, and the one the other parts name a message or an issue in. It
+     * decides nothing else.
      *
      * `at` and `from` are the WINDOW the whole screen is answered over, epoch
      * milliseconds, and they are the caller's only choice here. An open issue
@@ -944,11 +951,12 @@ public class PublicationIssueRestService {
      */
     @GetMapping(value = "/issue/{publicId}/audit", produces = MediaType.APPLICATION_JSON_VALUE)
     @RolesAllowed(Roles.ADMIN)
-    public List<IssueAuditEntryVo> auditTrail(@PathVariable("publicId") String publicId) {
+    public List<IssueAuditEntryVo> auditTrail(@PathVariable("publicId") String publicId,
+                                              @RequestParam(name = "lang", required = false) String lang) {
         // The line-by-line mapping, the actor rule included, belongs to the entity:
         // this module has no container tests, so anything decided here cannot be
         // asserted anywhere.
-        return audit.forIssue(required(publicId)).stream().map(IssueAuditEntry::toVo).toList();
+        return audit.trailOf(required(publicId), lang);
     }
 
     private final org.niord.core.publication.series.IssuePreviewService previews;
@@ -995,7 +1003,7 @@ public class PublicationIssueRestService {
         Date at = previewInstant(body == null ? null : body.get("at"));
         List<Map<String, Object>> out = new ArrayList<>();
         for (org.niord.core.publication.series.IssuePreviewService.Preview p
-                : publishService.preview(issue.getId(), at)) {
+                : publishService.preview(issue.getId(), at, userService.currentUser())) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("lang", p.lang());
             row.put("renderedAt", p.renderedAt().getTime());
@@ -1142,13 +1150,17 @@ public class PublicationIssueRestService {
      * computed for NOW while the dialog is offering to publish at a past instant
      * describes a release nobody is about to make. The dialog sends the instant it
      * is showing, and the same instant reaches the publish; absent means now.
+     *
+     * `lang` is the language another issue is named in, where a row names one. Absent, or where that issue has
+     * no name in it, the default language is used.
      */
     @GetMapping(value = "/issue/{publicId}/publish-checklist", produces = MediaType.APPLICATION_JSON_VALUE)
     @RolesAllowed(Roles.ADMIN)
     public PublishChecklistVo publishChecklist(@PathVariable("publicId") String publicId,
                                                @RequestParam(name = "allowFuture", required = false)
                                                boolean allowFuture,
-                                               @RequestParam(name = "cutoff", required = false) Long cutoff) {
+                                               @RequestParam(name = "cutoff", required = false) Long cutoff,
+                                               @RequestParam(name = "lang", required = false) String lang) {
         PublicationIssue issue = required(publicId);
         Date proposed = cutoff == null ? new Date() : new Date(cutoff);
         // The VO rather than a map built here key by key. The workbench returns the
@@ -1156,7 +1168,8 @@ public class PublicationIssueRestService {
         // time a field is added to only one of them -- with the endpoint answering
         // one field short and nothing failing to say so. The JSON is unchanged,
         // nulls included; see PublishCheckRowVo for why it does not suppress them.
-        return PublishChecklistVo.of(checklist.compute(issue, proposed, allowFuture));
+        return PublishChecklistVo.of(checklist.compute(issue, proposed, allowFuture, lang),
+                succession.outlook(issue, proposed));
     }
 
     // ------------------------------------------------------------------ actions

@@ -108,4 +108,41 @@ describe('BatchLogFileDialog', () => {
     httpTesting.expectNone('/rest/batch/instance/4/logs/a.log');
     expect(dialog.selectedFile()).toBe('a.log');
   });
+
+  it('shows the files of the open instance when the instance before answers late', () => {
+    const { fixture, dialog, httpTesting, notifications } = setup();
+    dialog.open(3);
+    fixture.detectChanges();
+    const late = httpTesting.expectOne('/rest/batch/instance/3/logs');
+    dialog.open(4);
+    fixture.detectChanges();
+    httpTesting.expectOne('/rest/batch/instance/4/logs').flush(['of-4.log']);
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush(['of-3.log']);
+    expect(dialog.fileNames()).toEqual(['of-4.log']);
+
+    dialog.open(5);
+    fixture.detectChanges();
+    const closed = httpTesting.expectOne('/rest/batch/instance/5/logs');
+    (dialog as unknown as { close: () => void }).close();
+    if (!closed.cancelled) closed.flush('boom', { status: 500, statusText: 'Server Error' });
+    expect(notifications.error).not.toHaveBeenCalled();
+  });
+
+  it('drops the text of the file before while the next one loads', () => {
+    const { fixture, dialog, httpTesting } = setup();
+    dialog.open(4);
+    fixture.detectChanges();
+    httpTesting.expectOne('/rest/batch/instance/4/logs').flush(['a.log', 'b.log']);
+    dialog.selectFile('a.log');
+    fixture.detectChanges();
+    httpTesting.expectOne('/rest/batch/instance/4/logs/a.log').flush('text of a');
+
+    dialog.selectFile('b.log');
+    fixture.detectChanges();
+    expect(dialog.content()).toBe('');
+    httpTesting.expectOne('/rest/batch/instance/4/logs/b.log').flush('text of b');
+    expect(dialog.content()).toBe('text of b');
+  });
 });

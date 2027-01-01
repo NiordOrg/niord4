@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
@@ -242,5 +243,109 @@ describe('TemplateExecuteFields', () => {
     expect(positions).toHaveLength(1);
     // The shape the backend FreeMarker position-list templates require — NOT raw GeoJSON.
     expect(positions[0].geometry).toEqual([{ coordinates: [{ coordinates: [12, 56] }] }]);
+  });
+
+  /** A part that lacks nothing: an executed result not saved yet, or a saved message with event dates. */
+  const completePart = () => ({
+    type: 'DETAILS',
+    eventDates: [{ allDay: false, fromDate: '2026-06-10T09:30:00.000Z' }],
+    geometry: { type: 'FeatureCollection' as const, features: [point()] },
+  });
+
+  it('shows the parameter of each position when the part lacks nothing', async () => {
+    const { fixture, host, el } = setup();
+    host.message.set({ id: 'm', mainType: 'NW', parts: [completePart()] });
+    host.templates.set([
+      tmpl({ templateParams: [{ paramId: 'fyr', type: 'text', positionList: true }] }),
+    ]);
+    await fixture.whenStable();
+
+    expect(paramFields(el)).toHaveLength(1);
+    expect(host.data()[0].positions).toEqual([
+      { geometry: [{ coordinates: [{ coordinates: [12, 56] }] }] },
+    ]);
+  });
+
+  describe('what was typed for a position, when the positions change', () => {
+    const at = (lon: number) => ({
+      type: 'Feature' as const,
+      geometry: { type: 'Point' as const, coordinates: [lon, 56] },
+      properties: {},
+    });
+    /** The position editor gives an untouched position back with noise in its last decimals. */
+    const NOISE = 1e-13;
+
+    /** Three positions, the light's name typed for each; then the positions are changed. */
+    async function namesAfter(lons: readonly number[]) {
+      const { fixture, host, el } = setup();
+      const parts = [
+        {
+          type: 'DETAILS',
+          eventDates: [],
+          geometry: { type: 'FeatureCollection' as const, features: [at(10), at(11), at(12)] },
+        },
+      ];
+      host.message.set({ id: 'm', mainType: 'NW', areas: [{ id: 7 }], parts });
+      host.templates.set([
+        tmpl({ templateParams: [{ paramId: 'fyr', type: 'text', positionList: true }] }),
+      ]);
+      await fixture.whenStable();
+      const inputs = () => [...el.querySelectorAll<HTMLInputElement>('.text-input')];
+      ['North', 'Middle', 'South'].forEach((name, i) => {
+        inputs()[i].value = name;
+        inputs()[i].dispatchEvent(new Event('input'));
+      });
+      await fixture.whenStable();
+
+      const fields = fixture.debugElement.query(By.directive(TemplateExecuteFields))
+        .componentInstance as TemplateExecuteFields;
+      fields['onGeometryChange'](0, {
+        type: 'FeatureCollection',
+        features: lons.map((lon) => at(lon + NOISE)),
+      });
+      await fixture.whenStable();
+      return inputs().map((input) => input.value);
+    }
+
+    it.each([
+      { name: 'the first is deleted', lons: [11, 12], names: ['Middle', 'South'] },
+      { name: 'the last is deleted', lons: [10, 11], names: ['North', 'Middle'] },
+      { name: 'the order is changed', lons: [12, 10, 11], names: ['South', 'North', 'Middle'] },
+      {
+        name: 'one is added first',
+        lons: [9, 10, 11, 12],
+        names: ['', 'North', 'Middle', 'South'],
+      },
+      { name: 'one is moved', lons: [10, 11.5, 12], names: ['North', 'Middle', 'South'] },
+      {
+        name: 'the first is deleted and one added',
+        lons: [11, 12, 13],
+        names: ['Middle', 'South', ''],
+      },
+      { name: 'the first is deleted and the next moved', lons: [11.5, 12], names: ['', 'South'] },
+    ])('stays with its own position when $name', async ({ lons, names }) => {
+      expect(await namesAfter(lons)).toEqual(names);
+    });
+  });
+
+  it('keeps what a position holds, and the records themselves, when the message changes elsewhere', async () => {
+    const { fixture, host } = setup();
+    const records = [
+      {
+        posDecimals: '1',
+        positions: [{ fyr: 'Stevns', geometry: [{ coordinates: [{ coordinates: [12, 56] }] }] }],
+      },
+    ];
+    host.data.set(records);
+    host.message.set({ id: 'm', mainType: 'NW', parts: [completePart()] });
+    host.templates.set([
+      tmpl({ templateParams: [{ paramId: 'fyr', type: 'text', positionList: true }] }),
+    ]);
+    await fixture.whenStable();
+    host.message.update((message) => ({ ...message, areas: [{ id: 7 }] }));
+    await fixture.whenStable();
+
+    // The same list: a new one on every change would run the preview again for nothing.
+    expect(host.data()).toBe(records);
   });
 });

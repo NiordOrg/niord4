@@ -20,15 +20,19 @@ import io.restassured.response.Response;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.niord.core.publication.TestIds;
+import org.niord.test.PdfFixtures;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -101,6 +105,92 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
                 + " s ON s.id = d.entity_id WHERE s.\"seriesId\" = :s", "s", seriesId), "two series desc rows");
     }
 
+    /**
+     * An edit is in the history: one entry for the settings it changed, naming each with what it was and what it
+     * became, and one for each link. A save that changes nothing adds nothing.
+     */
+    @Test
+    void anEditIsInTheHistoryWithWhatItChanged() {
+        String seriesId = createLinkOneOff();
+        String publicId = (String) read(seriesId).get("issuePublicId");
+        List<String> before = issueActions(seriesId);
+
+        Map<String, Object> edit = read(seriesId);
+        String name = (String) descsByLang(mapOf(edit, "series")).get("en").get("name");
+        descsByLang(mapOf(edit, "series")).get("en").put("name", name + " (2nd ed.)");
+        mapOf(edit, "series").put("sortOrder", 7);
+        mapOf(edit, "series").put("availability", "SELECTED_DOMAINS");
+        mapOf(edit, "series").put("availableDomainIds", new ArrayList<>(List.of("niord-nm")));
+        setLink(edit, "da", "https://example.org/da-2.pdf");
+        setLink(edit, "en", "");
+        object(as("admin").body(edit).put(BASE + "/" + seriesId));
+
+        List<Map<String, Object>> trail = array(as("admin").get(ISSUES + "/issue/" + publicId + "/audit"));
+        List<Map<String, Object>> settings = trail.stream()
+                .filter(e -> "SETTINGS_CHANGED".equals(e.get("action"))).toList();
+        assertEquals(1, settings.size(), "one entry for the edit: " + issueActions(seriesId));
+        Map<String, Map<String, Object>> changes = new LinkedHashMap<>();
+        listOf(mapOf(settings.getFirst(), "detail"), "changes")
+                .forEach(c -> changes.put(c.get("field") + "/" + c.get("lang"), c));
+        assertEquals(java.util.Set.of("name/en", "sortOrder/null", "availability/null", "availableDomainIds/null"),
+                changes.keySet(), "what the edit changed, and nothing else");
+        assertEquals(name, changes.get("name/en").get("before"));
+        assertEquals(name + " (2nd ed.)", changes.get("name/en").get("after"));
+        assertEquals("SELECTED_DOMAINS", changes.get("availability/null").get("after"));
+        assertEquals(List.of("niord-nm"), changes.get("availableDomainIds/null").get("after"));
+        assertNotNull(settings.getFirst().get("actorLabel"), "who made it: " + settings.getFirst());
+
+        Map<String, Object> set = trail.stream().filter(e -> "LINK_SET".equals(e.get("action"))).findFirst()
+                .orElseThrow(() -> new AssertionError("the Danish link: " + trail));
+        assertEquals("https://example.org/da-2.pdf", mapOf(set, "detail").get("link"));
+        Map<String, Object> cleared = trail.stream().filter(e -> "LINK_CLEARED".equals(e.get("action"))).findFirst()
+                .orElseThrow(() -> new AssertionError("the English link: " + trail));
+        assertEquals("https://example.org/en.pdf", mapOf(cleared, "detail").get("link"), "the link that went");
+        assertEquals(before.size() + 3, trail.size(), "three entries for the edit");
+
+        object(as("admin").body(read(seriesId)).put(BASE + "/" + seriesId));
+        assertEquals(before.size() + 3, issueActions(seriesId).size(), "a save that changes nothing writes nothing");
+    }
+
+    /**
+     * A one-off has one name. Corrected after the release, it is the title on the public list and in the citation
+     * picker too, in each language; a withdrawn one takes the correction as well, and comes back under it. A language
+     * whose name is cleared keeps the title it had.
+     */
+    @Test
+    void aCorrectedNameReachesThePublicListAndTheCitationPicker() {
+        String seriesId = createLinkOneOff();
+        String publicId = (String) read(seriesId).get("issuePublicId");
+
+        rename(seriesId, "Harbour guide", "Havneguide");
+        assertEquals("Harbour guide", publicTitle(publicId, "en"), "the public list in English");
+        assertEquals("Havneguide", publicTitle(publicId, "da"), "the public list in Danish");
+        assertEquals("Harbour guide", pickerTitle(seriesId, "en", "PUBLISHED"), "the picker in English");
+        assertEquals("Havneguide", pickerTitle(seriesId, "da", "PUBLISHED"), "the picker in Danish");
+
+        withdraw(publicId, "Printed with an error");
+        rename(seriesId, "Harbour guide, corrected", "");
+        assertEquals("Harbour guide, corrected", pickerTitle(seriesId, "en", "RETIRED"), "corrected while withdrawn");
+        assertEquals("Havneguide", pickerTitle(seriesId, "da", "RETIRED"), "a cleared name leaves the title");
+        assertEquals("RETIRED", read(seriesId).get("issueStatus"), "a correction does not put it back");
+        object(as("admin").put(ISSUES + "/issue/" + publicId + "/reactivate"));
+        assertEquals("Harbour guide, corrected", publicTitle(publicId, "en"), "published again under the new name");
+    }
+
+    /** A name typed on the issue itself before the release is a decision, and a save of the one-off leaves it. */
+    @Test
+    void aNameTypedOnTheIssueIsKeptWhenTheOneOffIsRenamed() {
+        Map<String, Object> created = object(as("admin").body(oneOff("IT typed " + TestIds.suffix(), "EXTERNAL_LINK",
+                false, link("da", "https://example.org/da.pdf"), link("en", "https://example.org/en.pdf"))).post(BASE));
+        String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+        String publicId = (String) created.get("issuePublicId");
+        object(as("admin").body(Map.of("names", Map.of("en", "Typed by hand"))).put(ISSUES + "/issue/" + publicId));
+
+        rename(seriesId, "Harbour guide", "Havneguide");
+        assertEquals("Typed by hand", pickerTitle(seriesId, "en", "OPEN"), "the typed name");
+        assertEquals("Havneguide", pickerTitle(seriesId, "da", "OPEN"), "the other language follows the one-off");
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // The public period, the withdrawal and the reinstatement
     // ------------------------------------------------------------------------------------------- //
@@ -165,15 +255,10 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         String seriesId = track((String) mapOf(created, "series").get("seriesId"));
         assertEquals(Boolean.FALSE, created.get("publishable"), "waiting for its file");
         assertEquals("OPEN", created.get("issueStatus"), "not released");
+        assertNull(created.get("publishedAt"), "and so without a time of release");
         String publicId = (String) created.get("issuePublicId");
 
-        for (String lang : List.of("da", "en")) {
-            int v = intOf(object(as("admin").get(ISSUES + "/editable-issue/" + publicId)), "version");
-            given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
-                    .multiPart("file", "fyrliste-" + lang + ".pdf", ("bytes " + lang).getBytes(StandardCharsets.UTF_8),
-                            "application/pdf")
-                    .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + v).then().statusCode(200);
-        }
+        uploadBothFiles(publicId);
         Map<String, Object> ready = read(seriesId);
         assertEquals(Boolean.TRUE, ready.get("publishable"), "publishable once both files are in");
         assertEquals(List.of("fyrliste-da.pdf", "fyrliste-en.pdf"),
@@ -184,6 +269,11 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         object(as("admin").body(Map.of("version", v)).put(ISSUES + "/issue/" + publicId + "/publish"));
         Map<String, Object> live = read(seriesId);
         assertEquals("PUBLISHED", live.get("issueStatus"), "released");
+        Object releasedAt = object(as("admin").get(ISSUES + "/editable-issue/" + publicId)).get("publishedAt");
+        assertNotNull(releasedAt, "the issue holds the time of its release");
+        assertEquals(millis(releasedAt), millis(live.get("publishedAt")), "and the publication reports the same");
+        assertTrue(millis(live.get("publicFrom")) <= millis(live.get("publishedAt")),
+                "a release made now never starts its public period after itself");
         assertEquals(Boolean.TRUE, live.get("active"), "live");
 
         // The read-back saved unchanged does not freeze the derived addresses into links
@@ -191,6 +281,169 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         assertEquals(0, count("SELECT count(*) FROM public.\"PublicationIssueDesc\" d JOIN public.\"PublicationIssue\" i"
                 + " ON i.id = d.entity_id WHERE i.\"publicId\" = :p AND d.link IS NOT NULL", "p", publicId),
                 "no explicit link stored by the save");
+    }
+
+    /** One file for every language: one upload releases it, and every language answers with that file's address. */
+    @Test
+    void anUploadedOneOffWithOneFileForEveryLanguageIsReleasedWithOne() {
+        Map<String, Object> body = oneOff("IT one file " + TestIds.suffix(), "UPLOADED_FILE", true);
+        mapOf(body, "series").put("languageSpecific", false);
+        Map<String, Object> created = object(as("admin").body(body).post(BASE));
+        String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+        String publicId = (String) created.get("issuePublicId");
+        assertEquals(Boolean.FALSE, created.get("publishable"), "waiting for its file");
+
+        uploadFile(publicId, "en");
+        Map<String, Object> ready = read(seriesId);
+        assertEquals(Boolean.TRUE, ready.get("publishable"), "publishable once the one file is in");
+        String address = "/rest/repo/file/publications/" + publicId + "/fyrliste-en.pdf";
+        assertEquals(Map.of("da", address, "en", address), links(ready), "the one file's address in every language");
+
+        // The read-back saved unchanged stores the shared address in no language, and does not release it
+        object(as("admin").body(ready).put(BASE + "/" + seriesId));
+        assertEquals(0, count("SELECT count(*) FROM public.\"PublicationIssueDesc\" d JOIN public.\"PublicationIssue\" i"
+                + " ON i.id = d.entity_id WHERE i.\"publicId\" = :p AND d.link IS NOT NULL", "p", publicId),
+                "no explicit link stored by the save");
+        assertEquals("OPEN", read(seriesId).get("issueStatus"), "a save releases nothing");
+        object(as("admin").body(Map.of("version", ready.get("issueVersion")))
+                .put(ISSUES + "/issue/" + publicId + "/publish"));
+        assertEquals("PUBLISHED", read(seriesId).get("issueStatus"), "released");
+
+        for (String lang : List.of("da", "en")) {
+            Map<String, Object> row = array(anonymous().get("/rest/public/v1/publications?lang=" + lang)).stream()
+                    .filter(p -> publicId.equals(p.get("publicationId"))).findFirst().orElseThrow();
+            assertTrue(row.toString().contains(address), "the public answer in " + lang + ": " + row);
+        }
+    }
+
+    /** A language has its document when it has a link or a file, whichever of the two the one-off is made for. */
+    @Test
+    void aOneOffWithALinkInOneLanguageAndAFileInTheOtherIsPublishable() {
+        for (String contentMode : List.of("UPLOADED_FILE", "EXTERNAL_LINK")) {
+            Map<String, Object> created = object(as("admin").body(oneOff("IT mixed " + TestIds.suffix(), contentMode,
+                    true, link("da", "https://example.org/da.pdf"))).post(BASE));
+            String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+            String publicId = (String) created.get("issuePublicId");
+            assertEquals(Boolean.FALSE, created.get("publishable"), contentMode + ": nothing in English yet");
+
+            uploadFile(publicId, "en");
+            Map<String, Object> ready = read(seriesId);
+            assertEquals(Boolean.TRUE, ready.get("publishable"), contentMode + ": a document in each language");
+            object(as("admin").body(Map.of("version", ready.get("issueVersion")))
+                    .put(ISSUES + "/issue/" + publicId + "/publish"));
+            Map<String, Object> live = read(seriesId);
+            assertEquals("PUBLISHED", live.get("issueStatus"), contentMode + ": released");
+            assertEquals(Map.of("da", "https://example.org/da.pdf",
+                    "en", "/rest/repo/file/publications/" + publicId + "/fyrliste-en.pdf"), links(live),
+                    contentMode + ": the document of each language");
+        }
+    }
+
+    /** A link in every language is a complete one-off of the upload kind too, so it is released with the save. */
+    @Test
+    void anUploadedOneOffWithALinkInEveryLanguageIsLiveOnCreate() {
+        Map<String, Object> created = object(as("admin").body(oneOff("IT upload links " + TestIds.suffix(),
+                "UPLOADED_FILE", true, link("da", "https://example.org/da.pdf"),
+                link("en", "https://example.org/en.pdf"))).post(BASE));
+        track((String) mapOf(created, "series").get("seriesId"));
+        assertEquals("PUBLISHED", created.get("issueStatus"), "released by the create");
+        assertEquals(Map.of("da", "https://example.org/da.pdf", "en", "https://example.org/en.pdf"), links(created),
+                "with its links");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A one-off created as a draft
+    // ------------------------------------------------------------------------------------------- //
+
+    /** A one-off that is complete from the start waits all the same when it is created as a draft, until its release. */
+    @Test
+    void aCompleteOneOffCreatedAsADraftWaitsForItsRelease() {
+        List<Map<String, Object>> drafts = List.of(
+                oneOff("IT draft link " + TestIds.suffix(), "EXTERNAL_LINK", false,
+                        link("da", "https://example.org/da.pdf"), link("en", "https://example.org/en.pdf")),
+                oneOff("IT draft reference " + TestIds.suffix(), "NONE", false));
+        for (Map<String, Object> body : drafts) {
+            String mode = (String) mapOf(body, "series").get("contentMode");
+            Map<String, Object> created = object(as("admin").body(body).post(BASE));
+            String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+            String publicId = (String) created.get("issuePublicId");
+            assertEquals("OPEN", created.get("issueStatus"), mode + ": not released by the create");
+            assertNull(created.get("publishedAt"), mode + ": and so without a time of release");
+            assertEquals(Boolean.TRUE, created.get("publishable"), mode + ": complete, so it can be released");
+            assertFalse(publiclyListed(publicId), mode + ": a draft is not on the public list");
+
+            Map<String, Object> checklist = object(as("admin").get(ISSUES + "/issue/" + publicId + "/publish-checklist"));
+            assertEquals(Boolean.TRUE, checklist.get("canPublish"), mode + ": the checklist: " + checklist);
+            assertEquals("DRAFT", mapOf(read(seriesId), "series").get("status"), mode + ": reading changes nothing");
+
+            object(as("admin").body(Map.of("version", created.get("issueVersion")))
+                    .put(ISSUES + "/issue/" + publicId + "/publish"));
+            Map<String, Object> live = read(seriesId);
+            assertEquals("PUBLISHED", live.get("issueStatus"), mode + ": released");
+            assertEquals("ACTIVE", mapOf(live, "series").get("status"), mode + ": the release activates it");
+            assertEquals(Boolean.TRUE, live.get("active"), mode + ": live");
+            assertTrue(publiclyListed(publicId), mode + ": and on the public list");
+            assertEquals(1, count("SELECT count(*) FROM public.\"IssueAuditEntry\" a JOIN public.\"PublicationSeries\" s"
+                    + " ON s.id = a.series_id WHERE s.\"seriesId\" = :s AND a.action = 'SERIES_ACTIVATED'",
+                    "s", seriesId), mode + ": the activation is in the trail");
+        }
+    }
+
+    /** An uploaded one-off created as a draft takes its files while it is a draft, and still waits for its release. */
+    @Test
+    void anUploadedDraftTakesItsFilesAndWaitsForItsRelease() {
+        Map<String, Object> created = object(as("admin").body(oneOff("IT draft uploaded " + TestIds.suffix(),
+                "UPLOADED_FILE", false)).post(BASE));
+        String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+        String publicId = (String) created.get("issuePublicId");
+        assertEquals("DRAFT", mapOf(created, "series").get("status"), "a draft");
+        assertEquals(Boolean.FALSE, created.get("publishable"), "waiting for its file");
+
+        uploadBothFiles(publicId);
+        Map<String, Object> ready = read(seriesId);
+        assertEquals(Boolean.TRUE, ready.get("publishable"), "publishable once both files are in");
+        assertEquals("OPEN", ready.get("issueStatus"), "the files do not release it");
+        assertEquals("DRAFT", mapOf(ready, "series").get("status"), "nor activate it");
+        assertFalse(publiclyListed(publicId), "and it is not on the public list");
+
+        object(as("admin").body(Map.of("version", ready.get("issueVersion")))
+                .put(ISSUES + "/issue/" + publicId + "/publish"));
+        Map<String, Object> live = read(seriesId);
+        assertEquals("PUBLISHED", live.get("issueStatus"), "released");
+        assertEquals("ACTIVE", mapOf(live, "series").get("status"), "and activated");
+        assertEquals(Boolean.TRUE, live.get("active"), "live");
+        assertTrue(publiclyListed(publicId), "and on the public list");
+    }
+
+    /** The release of a draft asks the rules an activation asks, and a refusal names them and changes nothing. */
+    @Test
+    void aDraftThatBreaksAnActivationRuleIsNotReleased() {
+        Map<String, Object> body = oneOff("IT draft citable " + TestIds.suffix(), "NONE", false);
+        mapOf(body, "series").put("messagePublication", "EXTERNAL");
+        Map<String, Object> created = object(as("admin").body(body).post(BASE));
+        String seriesId = track((String) mapOf(created, "series").get("seriesId"));
+        String publicId = (String) created.get("issuePublicId");
+
+        assertEquals(Boolean.FALSE, object(as("admin").get(ISSUES + "/issue/" + publicId + "/publish-checklist"))
+                .get("canPublish"), "a citable one-off without a reference format");
+        Response refusal = as("admin").body(Map.of("version", created.get("issueVersion")))
+                .put(ISSUES + "/issue/" + publicId + "/publish");
+        refusedWith(refusal, 400, "SERIES_INVALID", "its release");
+        assertTrue(refusal.jsonPath().getList("fieldErrors.rule").contains("S-13"), refusal.asString());
+
+        Map<String, Object> after = read(seriesId);
+        assertEquals("OPEN", after.get("issueStatus"), "still a draft");
+        assertEquals("DRAFT", mapOf(after, "series").get("status"), "and not activated");
+
+        // The format added, it goes out
+        for (Map<String, Object> d : listOf(mapOf(after, "series"), "descs")) {
+            d.put("messageReferenceFormat", "IT (" + d.get("lang") + ")");
+        }
+        Map<String, Object> saved = object(as("admin").body(after).put(BASE + "/" + seriesId));
+        assertEquals("OPEN", saved.get("issueStatus"), "a save of a draft leaves it a draft");
+        object(as("admin").body(Map.of("version", saved.get("issueVersion")))
+                .put(ISSUES + "/issue/" + publicId + "/publish"));
+        assertEquals("PUBLISHED", read(seriesId).get("issueStatus"), "released");
     }
 
     // ------------------------------------------------------------------------------------------- //
@@ -359,6 +612,81 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
         assertEquals(afterFirst.get("publicFrom"), read(seriesId).get("publicFrom"), "nor the period");
     }
 
+    /**
+     * A withdrawal and a publishing again are changes of the one-off, so a save composed before either is refused:
+     * it would carry back the state the one-off had when it was read.
+     */
+    @Test
+    void aSaveFromBeforeAWithdrawalOrAReinstatementIsRefusedAndLeavesTheStatus() {
+        String seriesId = createLinkOneOff();
+        String publicId = (String) read(seriesId).get("issuePublicId");
+        Map<String, Object> readWhilePublished = read(seriesId);
+        withdraw(publicId, "Printed with an error");
+        Map<String, Object> withdrawn = read(seriesId);
+        List<Object> withdrawal = withdrawal(publicId);
+
+        descsByLang(mapOf(readWhilePublished, "series")).get("en").put("name", "Harbour guide");
+        refusedWith(as("admin").body(readWhilePublished).put(BASE + "/" + seriesId), 409, "STALE_VERSION",
+                "a save read before the withdrawal");
+        assertEquals("RETIRED", read(seriesId).get("issueStatus"), "still withdrawn");
+        assertEquals(withdrawn, read(seriesId), "and otherwise as it was");
+        assertEquals(withdrawal, withdrawal(publicId), "with its reason, its time and its person");
+        assertFalse(publiclyListed(publicId), "and not on the public list");
+
+        object(as("admin").put(ISSUES + "/issue/" + publicId + "/reactivate?version="
+                + withdrawn.get("issueVersion")));
+        refusedWith(as("admin").body(withdrawn).put(BASE + "/" + seriesId), 409, "STALE_VERSION",
+                "a save read before the reinstatement");
+        assertEquals("PUBLISHED", read(seriesId).get("issueStatus"), "still published");
+
+        object(as("admin").body(read(seriesId)).put(BASE + "/" + seriesId));
+    }
+
+    /** Withdrawing and restoring by the save's own switch answer with the revisions they made, as every save does. */
+    @Test
+    void theAnswerToATransitionBySaveCarriesTheStoredRevisions() {
+        String seriesId = createLinkOneOff();
+        for (boolean active : List.of(false, true)) {
+            Map<String, Object> body = read(seriesId);
+            body.put("active", active);
+            body.put("reason", "Printed with an error");
+            Map<String, Object> answer = object(as("admin").body(body).put(BASE + "/" + seriesId));
+            Map<String, Object> stored = read(seriesId);
+            assertEquals(mapOf(stored, "series").get("version"), mapOf(answer, "series").get("version"),
+                    "the series' revision, active " + active);
+            assertEquals(stored.get("issueVersion"), answer.get("issueVersion"), "the issue's, active " + active);
+        }
+    }
+
+    /**
+     * The answer to a save is what the client writes its next save against, so it carries the revisions the save made
+     * and not the ones it spent, whatever the save changed: a field, the sharing list or a link of the issue.
+     */
+    @Test
+    void theAnswerToASaveCarriesTheRevisionTheNextSaveIsCheckedAgainst() {
+        Map<String, Consumer<Map<String, Object>>> edits = new LinkedHashMap<>();
+        edits.put("a field", o -> mapOf(o, "series").put("sortOrder", 41));
+        edits.put("the sharing list", o -> {
+            mapOf(o, "series").put("availability", "SELECTED_DOMAINS");
+            mapOf(o, "series").put("availableDomainIds", List.of("niord-nm"));
+        });
+        edits.put("a link", o -> setLink(o, "da", "https://example.org/first.pdf"));
+        List<String> behind = new ArrayList<>();
+        edits.forEach((what, edit) -> {
+            String seriesId = createLinkOneOff();
+            Map<String, Object> body = read(seriesId);
+            edit.accept(body);
+            Map<String, Object> answer = object(as("admin").body(body).put(BASE + "/" + seriesId));
+            Map<String, Object> stored = read(seriesId);
+            String answered = mapOf(answer, "series").get("version") + "/" + answer.get("issueVersion");
+            String kept = mapOf(stored, "series").get("version") + "/" + stored.get("issueVersion");
+            if (!answered.equals(kept)) {
+                behind.add(what + " answered " + answered + ", stored " + kept);
+            }
+        });
+        assertEquals(List.of(), behind, "every answer carries the stored revisions of the series and its issue");
+    }
+
     @Test
     void everyWriteIsRefusedToTheRolesThatMayNotMakeItAndChangesNothing() {
         String seriesId = createLinkOneOff();
@@ -395,6 +723,60 @@ class OneOffRoundTripITTest extends PublicationHttpFixture {
     // ------------------------------------------------------------------------------------------- //
     // Helpers
     // ------------------------------------------------------------------------------------------- //
+
+    private void uploadBothFiles(String publicId) {
+        uploadFile(publicId, "da");
+        uploadFile(publicId, "en");
+    }
+
+    private void uploadFile(String publicId, String lang) {
+        int v = intOf(object(as("admin").get(ISSUES + "/editable-issue/" + publicId)), "version");
+        given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
+                .multiPart("file", "fyrliste-" + lang + ".pdf", PdfFixtures.bytesWithHeader(lang),
+                        "application/pdf")
+                .post(ISSUES + "/issue/" + publicId + "/file/" + lang + "?version=" + v).then().statusCode(200);
+    }
+
+    /** Another administrator's withdrawal, through the issue's own action, as the pages make it. */
+    private void withdraw(String publicId, String reason) {
+        object(as("admin").put(ISSUES + "/issue/" + publicId + "/retire?reason=" + reason));
+    }
+
+    /** The reason, the time and the person of the withdrawal, as stored. */
+    private List<Object> withdrawal(String publicId) {
+        Object[] row = rows("SELECT i.\"retiredReason\", i.\"retiredAt\", u.username FROM public.\"PublicationIssue\" i"
+                + " LEFT JOIN public.\"User\" u ON u.id = i.\"retiredBy_id\" WHERE i.\"publicId\" = :p",
+                "p", publicId).getFirst();
+        for (Object value : row) {
+            assertNotNull(value, "the withdrawal is recorded: " + java.util.Arrays.toString(row));
+        }
+        return List.of(row);
+    }
+
+    private void rename(String seriesId, String en, String da) {
+        Map<String, Object> edit = read(seriesId);
+        descsByLang(mapOf(edit, "series")).get("en").put("name", en);
+        descsByLang(mapOf(edit, "series")).get("da").put("name", da);
+        object(as("admin").body(edit).put(BASE + "/" + seriesId));
+    }
+
+    private static String publicTitle(String publicId, String lang) {
+        return array(anonymous().get("/rest/public/v1/publications?lang=" + lang)).stream()
+                .filter(p -> publicId.equals(p.get("publicationId"))).findFirst()
+                .map(p -> (String) descsByLang(p).get(lang).get("title")).orElse(null);
+    }
+
+    private static String pickerTitle(String seriesId, String lang, String status) {
+        List<Map<String, Object>> rows = listOf(object(as("admin").get(ISSUES + "/picker?lang=" + lang
+                + "&publicationSeriesId=" + seriesId + "&status=" + status)), "data");
+        assertEquals(1, rows.size(), "one row in the picker for " + status + ": " + rows);
+        return (String) descsByLang(rows.getFirst()).get(lang).get("title");
+    }
+
+    private boolean publiclyListed(String publicId) {
+        return array(anonymous().get("/rest/public/v1/publications?lang=en")).stream()
+                .anyMatch(p -> publicId.equals(p.get("publicationId")));
+    }
 
     private String createLinkOneOff() {
         Map<String, Object> created = object(as("admin").body(oneOff("IT link " + TestIds.suffix(), "EXTERNAL_LINK",

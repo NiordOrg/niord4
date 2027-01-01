@@ -11,6 +11,7 @@ import { NotificationService } from '../../../../../core/notifications/notificat
 import { MESSAGE_TAGS_DATA_SOURCE } from '../../../../../shared/forms/message-tags-field/message-tags-data.token';
 import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import { MessagePrintService } from '../../../../messages/services/message-print.service';
 import type { SystemMessageReport } from '../../../services/api/message-reports-admin-api.service';
 import { ReportEditor, ReportEditorModel } from './report-editor';
@@ -35,7 +36,8 @@ interface EditorInternals {
   save: () => void;
   saving: () => boolean;
   saveDisabled: () => boolean;
-  propertiesInvalid: () => boolean;
+  propertiesError: () => string | undefined;
+  paramsError: () => string | undefined;
 }
 
 function setup() {
@@ -90,7 +92,12 @@ function fillRequired(editor: EditorInternals, fixture: ReturnType<typeof setup>
 }
 
 describe('ReportEditor', () => {
-  afterEach(() => TestBed.inject(HttpTestingController).verify());
+  afterEach(() => {
+    const http = TestBed.inject(HttpTestingController);
+    // The template path field looks its path up; no test here is about that.
+    http.match('/rest/script-resources/all');
+    http.verify();
+  });
 
   it('gates Save on the required reportId, name, and (via CVA interop) a valid templatePath', () => {
     const { fixture, host } = setup();
@@ -138,13 +145,38 @@ describe('ReportEditor', () => {
     expect(editor.saveDisabled()).toBe(false); // valid so far
 
     editor.form.properties().value.set('{ not json');
-    expect(editor.propertiesInvalid()).toBe(true);
+    expect(editor.propertiesError()).toBe('admin.reports.field.jsonError');
     expect(editor.saveDisabled()).toBe(true);
 
     editor.form.properties().value.set('{ "a": 1 }');
-    expect(editor.propertiesInvalid()).toBe(false);
+    expect(editor.propertiesError()).toBeUndefined();
     expect(editor.saveDisabled()).toBe(false);
   });
+
+  it.each(['properties', 'params'] as const)(
+    '%s that are JSON but no object block Save and say so under the field',
+    (field) => {
+      const { fixture, host } = setup();
+      host.model.set(ADD_MODEL);
+      fixture.detectChanges();
+      const editor = editorOf(fixture);
+      fillRequired(editor, fixture);
+      const error = () => (field === 'params' ? editor.paramsError() : editor.propertiesError());
+
+      for (const text of ['[1]', '5', '"x"', 'true']) {
+        editor.form[field]().value.set(text);
+        expect(editor.saveDisabled(), text).toBe(true);
+        expect(error(), text).toBe('admin.reports.field.jsonNoObject');
+      }
+      fixture.detectChanges();
+      expect(document.body.textContent).toContain('admin.reports.field.jsonNoObject');
+      for (const text of ['{ "a": [1] }', 'null', '']) {
+        editor.form[field]().value.set(text);
+        expect(error(), text).toBeUndefined();
+        expect(editor.saveDisabled(), text).toBe(false);
+      }
+    },
+  );
 
   it('add saves via POST with parsed JSON and flattened domains', () => {
     const { fixture, host, httpTesting } = setup();
@@ -196,5 +228,19 @@ describe('ReportEditor', () => {
 
     httpTesting.expectOne('/rest/message-reports/report/').flush({});
     expect(host.savedCount).toBe(1);
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { ...ADD_MODEL, report: { ...ADD_MODEL.report, reportId: 'r1' } },
+      'r1',
+    );
   });
 });

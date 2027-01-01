@@ -73,7 +73,11 @@ export class SortAreaDialog {
   private readonly queryParams = computed<string | null>(() => {
     if (!this.service.visible()) return null;
     const tagId = this.service.tagId();
-    if (tagId) return `tag=${encodeURIComponent(tagId)}&sortBy=AREA&sortOrder=ASC`;
+    // Both kinds of message are asked for beside the tag, since a search that names no kind leaves
+    // the cancellation warnings out.
+    if (tagId) {
+      return `tag=${encodeURIComponent(tagId)}&kind=WARNING&kind=CANCELLATION&sortBy=AREA&sortOrder=ASC`;
+    }
     const area = this.pickedArea();
     if (!area) return null;
     return `area=${area.id}&status=${this.status()}&sortBy=AREA&sortOrder=ASC`;

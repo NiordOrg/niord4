@@ -94,7 +94,7 @@ immutable; **Copy** clones a domain with the id blanked.
 
 A domain record carries: active flag, sort order, name (a single plain string — domain names are not
 localized), an IANA time zone, a map centre (latitude/longitude plus a zoom level constrained to
-3–15), a default message sort order, an HTML colour, the bound areas / categories / message series,
+3–15; the drawer refuses a latitude beyond ±90 and a longitude beyond ±180), a default message sort order, an HTML colour, the bound areas / categories / message series,
 and three capability flags — **Publish** (promulgate by default), **AtoNs** and **Templates**
 (message template execution).
 
@@ -111,8 +111,11 @@ and three capability flags — **Publish** (promulgate by default), **AtoNs** an
 - The message sort order is one of six fixed strings (`AREA ASC`, `AREA DESC`, `ID ASC`, `ID DESC`,
   `DATE ASC`, `DATE DESC`) sent verbatim. Blank persists as null; a stored value outside the six
   renders blank rather than being forced to a default.
-- The time-zone options come from `Intl.supportedValuesOf('timeZone')`, with a persisted-but-missing
-  zone (an alias or a deprecated id) prepended so it still displays and survives an untouched save.
+- The time-zone options (`timeZoneOptions`, shared with the scheduled mailing-list trigger) are `UTC`,
+  which Chromium leaves out of its own list, and `Intl.supportedValuesOf('timeZone')`, each zone once
+  and under its present name: Chromium lists some zones under a former one, which the `RENAMED_ZONES`
+  table replaces. A persisted zone the list lacks (an alias, a former name or a deprecated id) is
+  prepended, so it still displays and survives an untouched save.
 - `inKeycloak` and `firingSchedule` are backend-derived and read-only — the form never sends them. A
   firing schedule is attached from the Firing Schedules section, not here.
 - Save reduces the pickers to minimal references — `{id}` for areas and categories, `{seriesId}` for
@@ -219,8 +222,13 @@ admin page.
   which show the domain's name — the contrast is name-vs-raw-id, not localized-vs-raw.
 - The cog's **Update firing exercises…** fires a bodyless call that runs the backend's regeneration
   of the exercise messages. The call answers when the run has finished, with the number of schedules,
-  areas and cancellations it could not do: a clean run toasts success, any failure a warning with
-  their sum. The row is disabled while the request runs.
+  areas and cancellations it could not do and of periods in areas without a published firing area
+  message: a clean run toasts success, any failure a warning with their sum, and such periods a warning
+  with their number. The row is disabled while the request runs.
+- A saved schedule toasts `admin.schedules.toast.saved`; a refused save or delete toasts the backend's
+  reason. A domain has one firing schedule at most: creating a second one, and moving a schedule onto
+  a domain that has one, are both answered 409.
+- The form is locked while its save runs, because the answer closes the drawer.
 
 ---
 
@@ -229,7 +237,7 @@ admin page.
 A dictionary is a named store of entries; each entry has a `key`, one description per language
 carrying `value` and an optional `longValue`, plus an optional non-localized `atonFilter`. The page
 enumerates whatever names the database holds: `web`, `message`, `pdf`, `mail` and `template` are the
-stock set and a deployment may add others, but only `web` and `message` ever reach the UI. `pdf` and
+stock set and a deployment may add others, but only `web` and `message` ever reach the pages. `pdf` and
 `mail` back server-side rendering (PDF reports, e-mails); `template` is the value pool a LIST
 parameter type draws from, read by this application.
 
@@ -239,8 +247,9 @@ without a rebuild, and a Dictionary edit pushes into the running app without a p
 rules make that safe — an override that drops a `{{token}}` the compiled value carries is refused,
 a blank value never overrides, and a row the backend added itself and nobody has changed since
 (`asAdded`) does not mask the compiled text; all three are described in
-[../platform.md](../platform.md) → _The loader merges two sources_. Editing such a row makes it an
-override like any other.
+[../platform.md](../platform.md) → _The loader merges three layers_. Editing such a row makes it an
+override like any other. In a content-only language, which has no compiled text, an `asAdded` row is used
+too, and `template` is read as well.
 
 **Delete names the key's users.** Before the delete confirm opens, the page asks
 `key-users` for the key (see [../backend-api-notes.md](../backend-api-notes.md) → _Dictionaries_)
@@ -261,7 +270,7 @@ names the types.
 
 **Import previews before it writes.** The cog's Import takes one `.json` file in the export format
 and first asks the backend what importing it would do (`import-preview`, which writes nothing; see
-[../backend-api-notes.md](../backend-api-notes.md) → _Dictionaries_). The dialog then lists the keys
+[../backend-api-notes.md](../backend-api-notes.md) → _Dictionaries_). A file of another type is refused in the dialog, with a message. The dialog then lists the keys
 the file would add, grouped by dictionary and ticked — except a key an operator deleted here, which
 is marked as such and offered unticked, so restoring one key does not bring back every key an
 operator removed; the keys it would overwrite, unticked, each as a table of what the overwrite
@@ -322,8 +331,9 @@ fetch), a nested parameter's `paramId` (a string, scoped to the composite), and 
 `type` (another parameter type referenced by _name_).
 
 **Copy** clears both the id and the name, so the clone must be renamed and saves as a new record.
-**Edit** re-fetches the full detail — the list payload may omit values and nested parameters. The
-list is fetched all-language. Its **Model language** picker selects the displayed LIST values and
+**Edit** re-fetches the full detail — the list payload may omit values and nested parameters. A later
+New, Edit or Copy ends a read still in flight, so a late answer never replaces the type in the
+drawer. The list is fetched all-language. Its **Model language** picker selects the displayed LIST values and
 COMPOSITE parameter names client-side, with default-language fallback for missing text. Type names
 remain plain identifiers, and the filter still matches those names. List-value and nested-parameter
 tables share the page's selection without modifying the edited record. The nested parameter editor
@@ -340,6 +350,12 @@ keyed by a numeric `id` for PUT/DELETE/history but by its human-readable `path` 
 reports, mails and message templates. The catalogue is global — no domain scoping, no per-language
 descriptions — so neither a domain switch nor a language switch affects the page.
 
+The field that takes such a path (`components/script-resources-field/`: mailing-list triggers,
+promulgation types, reports, categories) reads the catalogue once a path is entered and says under a
+path that nothing has. While a path is marked it reads the catalogue again when an entry is finished
+and when the window gets the focus back, so a script made in another tab clears the mark. It is
+a warning and never blocks Save: what uses a script may be set up before the script is made.
+
 - **The database is the source of truth.** A deployed database commonly carries resources that are
   _newer_ than any copy checked into a source tree — branding, contact details and wording change in
   the database. Before overwriting a stored resource, compare the stored version, the file you hold
@@ -351,12 +367,14 @@ descriptions — so neither a domain switch nor a language switch affects the pa
   creates a new resource rather than overwriting the source.
 - **History** is unavailable until the resource has been saved once. Selecting one revision shows its
   source read-only; selecting two shows a side-by-side diff oldest → newest; selection is capped at
-  two. A revision with no recorded author shows as System. The Source column says whether the
+  two. The selection is by row, since two revisions can share a version number: each of them can be
+  shown alone, and compared with any other.
+  A revision with no recorded author shows as System. The Source column says whether the
   revision came from an import (the page's or a fresh deployment's bootstrap) or from this page's
   editor; a revision written before the source was recorded leaves it empty.
 - **Import previews before it writes.** The cog's Import takes one `.json` file in the export format
   and first asks the backend what importing it would do (`import-preview`, which writes nothing; see
-  [../backend-api-notes.md](../backend-api-notes.md) → _Script resources_). The dialog then lists the
+  [../backend-api-notes.md](../backend-api-notes.md) → _Script resources_). A file of another type is refused in the dialog, with a message. The dialog then lists the
   paths the file would add, ticked, each marked when the missing-path report lists it, with an
   action that ticks only those (what a release's README advises); the paths it would overwrite,
   unticked, each with a side-by-side diff of the deployment's row (left) against the file (right);
@@ -378,7 +396,7 @@ descriptions — so neither a domain switch nor a language switch affects the pa
   failed preview or import shows the import error; for a 4xx it adds the backend's reason under it as
   the backend sends it (a problem document's `detail`, or a plain-text body), which is the same
   exception to the refusal rule; a 5xx, a network failure or an HTML error page shows the sentence
-  alone. A failed import leaves the ticks and Import open, so the sysadmin presses Import again
+  alone, and a file above the upload limit the sentence that names the limit. A failed import leaves the ticks and Import open, so the sysadmin presses Import again
   without picking the file again; only an answer that starts a job (`Started batch job '…'`) locks the
   ticks and shows the job link and the background note. An answer that started no job (`Error
 executing batch job …`) is shown as an error, with the answer as its reason and no job link.
@@ -408,7 +426,7 @@ re-parent, toolbar move up/down, an inline editor with an unsaved-changes guard)
 A category has a type, `CATEGORY` or `TEMPLATE`, and the radio stays editable after creation.
 **A template is a category** — there is no separate template entity. TEMPLATE nodes carry a tree
 badge, and **Add is disabled while the open editor is a TEMPLATE** (you cannot start a new category
-while authoring a template).
+while authoring a template), from the click on a TEMPLATE node on, before its editor has loaded.
 
 When the type is `TEMPLATE` a five-part authoring block appears:
 
@@ -423,7 +441,9 @@ When the type is `TEMPLATE` a five-part authoring block appears:
 **Test…** executes the template against the example message and opens a result dialog rendering the
 produced message, with one button per configured language; it is disabled until an example message id
 is set. When the run is refused, the error toast carries the backend's reason (for example, an example
-message whose series the current domain does not hold). Template execution in the editor renders exactly what the template declares — see
+message whose series the current domain does not hold). The ID of a message the result refers to
+opens that message in the message details dialog, over the result; the page hosts the dialog, with the
+copy and print dialogs its menu opens. Template execution in the editor renders exactly what the template declares — see
 [editor.md](editor.md).
 
 Besides the template block a category carries an active flag, per-language names, an MRN, an
@@ -461,7 +481,8 @@ publication points at.
 checkbox from the print dialog and bakes the value in. `params` seeds the default values of the
 report parameters the print dialog offers.
 
-Malformed JSON in either editor shows an inline parse error and **blocks Save**. **Test print** is by
+Malformed JSON in either editor, or JSON that is no object, shows an inline error and **blocks Save**
+(empty is allowed). **Test print** is by
 contrast always enabled: the message tag is optional (it only narrows which messages the test PDF
 renders) and in-progress malformed JSON is tolerated, so the action can never throw. The tag is a
 message-tag id, and locked tags are excluded from the picker. Only the report list expands a
@@ -696,7 +717,7 @@ The value control is chosen from the setting's declared `type` by **exact, case-
 - The backend refuses a value the setting does not take (400): an address, the mail filter, a number
   outside its range, a `${...}` token. The error toast then carries the backend's sentence, and the
   drawer stays open.
-- A successful save is deliberately silent — no toast, unlike other sections. A failed save shows an
+- A successful save toasts `admin.settings.toast.saved` and closes the drawer. A failed save shows an
   error and keeps the drawer open. Every close path, Cancel included, refetches the list.
 - The drawer edits a **deep copy** of the row, so the list is never mutated before a save lands.
 
@@ -749,8 +770,8 @@ yet the user can still upload an archive and execute JavaScript. Do not "fix" th
   output appears only in that job's logs. It is the most dangerous surface in either admin area, so a
   confirmation step and an explicit server-side warning precede it.
 - The archive upload accepts `.zip`; the backend extracts it and starts the jobs it contains,
-  returning accumulated status text the dialog shows raw and stays open on. Files with another
-  extension are dropped silently by the picker. A batch set may name only the backend's allow-list
+  returning accumulated status text the dialog shows raw and stays open on. A file with another
+  extension is not uploaded, and the dialog says so. A batch set may name only the backend's allow-list
   of import jobs: one that names the script-resource, dictionary or settings import, or
   `script-executor`, is refused whole and starts nothing, and the answer says why. Those imports run
   from their own pages (the first two with their preview), and JavaScript runs through Execute
@@ -776,7 +797,10 @@ auto-uploaded on pick or drop, the backend's raw response shown in a read-only r
 dialog stays open so the operator can read it. Script resources and Dictionaries have their own
 dialog with the same picker, which previews first and uploads only when the operator presses Import
 with what they ticked (see their sections above). **A file whose extension is not accepted is
-dropped silently.** Imports are queued as backend jobs, so the list is eventually consistent —
+not uploaded, and the result area names the accepted ones;** a refused file shows the backend's
+reason there, or the limit for a file above it (`overUploadLimit`, `shared/api/upload-limit.ts`). The link to the job's page and the background note are shown only when the answer says
+that a job started; the Batch page itself passes no link, since the jobs of a set appear on it.
+Imports are queued as backend jobs, so the list is eventually consistent —
 imported rows may not be visible when the dialog closes, even though every consumer refetches on
 close.
 

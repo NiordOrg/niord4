@@ -42,9 +42,9 @@ import java.util.stream.Collectors;
         @NamedQuery(name="Category.findByLegacyId",
                 query = "select c FROM Category c where c.legacyId = :legacyId"),
         @NamedQuery(name  = "Category.findRootCategories",
-                query = "select distinct c from Category c left join fetch c.children where c.parent is null order by c.siblingSortOrder"),
+                query = "select distinct c from Category c left join fetch c.children where c.parent is null order by c.siblingSortOrder, c.id"),
         @NamedQuery(name  = "Category.findCategoriesWithDescs",
-                query = "select distinct c from Category c left join fetch c.descs  order by c.parent, c.siblingSortOrder"),
+                query = "select distinct c from Category c left join fetch c.descs  order by c.parent, c.siblingSortOrder, c.id"),
         @NamedQuery(name  = "Category.findCategoriesWithIds",
                 query = "select distinct c from Category c left join fetch c.descs where c.id in (:ids)"),
         @NamedQuery(name  = "Category.findByMrn",
@@ -138,7 +138,9 @@ public class Category extends TreeBaseEntity<Category> implements ILocalizable<C
         if (category instanceof SystemCategoryVo sysCategory) {
 
             this.type = sysCategory.getType();
-            this.siblingSortOrder = sysCategory.getSiblingSortOrder() == null ? 0 : sysCategory.getSiblingSortOrder();
+            if (sysCategory.getSiblingSortOrder() != null) {
+                setSiblingSortOrder(sysCategory.getSiblingSortOrder());
+            }
             if (compFilter.includeChildren() && sysCategory.getChildren() != null) {
                 sysCategory.getChildren().stream()
                         .map(a -> new Category(a, filter))
@@ -227,7 +229,7 @@ public class Category extends TreeBaseEntity<Category> implements ILocalizable<C
     /**
      * Checks if the values of the category has changed.
      * Only checks relevant values, not e.g. database id, created date, etc.
-     * Hence we do not use equals()
+     * Hence we do not use equals(). A sort order the template does not give is no change
      *
      * @param template the template to compare with
      * @return if the category has changed
@@ -235,7 +237,8 @@ public class Category extends TreeBaseEntity<Category> implements ILocalizable<C
     @Transient
     public boolean hasChanged(Category template) {
         return !Objects.equals(type, template.getType()) ||
-                !Objects.equals(siblingSortOrder, template.getSiblingSortOrder()) ||
+                (template.isSiblingSortOrderGiven()
+                        && !Objects.equals(siblingSortOrder, template.getSiblingSortOrder())) ||
                 !Objects.equals(mrn, template.getMrn()) ||
                 !Objects.equals(active, template.isActive()) ||
                 !Objects.equals(editorFields, template.getEditorFields()) ||

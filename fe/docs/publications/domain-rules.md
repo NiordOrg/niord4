@@ -87,6 +87,14 @@ in the job log.
 Retiring a series retires **nothing it has already released** — published issues keep their documents and
 their public windows.
 
+**An open issue follows the languages a save or an import adds to its series or takes from it**; a released
+one keeps the languages it went out in, except a one-off's, which follows in every status. A new language gets
+a row with a suggested name, and the release asks for its document where each language needs one of its own. A
+language that is taken away leaves a file it shares with the languages that stay, and its own file and link
+go, with an entry in the issue's history. The issue's revision moves, so a release sent from a page read
+before is refused as `STALE_VERSION`. A change of status or owner, and a save that leaves the languages as
+they are, touch no issue.
+
 ### Which settings apply
 
 `series-rules.ts` encodes applicability, and the form model keeps everything the admin typed while
@@ -113,9 +121,15 @@ catalogued in [`DATA-MODEL.md`](DATA-MODEL.md).
 
 **A cadence opens its own next issue.** Having a frequency _is_ the statement that the successor opens
 itself when the current issue is published, whatever the time relation — an in-force successor is created
-with no period start and its end one cadence period after the stamp. Having no cadence is the statement
+with no period start and its end at the schedule's next time after the stamp (below, _The planned cut-off_). Having no cadence is the statement
 that each issue is made by hand. The editor states the answer rather than offering a control the server
 would refuse, and a stored value that contradicts the cadence heals on the next save.
+
+The release opens no next issue while another issue of the series is `OPEN`, or while one with a later
+cut-off is `PUBLISHED`: an issue made for a missed week must not open a period that is long covered. A
+withdrawn issue does not count, whatever its cut-off, so an issue released in the place of a withdrawn one
+opens the next issue also where the withdrawn one closed later. `IssueSuccession` holds the rule, for the
+release and for the release dialog (`release.opensNext`).
 
 ---
 
@@ -129,7 +143,7 @@ available in this domain.
 | **Content period**     | `intervalFrom` → `intervalTo` | which messages belong             | `(prev cut-off, this cut-off]`   | a single instant                             | the calendar year                     |
 | **Cut-off**            | `cutoffStampedAt`             | the instant content is decided at | ≈ the release, stamped precisely | the validity year's start / the edition seam | 31 Dec of the content year            |
 | **Publication moment** | `publishedAt`, `publishedBy`  | when a person pressed publish     | minutes after the cut-off        | days or weeks into the new year              | the following year                    |
-| **Public window**      | `publicFrom` → `publicTo`     | when the site lists it as current | release to next release          | the year it names                            | the year it covers, closed at release |
+| **Public window**      | `publicFrom` → `publicTo`     | when the site lists it as current | its cut-off to the next cut-off  | the year it names                            | the year it covers, closed at release |
 
 The cut-off is a fact about the **content**; the publication moment is a fact about the **process**. They
 coincide for a weekly notice because the weekly release _is_ the act of closing the period; they differ by
@@ -138,7 +152,8 @@ ready. **The membership rule reads the cut-off and the content period, never the
 
 `publishedAt` is always the instant the release action ran, never the chosen cut-off — a back-dated
 release that reported itself published at its cut-off would hide exactly the lateness the pair exists to
-show.
+show. The exception is an issue carried over from the previous system without a known release: it carries
+its public start, which may lie in the future.
 
 ### Default, and choosing
 
@@ -148,6 +163,20 @@ publication and editable in series settings. It is a **default, never a rule**: 
 cannot end in the future without claiming to contain messages nobody has published.
 
 Next issue starts exactly at the previous stamped cut-off — chaining, on tiling series.
+
+**The planned cut-off** of the next issue is the series' next scheduled time (nominal weekday, day of the
+month, month and time, in the owner domain's zone) after the cut-off just stamped. If that would make the
+period shorter than half a normal one, it is the scheduled time after it. A series whose schedule is not
+complete keeps the cut-off plus one period. So a week published ten hours late does not move the weeks
+after it, and a yearly edition published two days early is followed by one that closes a year later, not two
+days later. The successor, the draft, an issue made by hand, the missing and upcoming rows and the expected
+public period all take it from one function, `CutoffSchedule.nextAfter`. The first edition of an in-force
+series still closes at its declared start.
+
+**A new edition is for the period of the issue it replaces**, on a series whose issues tile: it is created
+with that issue's period start and, as its planned cut-off, that issue's cut-off. The overlap check leaves
+out exactly the issue the edition replaces, and the ones that issue replaced in turn; every other published
+issue still refuses it. An in-force edition has no period to take over.
 
 ### Nominal vs stamped, and two provenance vocabularies
 
@@ -190,6 +219,10 @@ cut-off (unavailable while it lies in the future) and now. There is no free "ano
 cut-off from the dialog edits the _plan itself_, through the issue's own edit path, so a cut-off changed
 here and one changed in the edit panel are the same act with the same numbers.
 
+The server releases the issue **as it is stored**, so the dialog never opens over an edit panel. _Publish…_
+asks about unsaved changes, closes the panel, and opens the dialog once the numbers on the page are those of
+the stored period again.
+
 ---
 
 ## Membership
@@ -227,7 +260,9 @@ When the flag is on, liveness takes **both** halves:
   validity end _after_ it is date-alive and status-dead. It is **out**.
 
 Cancelled _after_ the cut-off, or with no history row to date the cancel, the message stays a member and
-the acknowledgeable `CANCELLED_BUT_DATE_ALIVE` warning names it. Nothing about `withdrawnAt` is frozen:
+the acknowledgeable `CANCELLED_BUT_DATE_ALIVE` warning names it. With the flag **off**, a message that was
+over by the cut-off is a member by the series' own rule and is not warned about; one withdrawn after the
+cut-off, or at an unknown time, is. Nothing about `withdrawnAt` is frozen:
 history rows are immutable, so the fact is re-derivable.
 
 _Diagnostic habit:_ before calling a cancelled-but-included member a bug, compare the message's cancel
@@ -369,7 +404,9 @@ it.
 **On the release rail**, a fifteenth row asks whether every source period inside this issue's period has a
 published issue. It is a warning, not a block, and it is acknowledgeable — releasing the year in early
 January before the last week is out is a real decision, not a mistake — and it names the open weeks and the
-uncovered stretches.
+uncovered stretches. The time after the source's last issue is uncovered once a whole period of the source has
+passed in it, as long as the source series is active: a week nobody published is missing whether or not a later
+one came out. A period that has not ended yet is not.
 
 **The estate.** The accumulated annual is converted to this regime **by the import itself**, keeping its
 identifier, its category and the issues already carried in with their uploaded documents. Its earlier years
@@ -429,14 +466,21 @@ the criteria would select over it and warns; the create request carries the boun
 approved. Both bounds travel together because a period is one decision — creating the issue and then
 correcting its end is two writes with an issue standing between them whose period nobody agreed to.
 
+The neighbour is the newest issue by cut-off that is **not withdrawn**. A withdrawn issue's period is free
+again, so the new issue takes it over instead of starting at its cut-off. An issue replaced by a new edition
+gives way to that edition once the edition is released, and an issue in preparation counts by its planned
+cut-off.
+
 A missing period in the archive is clickable: retro-create prefills from the neighbouring cut-offs with a
-live preview, and marks the recovered bound's provenance as such.
+live preview. Its bounds say where they came from like any other issue's: the neighbour's stamp, the
+schedule, or the hand that typed them. `RECOVERED` is only for a bound read back out of the archive.
 
 ### Publish
 
 Freezes membership at the chosen cut-off, renders the document, stamps `publishedAt`, opens the successor
-where the cadence says so, and caps the predecessor's public window at the new stamp. A compilation is the
-exception: its window is its own period, closed at its cut-off, and it caps nothing and is capped by nothing.
+where the cadence says so, and caps the predecessor's public window at the new stamp, together with that of
+every other earlier issue, published or retired, whose window has no end. A compilation is the exception: its
+window is its own period, closed at its cut-off, and it caps nothing and is capped by nothing.
 
 The release rail is the **publish checklist**. Each row carries:
 
@@ -451,6 +495,28 @@ The release rail is the **publish checklist**. Each row carries:
 the rows, or the button and the backend disagree about the same issue. Submitting is deliberately _not_
 gated on ticking everything: the server re-resolves at publish time, a warning can appear in between, and
 a refusal names exactly what is still owed.
+
+**A document per language is a link or a file**, in a series of uploads and in a series of links alike
+(`FILE_PRESENT_PER_LANGUAGE`): a link counts in a series of uploads, and a file in a series of links. Where
+one file serves every language, that file is the document of each.
+
+**What a release published stays.** While an issue is open, its documents follow the publication's settings. The
+release of one uploaded file for every language gives each language the file's name and path, so changing the
+publication's _separate file per language_, its content type or its languages afterwards takes no document from an
+issue that has been released. A released language that comes to have the one file later keeps it in the same way: when
+the link that stood in its place is emptied on the issue, and, on a one-off, at the change of setting itself.
+
+**Languages that have the same file share one document** — the shape a carried-over publication has. A
+replacement is written once and archived once, for all of them, and a new name on an open or withdrawn issue moves
+them together. With a file per language, a language of an open or withdrawn issue can leave the shared file for one
+of its own, under a name no other language has; the others keep the shared one. Two files at different addresses
+are never one, whatever the setting says. The issue's read says for each language what readers get (`servedBy`) and
+which language the file is filed under (`fileHeldBy`): languages with the same `fileHeldBy` are replaced together.
+
+**An upload takes away the links it replaces and no others**: the link of its own language, with one uploaded file
+for every language the link of each language it serves, and, when the file moves to a new name, a link to the old
+file. A link given to another language is that language's last document and stays. A link to the issue's own file
+starts with `/rest/repo/file/`; an address with a host is a link to another place, whatever its path is.
 
 The rail follows the **chosen** cut-off, not the screen's: membership is resolved as of it, and a rail
 taken at the other instant describes a release the admin has just declined to make.
@@ -489,11 +555,40 @@ A client that did not start the work re-reads the issue while the record stands 
 answer that carries none; the one that did start it waits for its own response instead, which is the only
 thing that knows the transaction finished.
 
+Where that response never comes (the network failed, so there is no HTTP status, or a proxy answered 499, 502
+or 504 in the server's place, without a code), the issue page reads the
+issue again and goes by what it finds: published is reported as published, work still running is waited for,
+and an issue that is open leaves it unknown whether the release went through, which the page says. A later
+write refused as out of date is then read in the same way before anybody else is said to have changed the
+issue, since the change may be that very release. Once the issue is known to have moved on while open (a
+later write was accepted, or was refused as out of date and the issue is still open), the unanswered release
+can no longer succeed: the page forgets it, and a release seen after that is somebody else's. The page of a
+one-off reads the publication again once and goes by what that read shows: it does not wait for work still
+running, so an open publication is said to be unknown even while the server is releasing it. A second release
+refused after that (`STALE_VERSION`, `ISSUE_NOT_OPEN` or `ISSUE_BUSY`) is read again before the refusal is said,
+and a publication found published is shown as published, with nobody else blamed. An amend leaves the issue published, so no read tells
+whether it went through: the issue page reads the issue again, waits for work still running, and says that
+the outcome is not known.
+
 ### New edition
 
 A successor edition **links at create and hands over the window at publish**: creating it sets the
 supersede link and audits it; the predecessor's window is closed by the publish that takes over. Capping
 at create would leave the download site with no current edition while the replacement is still open.
+
+**It keeps the earlier issue's name**, per language, in a series without a cadence. A typed name is copied
+with its typed-by-hand mark. A name without the mark is copied and marked where the series has no name
+pattern and the name is not the series' own. With a pattern, an edition without a planned cut-off has the
+earlier name, unmarked, and publishing names it from the pattern; one with a planned cut-off is named from the
+pattern at once. In a series with a cadence no name is carried over: the pattern names the edition for the
+period it has.
+
+**Where issues tile, it takes over the earlier issue's period**, so it has a planned cut-off from the start (see
+[Default, and choosing](#default-and-choosing)). Published at a cut-off that is not after the earlier issue's,
+it becomes the current one at the moment of the release, and the earlier issue's window ends a millisecond
+before: the cut-offs cannot part the two. The next issue then ends the edition's window. A compilation's
+window is still the period it covers. In every other series the period stays empty and the cut-off is stamped
+at the publish.
 
 **One open successor at a time**: while an edition superseding the issue is OPEN, New edition answers with
 that edition rather than making another.
@@ -526,10 +621,11 @@ retired first. An edition may be put back beside the issues it supersedes.
 | `PUBLISHED` | **Never.** Retire first; publishing stays one-way.                                                                                                                                                                                                    |
 | `RETIRED`   | Only when no message cites it. A refusal names the citing messages (`ISSUE_CITED`).                                                                                                                                                                   |
 
-A soft-deleted message counts as citing — it can be restored. No reason is asked for. The issue's own
-audit trail goes with it and the series keeps **one** `DELETED` entry naming who deleted which issue and
-what it was. **There is no tombstone status**: a hidden "deleted" state every query must remember to
-exclude is the same class of silent trap as a client-side cache.
+A refusal names the citing messages the caller may read and counts them all. A soft-deleted message counts
+as citing — it can be restored. No reason is asked for. The issue's own audit trail goes with it and the
+series keeps **one** `DELETED` entry naming who deleted which issue and what it was. **There is no
+tombstone status**: a hidden "deleted" state every query must remember to exclude is the same class of
+silent trap as a client-side cache.
 
 ### Copy
 
@@ -544,7 +640,7 @@ is validated against.
 
 ## Numbering and naming
 
-Every issue carries `week`, `weekTo`, `year` and `edition` **derived from its cut-off**, whether or not the
+Every issue carries `week`, `weekTo` and `year` **derived from its cut-off**, whether or not the
 publication is numbered by any of them — an annual edition closes in some ISO week too, and that number
 names nothing about the publication and must never reach a screen.
 
@@ -628,9 +724,22 @@ in the publish dialog: a name changed without the document that carries it is a 
 the file. The edit panel keeps the edition, the period and the criteria; the publish dialog keeps the
 instant and the warnings.
 
-`edition` belongs to **every** publication, and **nothing derives it**: an issue that records no edition
-records none, and the server expands `${edition}` from the stored value, so an empty one expands to
-nothing. The `1` is a **display default only** — what a form shows where the box is empty. A screen that
+`edition` belongs to **every** publication, and the server **gives every new issue one**, whether it is made
+by hand or opened by a publish (`IssueShape.nextEdition`; the draft proposes the same number):
+
+- `1`, for every numbering scheme but the running edition number.
+- With the running edition number (`EDITION_SEQUENCE`), the number of the issue before it by cut-off plus one,
+  never restarting. A withdrawn issue counts, also when the new issue takes its period over: with number 6
+  withdrawn at the end of the series, the issue that covers its period is number 7, and the issue after that
+  is number 8, also where number 6 has the later cut-off. A deleted issue gives its
+  number back. Where none of these has a numeric edition, it is the highest number in the series plus one, or
+  `1`. An issue created afterwards for a missing period with a later issue that stands is counted from the
+  issue before it alone, so it gets a number that is already used, and the admin corrects it.
+- _New edition_ takes the superseded issue's number plus one, in every scheme.
+
+An older or imported issue that records no edition records none, and the server expands `${edition}` from the
+stored value, so an empty one expands to nothing. There the `1` a form shows is a **display default only**.
+A screen that
 quietly supplied that `1` as a value would compute a name the server would never write and then mark the
 issue tailored for differing from it. An admin may change the edition on an open issue, and every report
 prints it when it is not the first.
@@ -779,6 +888,15 @@ stored, and marked as expected. A published issue whose successor is open shows 
 cut-off as its expected end — what the site _will_ do, rather than what the record currently says. An open
 compilation expects its own period, and a published one expects no end from its successor.
 
+Where an issue and the released edition that replaced it have one cut-off, the edition is the one the
+successor follows, so the edition shows the expected end and the replaced issue the end it got when the
+edition was released. The checklist compares the next issue with the edition too. Withdrawing the edition
+does not make the replaced issue current again, and does not give it an expected end.
+
+A cut-off at which only withdrawn issues closed is passed over: a published issue whose public period has
+no end shows the planned cut-off of the open issue after it as its expected end. An issue whose period
+ended when a later one was released keeps that end when the later one is withdrawn.
+
 The public catalogue is ordered by three keys, in this order: **category priority** ascending, the **start
 of the public window** (`publicFrom`, not the publication moment) descending, then `publicId` ascending. The
 last exists to give the list a **total** order — without it a series and its twin sort non-deterministically
@@ -795,8 +913,19 @@ every dashboard group so it is never listed twice.
 
 - **Status is the issue's status, relabelled**: `OPEN → Draft`, `PUBLISHED → Published`,
   `RETIRED → Withdrawn`.
+- **A one-off is created as a draft, of every type**, and published on its own page. While it is a draft its
+  series is `DRAFT` as well: publishing it activates the series, under the activation rules, and a rule that
+  fails refuses the publish. A draft series of any other kind is activated on its own page first.
+- **Through the REST API a one-off can be released by its save**: a create with `active: true`, or a save whose
+  `active: true` activates a draft, releases it at once when it has its documents. A one-off of uploads with a
+  link in every language has them, as a one-off of links does.
 - **The public period has both ends hand-set** and editable on the one-off. A future start is allowed, so a
   one-off can be prepared and go public on a set day; publish never overwrites a prepared window.
+- **A one-off has one name.** A save gives its names to the issue as well, whatever the status, so a name
+  corrected after the release is the title on the public list and in the citation picker. A name typed on the
+  issue itself is kept, and a language whose name is cleared keeps its title.
+- **Withdrawing and publishing again move the series' revision**, as setting the public period does, so a save
+  composed before either is refused as `STALE_VERSION` and the publication keeps its status.
 - A one-off can carry any content mode, criteria and a report — three of the one-offs in the archive carry
   content mode `NONE`, and nothing stops one being generated from a query. What it cannot have is a
   cadence, a cut-off schedule, a numbering scheme, a first interval or an automatic successor: those are
@@ -855,7 +984,10 @@ INTERNAL | EXTERNAL`. `NONE` — the default — is never offered; `EXTERNAL` wr
 - **Filtering by an issue.** The messages list carries a publication filter that round-trips through the
   URL and saved filters; print, export, the public REST API and the SOAP API all reach an issue's messages
   through the same filter string. A `PUBLISHED` or `RETIRED` issue resolves to its **frozen snapshot**; an
-  `OPEN` one is re-queried live. An unresolvable id **fails loudly** — it must never widen to "everything".
+  `OPEN` one is re-queried live, for staff only: to a visitor, an account with no role in the domain, the
+  public APIs and a mailing list's trigger it is an unresolvable id. Staff of any domain get its published
+  members; a draft added by hand is listed for staff of its own domain only. An unresolvable id
+  **fails loudly** — it must never widen to "everything".
 - **The membership panel in the editor.** A row is one **series**, not one issue: an in-force series
   re-lists a message in every edition, so a notice in force for two years belongs to a hundred-odd issues
   of it, and `issueCount` says how many. `FROZEN` (recorded when the issue was published) and `LIVE`
@@ -878,6 +1010,23 @@ instead of a silent revert.
 - An **absent** version is the caller declining the check, so the parameter is omitted entirely rather than
   sent blank.
 - A stale write is refused with **`STALE_VERSION`** (409).
+- **The issue page's edit panel and tailoring drawer send the version their fields were filled from**, not the
+  last one the page read: the page reads the issue again while they are open, and a save under that newer
+  version would replace a change nobody was shown. While nothing has been typed, and where the change touches
+  none of their fields, they follow the issue to its new version. After a refusal the fields nobody typed in
+  take the stored values, and the fields both have changed are named, so a second save replaces only what the
+  screen has said it will.
+  This holds for a typed period that cannot be read too, one that has not started yet among them: after
+  a refusal, and after a write of one's own, the page reads the issue over its stored period and takes the
+  issue, its history and the work in progress from the answer. The list of messages and the decisions about
+  single messages are one table, so both stay those of the last whole read: the one before the edit, or the
+  one for a readable period typed first. A message excluded meanwhile therefore keeps its row until the next
+  whole read, and _Publish…_ waits for that read.
+- **The _Edit_ drawer of a one-off does the same after a refused save or upload.** It reads the publication
+  again before it says anything: its languages, its status and the fields nobody changed in the drawer follow
+  the stored ones, and so does the citation channel once the publication is published. Where that
+  read fails, the drawer says that the other change is not shown. The page or the list behind the drawer
+  reads the publication again when the drawer closes.
 - **An issue's version also moves when its child rows change** — a curation forces it — so two curators on
   one open issue collide instead of one silently replacing the other's decision in a list neither re-reads.
 

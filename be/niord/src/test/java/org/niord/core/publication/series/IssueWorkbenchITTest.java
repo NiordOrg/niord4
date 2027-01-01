@@ -34,6 +34,7 @@ import org.niord.core.publication.series.criteria.IssueCriteriaVo;
 import org.niord.core.publication.series.criteria.MessageSeriesCriterionVo;
 import org.niord.core.publication.series.resolve.CriteriaMissVo;
 import org.niord.core.publication.series.resolve.TimeRelation;
+import org.niord.core.publication.series.vo.IssueAuditEntryVo;
 import org.niord.core.publication.series.vo.IssueMemberVo;
 import org.niord.core.publication.series.vo.IssueOmissionsVo;
 import org.niord.core.publication.series.vo.IssueOverrideVo;
@@ -59,10 +60,14 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -265,7 +270,7 @@ public class IssueWorkbenchITTest extends ITTest {
         em.flush();
 
         IssueResolution pre = resolutions.forIssue(i, new Date());
-        PublishChecklistService.Checklist rail = checklist.compute(i, false, pre);
+        PublishChecklistService.Checklist rail = checklist.compute(i, false, pre, "da");
 
         assertEquals(2, rail.resolution().members().size(),
                 "the shared resolution did not reach the rail's member count");
@@ -296,10 +301,10 @@ public class IssueWorkbenchITTest extends ITTest {
      * it so the counter is shown to be sensitive: a statistics handle that
      * recorded nothing would otherwise let this pass vacuously.
      *
-     * TWO reads, not one: the override rows, and ONE naming read over all their
-     * uids. The names are what makes the list usable -- an excluded message is
-     * nowhere else on the screen -- and the bound that matters is that the second
-     * read is per LIST and not per row.
+     * THREE reads, not one: the override rows, ONE read of which of their messages
+     * the reader may read, and ONE naming read over those uids. The names are what
+     * makes the list usable -- an excluded message is nowhere else on the screen --
+     * and the bound that matters is that the last two are per LIST and not per row.
      */
     @Test
     @Transactional
@@ -325,13 +330,14 @@ public class IssueWorkbenchITTest extends ITTest {
             long resolving = stats.getQueryExecutionCount() - mid;
 
             assertEquals(1, decisions.size(), "the fixture's exclusion is not being listed at all");
-            assertEquals(2L, listing,
+            assertEquals(3L, listing,
                     "listing the standing decisions ran " + listing + " queries. It is ONE read of the "
-                            + "override rows and ONE naming read over their uids; anything more means "
-                            + "either a name lookup per row or a resolve of the issue's membership to "
-                            + "render a list that shows none of it");
-            assertTrue(resolving > listing,
-                    "the resolving read cost no more than the listing one (" + resolving + " vs "
+                            + "override rows, ONE read of which messages the reader may read and ONE naming "
+                            + "read over their uids; anything more means either a lookup per row or a "
+                            + "resolve of the issue's membership to render a list that shows none of it");
+            // A listing that resolved would run the resolve's queries and the two reads for the names
+            assertTrue(resolving + 2 > listing,
+                    "a listing that resolved would cost no more than this one (" + resolving + " and 2 vs "
                             + listing + "), so the counter is not measuring what this test claims");
         } finally {
             stats.setStatisticsEnabled(wasEnabled);
@@ -449,7 +455,7 @@ public class IssueWorkbenchITTest extends ITTest {
         Date at = new Date();
         PublishChecklistService.Checklist alone = checklist.compute(i, at, false);
         PublishChecklistService.Checklist shared =
-                checklist.compute(i, false, resolutions.forIssue(i, at));
+                checklist.compute(i, false, resolutions.forIssue(i, at), "da");
 
         for (PublishChecklistService.Checklist rail : List.of(alone, shared)) {
             assertNotNull(rail.resolution(),
@@ -503,6 +509,148 @@ public class IssueWorkbenchITTest extends ITTest {
         assertNotNull(vo.getAudit());
         assertNotNull(vo.getOverrides(),
                 "the standing decisions are dropped on a frozen issue; an imported one carries them");
+    }
+
+    /**
+     * A curation line of the history names its message, by number and title.
+     *
+     * The entry records the uid alone, and a history of twenty lines reading "message left out" says nothing
+     * about which twenty. The name is looked up when the history is read, so older entries have it too.
+     */
+    @Test
+    @Transactional
+    public void theHistoryNamesTheMessageOfEachCurationLine() {
+        PublicationSeries s = series();
+        PublicationIssue i = lifecycle.create(s, OPENS, IntervalBoundSource.STAMPED, user());
+        Message left = message("NM-001", Status.PUBLISHED);
+        titled(left, "da", "Drogden. Fyr slukket.");
+        em.flush();
+        curation.exclude(i, left.getUid(), user(), "printed elsewhere");
+        em.flush();
+
+        List<IssueAuditEntryVo> trail = workbench.forIssue(i, "da", true).getAudit();
+        IssueAuditEntryVo line = trail.stream()
+                .filter(e -> AuditAction.OVERRIDE_EXCLUDED.name().equals(e.getAction())).findFirst().orElseThrow();
+        assertEquals(left.getUid(), line.getMessage().messageUid());
+        assertEquals("NM-001", line.getMessage().messageId());
+        assertEquals("Drogden. Fyr slukket.", line.getMessage().title());
+        assertTrue(trail.stream().filter(e -> e != line).allMatch(e -> e.getMessage() == null),
+                "a line about no message named one");
+    }
+
+    /**
+     * The history and the list of decisions name a message to a reader who may read it: another domain's draft keeps
+     * its line, its reason and its uid, and carries no number and no title. A published message is named to both.
+     */
+    @Test
+    @Transactional
+    public void aCurationDecisionNamesItsMessageOnlyToAReaderWhoMayReadIt() {
+        PublicationSeries s = series();
+        PublicationIssue i = lifecycle.create(s, OPENS, IntervalBoundSource.STAMPED, user());
+        Message published = message("NM-001", Status.PUBLISHED);
+        Message standing = message("NM-D01", Status.DRAFT);
+        Message withdrawn = message("NM-D02", Status.DRAFT);
+        titled(published, "da", "Drogden. Fyr slukket.");
+        titled(standing, "da", "Hesseloe. Boje inddraget.");
+        titled(withdrawn, "da", "Kattegat. Skydeoevelse.");
+        em.flush();
+        for (Message m : List.of(published, standing, withdrawn)) {
+            curation.exclude(i, m.getUid(), user(), "held over to the next edition");
+        }
+        curation.clear(i, withdrawn.getUid(), user(), "it belongs here after all");
+        em.flush();
+        Set<String> all = Set.of(published.getUid(), standing.getUid(), withdrawn.getUid());
+
+        readAsAUserOf(false);
+        IssueWorkbenchVo elsewhere = workbench.forIssue(i, "da", true);
+        assertEquals(Map.of(published.getUid(), "NM-001 Drogden. Fyr slukket."),
+                namedInTheHistory(elsewhere.getAudit(), all), "the history of a reader of another domain");
+        assertEquals(Map.of(published.getUid(), "NM-001 Drogden. Fyr slukket."),
+                namedInTheDecisions(elsewhere.getOverrides(), Set.of(published.getUid(), standing.getUid())),
+                "the decisions of a reader of another domain");
+        assertEquals(Map.of(published.getUid(), "NM-001 Drogden. Fyr slukket."),
+                namedInTheDecisions(memberList.standingDecisions(i, "da"),
+                        Set.of(published.getUid(), standing.getUid())),
+                "the list of decisions read by itself");
+
+        readAsAUserOf(true);
+        IssueWorkbenchVo own = workbench.forIssue(i, "da", true);
+        assertEquals(Map.of(published.getUid(), "NM-001 Drogden. Fyr slukket.",
+                        standing.getUid(), "NM-D01 Hesseloe. Boje inddraget.",
+                        withdrawn.getUid(), "NM-D02 Kattegat. Skydeoevelse."),
+                namedInTheHistory(own.getAudit(), all), "the history of a reader of the messages' domain");
+        assertEquals(Map.of(published.getUid(), "NM-001 Drogden. Fyr slukket.",
+                        standing.getUid(), "NM-D01 Hesseloe. Boje inddraget."),
+                namedInTheDecisions(own.getOverrides(), Set.of(published.getUid(), standing.getUid())),
+                "the decisions of a reader of the messages' domain");
+    }
+
+    /** The messages the curation lines name, by uid; every expected message has its line, named or not. */
+    private static Map<String, String> namedInTheHistory(List<IssueAuditEntryVo> trail, Set<String> expected) {
+        List<NamedMessageVo> messages = trail.stream().map(IssueAuditEntryVo::getMessage)
+                .filter(Objects::nonNull).toList();
+        assertEquals(expected, messages.stream().map(NamedMessageVo::messageUid).collect(Collectors.toSet()),
+                "a curation line lost its message's uid");
+        Map<String, String> named = new HashMap<>();
+        for (NamedMessageVo m : messages) {
+            if (m.messageId() != null || m.title() != null) {
+                named.put(m.messageUid(), m.messageId() + " " + m.title());
+            }
+        }
+        return named;
+    }
+
+    /** The messages the decisions name, by uid; every expected decision is listed, named or not. */
+    private static Map<String, String> namedInTheDecisions(List<IssueOverrideVo> decisions, Set<String> expected) {
+        assertEquals(expected, decisions.stream().map(IssueOverrideVo::getMessageUid).collect(Collectors.toSet()),
+                "a standing decision is not listed, so nobody can withdraw it");
+        Map<String, String> named = new HashMap<>();
+        for (IssueOverrideVo d : decisions) {
+            assertEquals("held over to the next edition", d.getReason());
+            if (d.getMessageId() != null || d.getTitle() != null) {
+                named.put(d.getMessageUid(), d.getMessageId() + " " + d.getTitle());
+            }
+        }
+        return named;
+    }
+
+    /**
+     * The overlap warning names the other issue as people do, and not by its id, and in the reader's language. FAILS
+     * for one of the two languages where the name is taken from whichever language row comes first.
+     */
+    @Test
+    @Transactional
+    public void theOverlapWarningNamesTheOtherIssue() {
+        PublicationSeries s = series();
+        Message shared = message("NM-001", Status.PUBLISHED);
+        PublicationIssue before = lifecycle.create(s, OPENS, IntervalBoundSource.STAMPED, user());
+        (before.getDescs().isEmpty() ? before.createDesc("da") : before.getDescs().getFirst())
+                .setName("EfS uge 45");
+        before.createDesc("en").setName("NtM week 45");
+        before.setStatus(IssueStatus.PUBLISHED);
+        Date close = new Date(OPENS.getTime() + 7 * DAY);
+        before.setCutoffStampedAt(close);
+        IssueMember printed = new IssueMember();
+        printed.setIssue(before);
+        printed.setMessageUid(shared.getUid());
+        printed.setSortIndex(0);
+        printed.setFrozenMainType(shared.getMainType().name());
+        printed.setFrozenType(shared.getType().name());
+        printed.setFrozenStatus(Status.PUBLISHED.name());
+        printed.setSource(MemberSource.CRITERIA);
+        em.persist(printed);
+        PublicationIssue next = lifecycle.create(s, close, IntervalBoundSource.STAMPED, user());
+        em.flush();
+        curation.include(next, shared.getUid(), user(), "printed again on purpose");
+        em.flush();
+
+        for (Map.Entry<String, String> name : Map.of("da", "EfS uge 45", "en", "NtM week 45").entrySet()) {
+            PublishCheckRowVo row = rowOf(workbench.forIssue(next, name.getKey(), true).getChecklist(),
+                    "OVERLAPPING_ISSUE");
+            assertFalse(row.isPassed(), "the shared message was not noticed");
+            assertEquals(name.getValue(), row.getDetailParams().get("issue"), "the name in " + name.getKey());
+            assertTrue(row.getDetail().contains(name.getValue()), row.getDetail());
+        }
     }
 
     /**
@@ -1643,7 +1791,7 @@ public class IssueWorkbenchITTest extends ITTest {
 
     /** The same, off a rail that has not been rendered yet. */
     private static PublishCheckRowVo rowOf(PublishChecklistService.Checklist rail, String code) {
-        return rowOf(PublishChecklistVo.of(rail), code);
+        return rowOf(PublishChecklistVo.of(rail, null), code);
     }
 
     /**
@@ -1671,7 +1819,7 @@ public class IssueWorkbenchITTest extends ITTest {
     }
 
     private static int memberCountOf(PublishChecklistService.Checklist rail) {
-        return memberCountOf(PublishChecklistVo.of(rail));
+        return memberCountOf(PublishChecklistVo.of(rail, null));
     }
 
     // ======================================================== a compilation
@@ -2051,5 +2199,60 @@ public class IssueWorkbenchITTest extends ITTest {
         assertNull(workbench.forIssue(i, "da", true).getSources(),
                 "a published weekly carries a sources panel; it compiled nothing, and an empty "
                         + "list there states that it did and found none");
+    }
+
+    /**
+     * Where an issue and the edition that replaced it share a cut-off, the next issue is compared with the edition.
+     *
+     * Asked twice, with each of the two rows written last in turn: which of two equal cut-offs the database returns
+     * first can follow from that.
+     */
+    @Test
+    @Transactional
+    public void theOverlapIsMeasuredAgainstTheEditionThatStandsAtTheCutoff() {
+        PublicationSeries s = series();
+        Date closed = new Date(OPENS.getTime() + 7 * DAY);
+        Message one = message("NM-001", Status.PUBLISHED, new Date(closed.getTime() + HOUR));
+        Message two = message("NM-002", Status.PUBLISHED, new Date(closed.getTime() + HOUR));
+
+        PublicationIssue replaced = lifecycle.create(s, OPENS, IntervalBoundSource.STAMPED, user());
+        released(replaced, closed, "The first one", one);
+        em.flush();
+        PublicationIssue edition = lifecycle.newEdition(replaced, null, user());
+        released(edition, closed, "The new edition", one, two);
+        PublicationIssue next = lifecycle.create(s, closed, IntervalBoundSource.STAMPED, user());
+        em.flush();
+
+        for (PublicationIssue writtenLast : List.of(replaced, edition, replaced)) {
+            em.createQuery("UPDATE PublicationIssue i SET i.retiredReason = :note WHERE i.id = :id")
+                    .setParameter("note", UUID.randomUUID().toString())
+                    .setParameter("id", writtenLast.getId())
+                    .executeUpdate();
+            PublishChecklistService.CheckRow row =
+                    checklist.compute(next, new Date(closed.getTime() + DAY), false, "da").rows().stream()
+                            .filter(r -> "OVERLAPPING_ISSUE".equals(r.code())).findFirst().orElseThrow();
+            assertEquals("OVERLAPPING_ISSUE.shared", row.detailCode());
+            assertEquals(Map.of("count", 2, "issue", "The new edition"), row.detailParams(),
+                    "'" + writtenLast.getDesc("da").getName() + "' written last");
+        }
+    }
+
+    /** Puts the issue where a release would: published at the cut-off, named, with these frozen members. */
+    private void released(PublicationIssue issue, Date cutoff, String name, Message... members) {
+        issue.setStatus(IssueStatus.PUBLISHED);
+        issue.setCutoffStampedAt(cutoff);
+        issue.getDesc("da").setName(name);
+        for (Message m : members) {
+            IssueMember member = new IssueMember();
+            member.setIssue(issue);
+            member.setMessageUid(m.getUid());
+            member.setSortIndex(0);
+            member.setSource(MemberSource.CRITERIA);
+            member.setFrozenShortId(m.getShortId());
+            member.setFrozenMainType(m.getMainType().name());
+            member.setFrozenType(m.getType().name());
+            member.setFrozenStatus(m.getStatus().name());
+            em.persist(member);
+        }
     }
 }

@@ -115,16 +115,48 @@ class UploadRefusalsImportRoundTripITTest extends ImportRoundTripSupport {
     }
 
     /**
-     * A file that is JSON but not the list the reader reads starts its job, and the job ends FAILED with a
+     * A file that cannot be the list an import reads is refused by each upload with 400, a sentence that names the
+     * file, and no job: one that is JSON of another shape, and one whose name does not end in ".json". Both used to
+     * be answered 200 "Started batch job", and the job then failed.
+     */
+    @Test
+    void aFileThatIsNoListOrNoJsonFileIsRefusedBeforeAJobStarts() {
+        record Case(String extension, String content, String reason) {
+        }
+        List<Case> cases = List.of(
+                new Case(".json", "{\"a\": 1}", "does not hold a list"),
+                new Case(".json", "[\"x\"]", "does not hold a list"),
+                new Case(".txt", "[]", "is not a .json file"));
+        Map<String, String> outcome = new LinkedHashMap<>();
+        Map<String, String> expected = new LinkedHashMap<>();
+        for (Upload u : UPLOADS) {
+            for (Case c : cases) {
+                String fileName = "it-nolist-" + unique() + c.extension();
+                long jobs = jobsStarted(u.job());
+                Response answer = upload(u.role(), u.path(), fileName, c.content().getBytes(StandardCharsets.UTF_8), Map.of());
+                String detail = answer.statusCode() == 400 ? answer.jsonPath().getString("detail") : answer.asString();
+                String key = u.job() + " " + c.extension() + " " + c.content();
+                outcome.put(key, answer.statusCode() + ", names the file " + detail.contains(fileName) + ", the reason "
+                        + detail.contains(c.reason()) + ", jobs started " + (jobsStarted(u.job()) - jobs));
+                expected.put(key, "400, names the file true, the reason true, jobs started 0");
+            }
+        }
+        assertEquals(expected, outcome, "the answer and the jobs started");
+    }
+
+    /**
+     * A list whose entries hold a value the reader cannot read starts its job, and the job ends FAILED with a
      * log that names the failure: how the job ended, and the step's exception ({@code BatchJobListener.afterJob}).
      * A job that completes gets no such line.
      */
     @Test
     void aJobThatFailsAfterItStartsSaysWhyInItsLog() {
-        byte[] file = "{\"a\": 1}".getBytes(StandardCharsets.UTF_8);
+        byte[] file = "[{\"active\": {\"a\": 1}}]".getBytes(StandardCharsets.UTF_8);
         Upload domains = UPLOADS.stream().filter(u -> u.job().equals("domain-import")).findFirst().orElseThrow();
         List<Upload> failing = new ArrayList<>(UPLOADS.subList(0, 3));
         failing.add(domains);
+        // Its check reads the entries before the job does, and leaves such a value to the job
+        failing.add(UPLOADS.stream().filter(u -> u.job().equals("category-import")).findFirst().orElseThrow());
         Map<String, String> outcome = new LinkedHashMap<>();
         Map<String, String> expected = new LinkedHashMap<>();
         for (Upload u : failing) {
@@ -135,7 +167,7 @@ class UploadRefusalsImportRoundTripITTest extends ImportRoundTripSupport {
                     + ", the step's exception " + log.contains("MismatchedInputException"));
             expected.put(u.job(), "FAILED, the log names the error, the job's end true, the step's exception true");
         }
-        assertEquals(expected, outcome, "the job's end and its log, for a file that is JSON of the wrong shape");
+        assertEquals(expected, outcome, "the job's end and its log, for a list with a value of the wrong kind");
 
         // A job that completes writes no end. Read on disk, as sizes before and after: a job's folder is named by its
         // job number, which starts again in each fresh database while NIORD_HOME is shared, so the folder may already

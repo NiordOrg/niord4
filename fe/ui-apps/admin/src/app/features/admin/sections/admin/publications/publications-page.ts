@@ -12,8 +12,9 @@ import {
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
-import { map, of } from 'rxjs';
+import { map, of, type Subscription } from 'rxjs';
 
+import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { ApiUrlResolver } from '../../../../../core/config/absolute-api-url';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
@@ -51,6 +52,8 @@ import {
 } from '../../../services/api/publication-series-api.service';
 import {
   OneOffApiService,
+  type OneOffDocument,
+  type OneOffLangText,
   type OneOffPublication,
 } from '../../../services/api/one-off-api.service';
 import {
@@ -62,7 +65,7 @@ import { IssueTimelineStrip, gapSpanText } from './issue-timeline';
 import { OneOffEditor, type OneOffEditorModel } from './one-off-editor';
 import { localizedNames, matchesFilter } from './publication-filter';
 import { PublicationListFilter } from './publication-list-filter';
-import { publicationErrorKey } from './publication-errors';
+import { publicationErrorKey, refusedAsBehind } from './publication-errors';
 import { availabilityKey, seriesBadgeClass, seriesStatusKey } from './publication-status';
 import {
   oneOffStatus,
@@ -71,13 +74,18 @@ import {
   publicationVisibility,
   type PublicationVisibility,
 } from './publication-visibility';
-import { PublicationSeriesEditor, type SeriesEditorModel } from './series-editor';
+import { PublicationSeriesEditor, type SeriesEditorModel, type SeriesSaved } from './series-editor';
 import { PublicationsFacade } from './publications.facade';
 import { PublicationReasonDialog } from './reason-dialog';
 import { SeriesDetail } from './series-detail';
 import { PublicationTransferTargets } from './transfer-owner';
 import { PublicationTransferDialog, type TransferOwnerDecision } from './transfer-owner-dialog';
 import { opensWithTicket } from './unreleased-document';
+
+/** One language's value, `''` where it has none. */
+function valueIn(values: readonly OneOffLangText[], lang: string | undefined): string {
+  return values.find((entry) => entry.lang === lang)?.value ?? '';
+}
 
 /**
  * An address, shortened to the two parts that identify the document.
@@ -178,6 +186,12 @@ export class PublicationsPage {
   private readonly downloads = inject(TicketedDownloadService);
   private readonly domainFacade = inject(DomainFacade);
   private readonly transferTargets = inject(PublicationTransferTargets);
+  private readonly isSysadmin = inject(AuthFacade).hasRole('sysadmin');
+
+  /** The import job's page, for those it opens for: it is in Sysadmin, which refuses everybody else. */
+  protected readonly importJobLink = computed(() =>
+    this.isSysadmin() ? '/sysadmin/batch/publication-series-import' : undefined,
+  );
 
   /**
    * The series the address names, read live rather than once on entry.
@@ -263,8 +277,12 @@ export class PublicationsPage {
    */
   protected readonly oneOffMounted = signal(false);
 
+  /** The template being read for a new series or a copy: the editor asked for last is the one that opens. */
+  private templateRead: Subscription | undefined;
+
   /** Create the one-off editor if need be, and open it on `model`. */
   private showOneOffEditor(model: OneOffEditorModel): void {
+    this.templateRead?.unsubscribe();
     this.oneOffMounted.set(true);
     this.oneOffModel.set(model);
   }
@@ -448,6 +466,13 @@ export class PublicationsPage {
     );
   });
 
+  /** Whether the filter leaves nothing in any group, which is what a line about the whole page may say. */
+  protected readonly nothingMatches = computed(() => {
+    const oneOffs = this.filteredOneOffs().length;
+    const retired = this.retired().length;
+    return this.cadenced().length + oneOffs + retired === 0;
+  });
+
   /**
    * How the one-off table is ordered: the server's order, or by period start.
    *
@@ -493,6 +518,7 @@ export class PublicationsPage {
             issueStatus: publication.issueStatus,
             publicFrom: publication.publicFrom,
             publicTo: publication.publicTo,
+            publishedAt: publication.publishedAt,
             categoryPublish: publication.categoryPublish,
             now,
           },
@@ -549,8 +575,13 @@ export class PublicationsPage {
    * own request is in flight.
    */
   protected select(series: PublicationSeries): void {
+    // From another series' page the new one is a sibling, from the list it is below.
+    const up = this.routedSeriesId() === undefined ? [] : ['..'];
     this.selectedSeriesId.set(series.seriesId);
-    void this.router.navigate([series.seriesId], { relativeTo: this.route, state: { series } });
+    void this.router.navigate([...up, series.seriesId], {
+      relativeTo: this.route,
+      state: { series },
+    });
   }
 
   /**
@@ -824,18 +855,32 @@ export class PublicationsPage {
   }
 
   /**
-   * What the cell READS as: the address, or the uploaded file's name.
+   * The language whose document the cell shows: the reader's own where it has
+   * one, otherwise the first that has.
+   *
+   * Name, address and glyph are all this one language's, because a publication
+   * can be a link in one language and a file in another.
+   */
+  private oneOffDocument(publication: OneOffPublication): OneOffDocument | undefined {
+    const active = this.language.selectedLanguage();
+    const given = publication.documents.filter((document) => document.servedBy);
+    return given.find((document) => document.lang === active) ?? given[0];
+  }
+
+  /**
+   * What the cell READS as: the address of a link, or the file's name.
    *
    * Falls back to the address where a stored document has no file name of its
    * own, so a row that plainly HAS something behind it is never drawn as the
    * dash that means there is nothing.
    */
   protected oneOffTarget(publication: OneOffPublication): string {
-    const from =
-      publication.series.contentMode === 'EXTERNAL_LINK'
-        ? publication.links
-        : publication.fileNames;
-    return this.inReadersLanguage(from) || this.oneOffAddress(publication);
+    const document = this.oneOffDocument(publication);
+    const name =
+      document?.servedBy === 'FILE'
+        ? valueIn(publication.fileNames, document.fileHeldBy ?? document.lang)
+        : '';
+    return name || this.oneOffAddress(publication);
   }
 
   /**
@@ -856,7 +901,7 @@ export class PublicationsPage {
   /**
    * Where the cell POINTS: the address the publication is actually fetched from.
    *
-   * Read off the row's addresses whatever the content mode, because a stored
+   * Read off the row's address whatever the content mode, because a stored
    * document is served over an address too — the row carries the repository URL
    * beside the file name, and it is the same one the publication's own screen
    * offers. `''` where the row carries none, which is the one case the file is
@@ -867,12 +912,17 @@ export class PublicationsPage {
    * answers it — an external link, which already names its host, is untouched.
    */
   protected oneOffAddress(publication: OneOffPublication): string {
-    return this.apiUrls.absoluteApiUrl(this.inReadersLanguage(publication.links));
+    return this.apiUrls.absoluteApiUrl(this.oneOffStoredAddress(publication));
+  }
+
+  /** That address as the server reports it. */
+  private oneOffStoredAddress(publication: OneOffPublication): string {
+    return valueIn(publication.links, this.oneOffDocument(publication)?.lang);
   }
 
   /** Whether the row's document is one that is not released, so its address needs a sign-in. */
   protected oneOffOpensWithTicket(publication: OneOffPublication): boolean {
-    return opensWithTicket(publication.issueStatus, this.inReadersLanguage(publication.links));
+    return opensWithTicket(publication.issueStatus, this.oneOffStoredAddress(publication));
   }
 
   /** Open the document of an issue that is not released: in a new tab, as this user. */
@@ -882,24 +932,7 @@ export class PublicationsPage {
 
   /** Whether the thing behind the row is an address of its own, for the glyph. */
   protected oneOffIsLink(publication: OneOffPublication): boolean {
-    return (
-      publication.series.contentMode === 'EXTERNAL_LINK' && this.oneOffTarget(publication) !== ''
-    );
-  }
-
-  /**
-   * One language's value, falling back to whatever the row has.
-   *
-   * A publication carrying a file only in Danish is still a publication, and an
-   * empty cell is indistinguishable from a row that failed to load.
-   */
-  private inReadersLanguage(values: readonly { lang: string; value: string | null }[]): string {
-    const active = this.language.selectedLanguage();
-    return (
-      values.find((v) => v.lang === active && v.value)?.value ??
-      values.find((v) => v.value)?.value ??
-      ''
-    );
+    return this.oneOffDocument(publication)?.servedBy === 'LINK';
   }
 
   /** Edit one from its row. */
@@ -968,6 +1001,23 @@ export class PublicationsPage {
     this.facade.refresh();
   }
 
+  /**
+   * Read the one-off table again when a refusal says this page is behind.
+   *
+   * The dialog that was refused stays open over the new row, so pressing again
+   * sends the revision just read.
+   */
+  private rereadOneOffsIfBehind(response: unknown): void {
+    if (refusedAsBehind(response)) {
+      this.refreshOneOffs.update((tick) => tick + 1);
+    }
+  }
+
+  /** The row as the table holds it now, or as it was opened where the table has it no longer. */
+  private currentOneOff(opened: OneOffPublication | undefined): OneOffPublication | undefined {
+    return this.oneOffs().find((row) => row.series.seriesId === opened?.series.seriesId) ?? opened;
+  }
+
   // ----------------------------------------------- moving a one-off's owner
 
   /** The publication being moved. `undefined` = the dialog is closed. */
@@ -996,7 +1046,8 @@ export class PublicationsPage {
    * this screen deciding to drop a row the server may not have moved.
    */
   protected submitTransfer(decision: TransferOwnerDecision): void {
-    const publication = this.transferTarget();
+    const target = this.transferTarget();
+    const publication = this.currentOneOff(target);
     if (!publication || this.transferWorking()) {
       return;
     }
@@ -1013,19 +1064,27 @@ export class PublicationsPage {
       .subscribe({
         next: () => {
           this.transferWorking.set(false);
-          this.transferDialogOpen.set(false);
+          // The dialog can have been opened for another publication since.
+          if (this.transferTarget() === target) {
+            this.transferDialogOpen.set(false);
+          }
           this.notifications.success('admin.publications.transfer.done');
           this.onOneOffSaved();
         },
         error: (response: unknown) => {
           this.transferWorking.set(false);
-          const key = publicationErrorKey(response, 'admin.publications.transfer.failed');
-          this.transferErrorKey.set(
-            key === 'admin.publications.transfer.failed' && this.isForbidden(response)
+          const refusal = publicationErrorKey(response, 'admin.publications.transfer.failed');
+          const key =
+            refusal === 'admin.publications.transfer.failed' && this.isForbidden(response)
               ? 'admin.publications.transfer.notInDomain'
-              : key,
-          );
-          this.transferErrorDetail.set(this.serverMessage(response));
+              : refusal;
+          if (this.transferTarget() === target) {
+            this.transferErrorKey.set(key);
+            this.transferErrorDetail.set(this.serverMessage(response));
+          } else {
+            this.notifications.error(key);
+          }
+          this.rereadOneOffsIfBehind(response);
         },
       });
   }
@@ -1063,7 +1122,8 @@ export class PublicationsPage {
    * acts on the status alone and is version-checked against the issue.
    */
   protected submitWithdraw(reason: string): void {
-    const publication = this.withdrawTarget();
+    const target = this.withdrawTarget();
+    const publication = this.currentOneOff(target);
     const publicId = publication?.issuePublicId;
     if (!publication || !publicId || this.withdrawWorking()) {
       return;
@@ -1074,15 +1134,22 @@ export class PublicationsPage {
     this.api.retireIssue(publicId, reason, publication.issueVersion).subscribe({
       next: () => {
         this.withdrawWorking.set(false);
-        this.withdrawDialogOpen.set(false);
+        // The dialog can have been opened for another publication since.
+        if (this.withdrawTarget() === target) {
+          this.withdrawDialogOpen.set(false);
+        }
         this.notifications.success('admin.publications.oneOff.toast.saved');
         this.onOneOffSaved();
       },
       error: (response: unknown) => {
         this.withdrawWorking.set(false);
-        this.withdrawErrorKey.set(
-          publicationErrorKey(response, 'admin.publications.oneOff.toast.saveError'),
-        );
+        const key = publicationErrorKey(response, 'admin.publications.oneOff.toast.saveError');
+        if (this.withdrawTarget() === target) {
+          this.withdrawErrorKey.set(key);
+        } else {
+          this.notifications.error(key);
+        }
+        this.rereadOneOffsIfBehind(response);
       },
     });
   }
@@ -1158,6 +1225,7 @@ export class PublicationsPage {
 
   /** Create the series editor if need be, and open it on `model`. */
   private showSeriesEditor(model: SeriesEditorModel): void {
+    this.templateRead?.unsubscribe();
     this.editorMounted.set(true);
     this.editorModel.set(model);
   }
@@ -1199,7 +1267,8 @@ export class PublicationsPage {
   }
 
   private openCreateEditor(seed?: (series: PublicationSeries) => PublicationSeries): void {
-    this.api.newSeriesTemplate().subscribe({
+    this.templateRead?.unsubscribe();
+    this.templateRead = this.api.newSeriesTemplate().subscribe({
       next: (series) =>
         this.showSeriesEditor({ mode: 'add', series: seed ? seed(series) : series }),
       error: () => this.notifications.error('admin.publications.toast.templateError'),
@@ -1215,13 +1284,20 @@ export class PublicationsPage {
    */
   protected readonly seriesRefreshTick = signal(0);
 
-  protected onSeriesSaved(series: PublicationSeries): void {
-    this.editorModel.set(undefined);
+  /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
+  protected onSeriesSaved({ opened, series }: SeriesSaved): void {
+    const open = this.editorModel() === opened;
+    if (open) {
+      this.editorModel.set(undefined);
+    }
     this.facade.refresh();
-    // A newly created series is worth landing on: the next thing an admin does
-    // is give it its first issue, and that lives on the detail screen.
-    if (this.selectedSeriesId() === undefined) {
-      this.select(series);
+    // A newly created series is worth landing on, a copy as well as a blank one:
+    // the next thing an admin does is give it its first issue, and that lives on
+    // the detail screen. Not once its drawer was closed: the reader has moved on.
+    if (opened.mode === 'add') {
+      if (open) {
+        this.select(series);
+      }
       return;
     }
     this.seriesRefreshTick.update((tick) => tick + 1);
@@ -1279,7 +1355,8 @@ export class PublicationsPage {
    * put a second answer beside the one the save is validated against.
    */
   protected copySeries(seriesId: string): void {
-    this.api.copySeriesTemplate(seriesId).subscribe({
+    this.templateRead?.unsubscribe();
+    this.templateRead = this.api.copySeriesTemplate(seriesId).subscribe({
       next: (series) => this.showSeriesEditor({ mode: 'add', series }),
       error: () => this.notifications.error('admin.publications.toast.copyError'),
     });

@@ -23,7 +23,11 @@ import { provideTestTransloco } from '../../../../shared/testing/transloco-testi
 import { MessagePrintSettings } from '../../components/message-print-settings/message-print-settings';
 import { PrintSettingsStorageService } from '../../services/print-settings-storage.service';
 import { MessagePrintDialog } from './message-print-dialog';
-import { MessagePrintDialogService, type PrintRequest } from './message-print-dialog.service';
+import {
+  MESSAGE_PRINT_LIMIT,
+  MessagePrintDialogService,
+  type PrintRequest,
+} from './message-print-dialog.service';
 
 @Component({ selector: 'app-message-print-settings', template: '' })
 class StubPrintSettings {
@@ -203,7 +207,42 @@ describe('MessagePrintDialog', () => {
   });
 });
 
+describe('MessagePrintDialog: a list longer than one PDF holds', () => {
+  const notice = () =>
+    document.querySelector('[data-testid="print-truncated"]')?.textContent?.trim();
+
+  it('says before printing that the PDF holds only the first messages', async () => {
+    const { fixture, service } = await setup({ english: true });
+    service.open({ totalMessageNo: 2500, list: true }).subscribe();
+    await fixture.whenStable();
+
+    expect(notice()).toBe(
+      'The PDF will hold the first 1,000 of the 2,500 messages. Narrow the search, or select fewer messages, to print the rest.',
+    );
+  });
+
+  it('says nothing when all the messages fit', async () => {
+    const { fixture, service } = await setup({ english: true });
+    service.open({ totalMessageNo: MESSAGE_PRINT_LIMIT, list: true }).subscribe();
+    await fixture.whenStable();
+
+    expect(headerText()).toBe('Print 1,000 messages');
+    expect(notice()).toBeUndefined();
+  });
+});
+
 describe('MessagePrintDialog: the English header', () => {
+  it('names one message in the singular, and more in the plural', async () => {
+    const { fixture, service } = await setup({ english: true });
+    service.open({ totalMessageNo: 1, list: false }).subscribe();
+    await fixture.whenStable();
+    expect(headerText()).toBe('Print 1 message');
+
+    service.open({ totalMessageNo: 2, list: true }).subscribe();
+    await fixture.whenStable();
+    expect(headerText()).toBe('Print 2 messages');
+  });
+
   it('reads "Test print of" and the report name for a test print', async () => {
     const { fixture, service } = await setup({ english: true });
     service

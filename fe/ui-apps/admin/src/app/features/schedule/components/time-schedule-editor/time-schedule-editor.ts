@@ -1,8 +1,19 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { TranslocoPipe, translateSignal } from '@jsverse/transloco';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
+import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 
+import { refusalReason } from '../../../../shared/api/refusal-reason';
 import { Icon } from '../../../../shared/icons/icon';
 import { TimeField } from '../../../../shared/forms/time-field/time-field';
+import { LocaleFormatService } from '../../../../core/main-shell/services/locale-format.service';
 import { DomainService } from '../../../../core/domain/services/domain.service';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { DiscardConfirmService } from '../../../../shared/services/discard-confirm.service';
@@ -12,9 +23,11 @@ import {
   wallClockToInstant,
   zonedWallClockAsLocalDate,
 } from '../../../../shared/utils/zoned-date';
+import type { AreaRef } from '../../../messages/models/messages-filter-params.model';
 import type { FiringAreaPeriods, FiringPeriod } from '../../models/firing-area-periods.model';
 import { ScheduleApiService } from '../../services/api/schedule-api.service';
 import { FiringPeriodFormatter } from '../../services/firing-period-formatter';
+import { type OpenPeriodRow, OpenPeriodRows } from '../../services/open-period-rows';
 
 /**
  * A draft interval while editing — the time-only pickers bind to Date values. A row seeded from a
@@ -68,6 +81,13 @@ let nextEditorId = 0;
  * deletes a period of the day that the save leaves out only when it is one of those, so a period
  * another tab added after this one loaded the day is kept.
  *
+ * **New search results.** While the row is open, a new result of the day (the name filter was typed
+ * in) changes nothing in it; its periods are shown once the row is closed without a save. The page
+ * closes the open rows itself, after its question, before it shows another day or other areas:
+ * the editor enters itself in {@link OpenPeriodRows} while it is open.
+ *
+ * **While a save runs** the rows it saves are locked, and a refused save shows the backend's reason.
+ *
  * **Order.** A row that does not end after it starts is flagged inline and Save is held back; this
  * includes a period stored backwards by the editor before that check existed, which is flagged the
  * moment its day is opened. The backend refuses such a period too. Such a stored row's line names
@@ -92,15 +112,22 @@ let nextEditorId = 0;
 export class TimeScheduleEditor {
   private readonly api = inject(ScheduleApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly transloco = inject(TranslocoService);
+  private readonly localeFormat = inject(LocaleFormatService);
   private readonly formatter = inject(FiringPeriodFormatter);
   private readonly domain = inject(DomainService);
   private readonly discardConfirm = inject(DiscardConfirmService);
+  private readonly openRows = inject(OpenPeriodRows);
 
   readonly firingAreaPeriods = input.required<FiringAreaPeriods>();
   readonly date = input.required<Date>();
+  /** The row still shows the periods of the day before `date`: it cannot be opened yet. */
+  readonly dayLoading = input(false);
 
   protected readonly editing = signal(false);
-  protected readonly saving = signal(false);
+  /** The rows of the edit whose save runs, as it opened with them ({@link seededDraft}). */
+  private readonly savingEdit = signal<readonly DraftInterval[] | undefined>(undefined);
+  protected readonly saving = computed(() => this.savingEdit() !== undefined);
   protected readonly periods = signal<readonly FiringPeriod[]>([]);
   /**
    * The ids of the periods this editor loaded: the row's search result, or the answer of its last
@@ -112,9 +139,18 @@ export class TimeScheduleEditor {
       .map((p) => p.id)
       .filter((id): id is number => typeof id === 'number'),
   );
+  /** The periods of a search result that came while the row was open. */
+  private newerPeriods: readonly FiringPeriod[] | undefined;
+  /** This editor's entry among the page's open rows, while it is open. */
+  private openRow: OpenPeriodRow | undefined;
   protected readonly draft = signal<readonly DraftInterval[]>([]);
   /** The rows the edit opened with. */
   private readonly seededDraft = signal<readonly DraftInterval[]>([]);
+  /**
+   * The open rows are being saved: they take no changes, because the answer closes them. Rows that
+   * were opened after an earlier edit was given up during its save are not the ones being saved.
+   */
+  protected readonly locked = computed(() => this.savingEdit() === this.seededDraft());
   /**
    * The rows differ in substance from the ones the edit opened with: a row with a time was added
    * or taken out, or a row shows another time. A new row with no time carries nothing (a save
@@ -126,8 +162,16 @@ export class TimeScheduleEditor {
     return draft.length !== seeded.length || draft.some((row, i) => !sameRow(row, seeded[i]));
   });
 
-  /** The zone the entered times are read and written in. */
-  protected readonly timeZone = computed(() => this.domain.sessionDomain()?.timeZone);
+  /** The zone the open row was filled in, while it is open. */
+  private readonly editZone = signal<string | undefined>(undefined);
+  /**
+   * The zone the entered times are read and written in. An open row keeps the one it was opened
+   * in: the domains are read again while the page is open (after a change of language, say), and
+   * the domain's zone may be another by then.
+   */
+  protected readonly timeZone = computed(
+    () => this.editZone() ?? this.domain.sessionDomain()?.timeZone,
+  );
   /** No zone to resolve a typed clock against — the edit and save actions stay closed. */
   protected readonly zoneMissing = computed(() => !this.timeZone());
   protected readonly noTimeZoneLabel = translateSignal('common.dateTime.noTimeZone');
@@ -169,15 +213,19 @@ export class TimeScheduleEditor {
   protected readonly errorIdPrefix = `firing-period-error-${nextEditorId++}`;
 
   constructor() {
-    // When the row's source object changes (a new search result), exit edit and
-    // show the fresh server periods.
+    // When the row's source object changes (a new search result), show the fresh server
+    // periods; an open row keeps what was typed and takes them when it is closed.
     effect(() => {
       const fap = this.firingAreaPeriods();
       untracked(() => {
-        this.closeEditor();
-        this.periods.set(fap.firingPeriods);
+        if (this.editing()) {
+          this.newerPeriods = fap.firingPeriods;
+        } else {
+          this.periods.set(fap.firingPeriods);
+        }
       });
     });
+    inject(DestroyRef).onDestroy(() => this.leaveOpenRows());
   }
 
   protected formatPeriod(period: FiringPeriod): string {
@@ -191,7 +239,7 @@ export class TimeScheduleEditor {
 
   protected startEdit(): void {
     const zone = this.timeZone();
-    if (!zone) return;
+    if (!zone || this.dayLoading()) return;
     const dayStart = wallClockToInstant(this.date(), 0, 0, 0, zone).getTime();
     const seed = this.periods().map((p): DraftInterval => {
       const row: DraftInterval = {
@@ -204,7 +252,19 @@ export class TimeScheduleEditor {
     const rows = seed.length > 0 ? seed : [{ from: null, to: null }];
     this.draft.set(rows);
     this.seededDraft.set(rows);
+    this.editZone.set(zone);
     this.editing.set(true);
+    this.openRow = {
+      areaId: this.firingAreaPeriods().area.id,
+      changed: () => this.draftChanged(),
+      close: () => this.closeEditor(),
+    };
+    this.openRows.add(this.openRow);
+  }
+
+  private leaveOpenRows(): void {
+    if (this.openRow) this.openRows.remove(this.openRow);
+    this.openRow = undefined;
   }
 
   protected addInterval(): void {
@@ -239,6 +299,10 @@ export class TimeScheduleEditor {
   }
 
   private closeEditor(): void {
+    this.leaveOpenRows();
+    if (this.newerPeriods) this.periods.set(this.newerPeriods);
+    this.newerPeriods = undefined;
+    this.editZone.set(undefined);
     this.editing.set(false);
     this.draft.set([]);
     this.seededDraft.set([]);
@@ -262,19 +326,41 @@ export class TimeScheduleEditor {
       // a period another tab added after this one loaded.
       loadedPeriodIds: this.loadedPeriodIds(),
     };
-    this.saving.set(true);
+    const edit = this.seededDraft();
+    this.savingEdit.set(edit);
     this.api.updateFiringAreaPeriods(payload, date.valueOf()).subscribe({
       next: (saved) => {
-        this.periods.set(saved.firingPeriods);
-        this.saving.set(false);
+        this.savingEdit.set(undefined);
+        this.openRows.saved();
+        // The row was given up while the save ran, and the page is on another day.
+        if (date.valueOf() !== this.date().valueOf()) return;
+        this.newerPeriods = saved.firingPeriods;
+        // Given up and opened again meanwhile: what is typed there now is not what was saved.
+        if (this.editing() && this.seededDraft() !== edit) return;
         this.closeEditor();
       },
-      error: () => {
+      error: (error: unknown) => {
         // The editor stays open with the rows as typed, so a failed save can be tried again.
-        this.notifications.error('schedule.toast.periodsError');
-        this.saving.set(false);
+        this.savingEdit.set(undefined);
+        const detail = refusalReason(error);
+        const notice =
+          detail === undefined
+            ? this.transloco.translate('schedule.toast.periodsError')
+            : this.transloco.translate('schedule.toast.periodsRefused', { detail });
+        // Always named: the page holds many rows, and may have gone on to another day.
+        this.notifications.error('admin.shell.aboutEntry', {
+          entry: this.areaAndDay(payload.area, date, zone),
+          notice,
+        });
       },
     });
+  }
+
+  /** The area's name and the day, as the page writes a date. */
+  private areaAndDay(area: AreaRef, date: Date, zone: string): string {
+    const noon = wallClockToInstant(date, 12, 0, 0, zone);
+    const day = this.localeFormat.formatDate(noon, { timeZone: zone });
+    return [area.descs?.[0]?.name, day].filter(Boolean).join(', ');
   }
 }
 

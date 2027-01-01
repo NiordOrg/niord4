@@ -16,11 +16,18 @@
       the sentence rather than around it: which words those are is a fact about
       each language's word order, so it cannot be applied from the template.
     -->
-    <p
-      class="text-sm text-fg"
-      data-testid="publish-summary"
-      [innerHTML]="summaryKey() | transloco: summaryParams()"
-    ></p>
+    <div class="flex flex-col gap-1 text-sm text-fg">
+      <p data-testid="publish-summary" [innerHTML]="summaryKey() | transloco: summaryParams()"></p>
+      @if (nextIssueName(); as next) {
+        <p data-testid="publish-next">
+          {{ 'admin.publications.publish.nextIssue' | transloco: { next } }}
+        </p>
+      }
+      <!-- Said apart: a release uses an uploaded file as it is, and one issue can hold both kinds. -->
+      @if (documentKey(); as key) {
+        <p data-testid="publish-document">{{ key | transloco }}</p>
+      }
+    </div>
 
     <!--
       The warnings, ticked one by one. Not a gate on the button: the checklist was

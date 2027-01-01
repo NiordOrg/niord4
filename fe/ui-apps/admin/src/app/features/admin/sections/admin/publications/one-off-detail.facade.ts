@@ -22,7 +22,22 @@ import {
   type PublicationIssue,
 } from '../../../services/api/publication-series-api.service';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
-import { publicationErrorKey, seriesNotFound } from './publication-errors';
+import {
+  ISSUE_BUSY,
+  ISSUE_NOT_OPEN,
+  RELEASE_UNANSWERED,
+  RELEASE_UNANSWERED_NOT_READ,
+  gotNoAnswer,
+  publicationErrorCode,
+  publicationErrorKey,
+  publicationErrorParams,
+  publicationFieldErrors,
+  refusedAsBehind,
+  SERIES_INVALID,
+  STALE_VERSION,
+  seriesNotFound,
+  type PublicationFieldError,
+} from './publication-errors';
 import { ownerVerdict } from './series-rules';
 
 interface OneOffDetailState {
@@ -35,6 +50,15 @@ interface OneOffDetailState {
   /** The read failed because the publication is not there: a 404 with SERIES_NOT_FOUND. */
   readonly notFound?: boolean;
 }
+
+const PUBLISH_FAILED_KEY = 'admin.publications.oneOff.detail.publishFailed';
+
+/** What a second release is refused with once the first one has gone through, or while it still runs. */
+const REFUSED_AFTER_RELEASE: readonly (string | undefined)[] = [
+  STALE_VERSION,
+  ISSUE_NOT_OPEN,
+  ISSUE_BUSY,
+];
 
 const INITIAL: OneOffDetailState = { audit: [], loading: true, error: false };
 const IDLE: OneOffDetailState = { audit: [], loading: false, error: false };
@@ -149,7 +173,39 @@ export class OneOffDetailFacade {
 
   /** A refused write, as a translation key. Cleared by the next attempt. */
   private readonly failure = signal<string | undefined>(undefined);
-  readonly errorKey = computed(() => this.failure());
+  /**
+   * A release from this page that got no answer.
+   *
+   * Cleared by the next attempt, unless that is a release refused with one of {@link REFUSED_AFTER_RELEASE}: the
+   * unanswered one can be the very reason, so `refusal` waits for the read that tells.
+   */
+  private readonly releaseUnanswered = signal<{ readonly refusal?: string } | undefined>(undefined);
+  /**
+   * That sentence, or the one for a release that got no answer.
+   *
+   * The publication read again after it tells what became of the release: published, and there is nothing left to
+   * say; still open, and it is not known whether the request arrived. Where a second release was refused meanwhile,
+   * a publication that is still open is told that refusal instead.
+   */
+  readonly errorKey = computed(() => {
+    const { issue, loading, error } = this.state();
+    const unanswered = this.releaseUnanswered();
+    if (!unanswered) {
+      return this.failure();
+    }
+    if (loading || (issue && issue.status !== 'OPEN')) {
+      return undefined;
+    }
+    const code = error ? RELEASE_UNANSWERED_NOT_READ : (unanswered.refusal ?? RELEASE_UNANSWERED);
+    return publicationErrorKey({ error: { code } }, PUBLISH_FAILED_KEY);
+  });
+  private readonly failureDetails = signal<Readonly<Record<string, unknown>>>({});
+  /** The values that sentence takes. */
+  readonly errorParams = this.failureDetails.asReadonly();
+
+  /** The rules a refused write named: a release asks what a draft was allowed to leave out. */
+  private readonly rules = signal<readonly PublicationFieldError[]>([]);
+  readonly failedRules = this.rules.asReadonly();
 
   /**
    * The server's instant of the last release made from this page, epoch ms.
@@ -164,7 +220,7 @@ export class OneOffDetailFacade {
   readonly releasedAt = this.lastRelease.asReadonly();
 
   load(seriesId: string): void {
-    this.failure.set(undefined);
+    this.clearFailure();
     if (seriesId !== this.seriesId()) {
       this.lastRelease.set(undefined);
     }
@@ -172,8 +228,14 @@ export class OneOffDetailFacade {
   }
 
   refresh(): void {
-    this.failure.set(undefined);
+    this.clearFailure();
     this.refreshTick.update((tick) => tick + 1);
+  }
+
+  private clearFailure(): void {
+    this.failure.set(undefined);
+    this.releaseUnanswered.set(undefined);
+    this.rules.set([]);
   }
 
   /**
@@ -192,6 +254,18 @@ export class OneOffDetailFacade {
     this.run(
       this.api.uploadIssueFile(publicId, lang, file, this.issue()?.version),
       'admin.publications.oneOff.detail.uploadFailed',
+    );
+  }
+
+  /** Take the file filed under one language out of a draft, for every language that shares it. */
+  clearFile(lang: string): void {
+    const publicId = this.publication()?.issuePublicId;
+    if (!publicId || this.busy()) {
+      return;
+    }
+    this.run(
+      this.api.clearIssueFile(publicId, lang, this.issue()?.version),
+      'admin.publications.oneOff.detail.statusFailed',
     );
   }
 
@@ -271,7 +345,7 @@ export class OneOffDetailFacade {
           version: publication.issueVersion ?? this.issue()?.version,
         })
         .pipe(tap((result) => this.lastRelease.set(result.stampedAt))),
-      'admin.publications.oneOff.detail.publishFailed',
+      PUBLISH_FAILED_KEY,
       onDone,
     );
   }
@@ -325,9 +399,31 @@ export class OneOffDetailFacade {
     );
   }
 
+  /**
+   * Send one write, and read the publication again after it.
+   *
+   * After a refusal too, where the refusal says the page is behind, so the next
+   * attempt carries the revision the server will accept. The refusal stays on the
+   * screen: an out-of-date revision is answered with a sentence that says the
+   * publication was read again, and work already running with one that says to
+   * wait for it to finish.
+   *
+   * A refusal by the publication's rules is a save's code, and its shared sentence
+   * says a save failed. Nothing is saved from this page, so the action's own
+   * sentence is said instead, with the rules beside it.
+   *
+   * A release that got no answer may have been carried out all the same, so it is
+   * not called a failure: the publication read again says what became of it. The
+   * same goes for a second release that is refused because of the first one.
+   */
   private run(call: Observable<unknown>, fallbackKey: string, onDone?: () => void): void {
+    const releasing = fallbackKey === PUBLISH_FAILED_KEY;
+    const unanswered = this.releaseUnanswered();
+    // Refused as out of date and still open, the publication was moved on by somebody else: the unanswered release
+    // can no longer succeed.
+    const undecided = releasing && unanswered && unanswered.refusal !== STALE_VERSION;
     this.busy.set(true);
-    this.failure.set(undefined);
+    this.clearFailure();
     call.subscribe({
       next: () => {
         this.busy.set(false);
@@ -336,7 +432,20 @@ export class OneOffDetailFacade {
       },
       error: (response: unknown) => {
         this.busy.set(false);
-        this.failure.set(publicationErrorKey(response, fallbackKey));
+        const code = publicationErrorCode(response);
+        const unknown = releasing && gotNoAnswer(response);
+        if (unknown || (undecided && REFUSED_AFTER_RELEASE.includes(code))) {
+          this.releaseUnanswered.set({ refusal: unknown ? undefined : code });
+          this.refreshTick.update((tick) => tick + 1);
+          return;
+        }
+        const byRules = code === SERIES_INVALID;
+        this.failure.set(byRules ? fallbackKey : publicationErrorKey(response, fallbackKey));
+        this.failureDetails.set(publicationErrorParams(response));
+        this.rules.set(byRules ? publicationFieldErrors(response) : []);
+        if (refusedAsBehind(response)) {
+          this.refreshTick.update((tick) => tick + 1);
+        }
       },
     });
   }

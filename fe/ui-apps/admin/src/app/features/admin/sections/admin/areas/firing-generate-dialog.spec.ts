@@ -25,11 +25,11 @@ const GENERATE = 'admin.areas.firing.generate';
 
 /**
  * 150 tags in name order. The tags endpoint returns at most 100 rows unless asked for
- * another limit (MessageTagRestService.searchTags), so "Range 120" is never in a list
- * fetched without a name. "Range 140" is locked: the generator adds messages to a
+ * another limit (MessageTagRestService.searchTags), so "Range 120" is in a list fetched
+ * without a name only when the field asks for more. "Range 140" is locked: the generator adds messages to a
  * locked tag as to any other, and the dialog always offered locked tags.
  */
-const CATALOG: readonly MessageTag[] = Array.from({ length: 150 }, (_, i) => {
+const CATALOG: MessageTag[] = Array.from({ length: 150 }, (_, i) => {
   const n = String(i).padStart(3, '0');
   return { tagId: `t${n}`, name: `Range ${n}`, type: 'DOMAIN', messageCount: 0, locked: i === 140 };
 });
@@ -127,13 +127,12 @@ describe('FiringGenerateDialog: the message tag', () => {
     document.querySelectorAll('.cdk-overlay-container').forEach((c) => (c.innerHTML = ''));
   });
 
-  it('a tag that sorts after the 100th is found by typing and is sent with the series', async () => {
+  it('a tag that sorts after the 100th is listed, found by typing and sent with the series', async () => {
     const { fixture, api } = setup();
     await open(fixture);
     await openPicker(fixture);
-    // The list fetched without a name stops at the 100th tag.
-    expect(tagRows()).toHaveLength(100);
-    expect(tagRows()).not.toContain('Range 120');
+    expect(tagRows()).toHaveLength(150);
+    expect(tagRows()).toContain('Range 120');
 
     await typeSearch(fixture, 'range 120');
     expect(tagRows()).toEqual(['Range 120']);
@@ -141,6 +140,26 @@ describe('FiringGenerateDialog: the message tag', () => {
 
     buttonByText(GENERATE)!.click();
     expect(api.generateFiringAreaMessages).toHaveBeenCalledWith('FE-2026', 't120');
+  });
+
+  it('a public tag of another domain is not listed: the backend refuses messages in it', async () => {
+    CATALOG.push({
+      tagId: 'other',
+      name: 'Range of another domain',
+      type: 'PUBLIC',
+      messageCount: 0,
+      locked: false,
+      otherDomain: true,
+    });
+    try {
+      const { fixture } = setup();
+      await open(fixture);
+      await openPicker(fixture);
+      expect(tagRows()).toHaveLength(150);
+      expect(tagRows()).not.toContain('Range of another domain');
+    } finally {
+      CATALOG.pop();
+    }
   });
 
   it('a locked tag can still be picked, as before', async () => {

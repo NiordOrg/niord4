@@ -13,6 +13,12 @@
     </div>
   </ng-template>
 
+  @if (truncated(); as counts) {
+    <p class="mt-0 mb-3 text-sm text-warning" role="status" data-testid="print-truncated">
+      {{ 'messages.print.dialog.truncated' | transloco: counts }}
+    </p>
+  }
+
   <app-message-print-settings
     [list]="listMode()"
     [report]="hardcodedReport()"

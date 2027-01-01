@@ -76,7 +76,16 @@
   @if (pageErrorKey(); as key) {
     <div class="message message-error mb-4" role="alert">
       <app-icon name="lucideTriangleAlert" class="message-icon" />
-      <span>{{ key | transloco }}</span>
+      <div>
+        <span>{{ key | transloco: facade.errorParams() }}</span>
+        @if (failedRules().length > 0) {
+          <ul class="mt-1 list-disc pl-5">
+            @for (rule of failedRules(); track rule) {
+              <li>{{ rule }}</li>
+            }
+          </ul>
+        }
+      </div>
     </div>
   }
   <!-- The category below is named from this read: a failure is said, not shown as a raw id. -->
@@ -93,21 +102,23 @@
     <div class="flex min-w-0 flex-col gap-4">
       <!-- =========================================== the document ========== -->
       <app-card [header]="'admin.publications.oneOff.detail.document' | transloco">
-        @if (uploaded() && writable() && primaryLang()) {
-          <!-- The band's action, so replacing the file is where the file is.
+        @if (uploaded() && writable() && bandPlace(); as place) {
+          <!-- The band's action, so replacing the file is where the file is. Only for one file for
+               all languages: where there are more, a button here would not say which it replaces.
                Tightened to the band's own height only where the page is already
                two columns; below that it keeps the standard button height, so it
                stays a comfortable target on touch. -->
           <label cardActions class="btn-secondary px-3 text-sm xl:h-7 xl:text-xs">
             <input
               type="file"
+              accept="application/pdf,.pdf"
               class="sr-only"
               [disabled]="facade.working()"
-              (change)="onFileChosen(primaryLang(), $event)"
+              (change)="onFileChosen(place.uploadLang, $event)"
             />
             <app-icon name="lucideUpload" class="mr-1 text-xs" />
             {{
-              (hasFile()
+              (place.holder
                 ? 'admin.publications.oneOff.detail.replaceFile'
                 : 'admin.publications.oneOff.detail.uploadFile'
               ) | transloco
@@ -116,43 +127,31 @@
         }
 
         <div class="flex flex-col gap-3">
-          @if (referenceOnly()) {
+          @if (referenceOnly() && documentRows().length === 0) {
             <p class="text-sm text-fg">
               {{ 'admin.publications.oneOff.detail.referenceOnly' | transloco }}
             </p>
             <p class="text-sm text-fg-muted">
               {{ 'admin.publications.oneOff.detail.referenceOnlyBody' | transloco }}
             </p>
-          } @else if (linkBacked()) {
-            @for (row of linkRows(); track row.lang) {
-              <div class="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-                <span class="shrink-0 text-xs font-semibold text-fg-muted">
-                  {{ row.lang.toUpperCase() }}
-                </span>
-                <a
-                  class="min-w-0 flex-1 break-all font-semibold text-primary hover:underline sm:truncate"
-                  [href]="row.link"
-                  target="_blank"
-                  rel="noopener"
-                  >{{ row.link }}</a
-                >
-                <app-copy-link-button [url]="row.link" />
-              </div>
-            } @empty {
-              <p class="text-sm text-fg-subtle">
-                {{ 'admin.publications.oneOff.detail.noLink' | transloco }}
-              </p>
-            }
           } @else {
-            @for (row of fileRows(); track row.lang) {
-              <div class="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-                <app-icon name="lucideFile" class="shrink-0 text-fg-muted" />
-                <!-- The language only where the publication keeps one file per
-                     language. On one file for all of them the tag names a
+            @for (row of documentRows(); track row.id) {
+              <div
+                class="flex min-w-0 flex-wrap items-center gap-2 text-sm"
+                data-testid="one-off-document-row"
+              >
+                <app-icon
+                  [name]="row.isLink ? 'lucideExternalLink' : 'lucideFile'"
+                  class="shrink-0 text-fg-muted"
+                />
+                <!-- Not on the one file for all languages: there the tag names a
                      distinction the document does not make. -->
-                @if (perLanguageFiles()) {
-                  <span class="shrink-0 text-xs font-semibold text-fg-muted">
-                    {{ row.lang.toUpperCase() }}
+                @if (showLanguages()) {
+                  <span
+                    class="shrink-0 text-xs font-semibold text-fg-muted"
+                    [id]="'one-off-file-language-' + row.id"
+                  >
+                    {{ row.tag }}
                   </span>
                 }
                 @if (row.href) {
@@ -166,7 +165,7 @@
                       data-testid="one-off-document-open"
                       (click)="openUnreleased(row.href)"
                     >
-                      {{ row.fileName ?? row.href }}
+                      {{ row.shownAs ?? row.href }}
                     </button>
                   } @else {
                     <a
@@ -174,10 +173,10 @@
                       [href]="row.href"
                       target="_blank"
                       rel="noopener"
-                      >{{ row.fileName ?? row.href }}</a
+                      >{{ row.shownAs ?? row.href }}</a
                     >
                   }
-                  @if (uploadedAt(); as at) {
+                  @if (row.isFile && uploadedAt(row.langs[0]); as at) {
                     <!-- The one item that takes a line of its own on a narrow
                          screen, and the last one, so the copy action stays
                          beside the name it copies. -->
@@ -193,10 +192,68 @@
                   <app-copy-link-button [url]="row.href" />
                 } @else {
                   <span class="text-sm text-fg-subtle">
-                    {{ 'admin.publications.oneOff.detail.noFile' | transloco }}
+                    {{
+                      (linkBacked()
+                        ? 'admin.publications.oneOff.detail.noLink'
+                        : 'admin.publications.oneOff.detail.noFile'
+                      ) | transloco
+                    }}
                   </span>
                 }
+                @if (uploaded() && writable() && row.uploadsTo; as place) {
+                  <!-- Named by its language too: the buttons of the rows read the same. -->
+                  <label
+                    class="btn-secondary shrink-0 cursor-pointer text-xs has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-45"
+                  >
+                    <input
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      class="sr-only"
+                      [attr.aria-labelledby]="
+                        'one-off-file-language-' + row.id + ' one-off-file-action-' + row.id
+                      "
+                      [disabled]="facade.working()"
+                      (change)="onFileChosen(place.uploadLang, $event)"
+                    />
+                    <app-icon name="lucideUpload" class="mr-1 text-xs" />
+                    <span [id]="'one-off-file-action-' + row.id">
+                      @if (row.uploadsFor; as languages) {
+                        <span class="font-semibold">{{ languages }}</span>
+                      }
+                      {{
+                        (place.holder
+                          ? 'admin.publications.oneOff.detail.replaceFile'
+                          : 'admin.publications.oneOff.detail.uploadFile'
+                        ) | transloco
+                      }}
+                    </span>
+                  </label>
+                }
+                @if (canClear() && row.clears; as place) {
+                  <button
+                    type="button"
+                    class="link-button is-subtle shrink-0 text-xs"
+                    [attr.aria-label]="
+                      ('admin.publications.issue.clearFile' | transloco) +
+                      (showLanguages() ? ' ' + (row.uploadsFor ?? row.tag) : '')
+                    "
+                    [disabled]="facade.working()"
+                    (click)="clearFile(place)"
+                    data-testid="one-off-clear-file"
+                  >
+                    {{ 'admin.publications.issue.clearFile' | transloco }}
+                  </button>
+                }
               </div>
+            } @empty {
+              <p class="text-sm text-fg-subtle">
+                {{
+                  (linkBacked()
+                    ? 'admin.publications.oneOff.detail.noLink'
+                    : 'admin.publications.oneOff.detail.noFile'
+                  ) | transloco
+                }}
+              </p>
             }
           }
 
@@ -207,10 +264,10 @@
             because two lines of small grey type under a single file row read as
             a paragraph nobody finishes.
           -->
-          @if (uploaded() || (citable() && referenceFormat())) {
+          @if (fileCountKey() || (citable() && referenceFormat())) {
             <p class="flex flex-wrap items-center gap-x-1 text-xs text-fg-muted">
-              @if (uploaded()) {
-                <span>{{ fileCountKey() | transloco }}</span>
+              @if (fileCountKey(); as key) {
+                <span>{{ key | transloco }}</span>
               }
               @if (citable() && referenceFormat(); as format) {
                 <span>{{ 'admin.publications.oneOff.detail.citation' | transloco }}</span>
@@ -453,6 +510,20 @@
                   {{ 'admin.publications.issue.ownerMoved' | transloco: move }}
                 </span>
               }
+              <!-- Which settings an edit changed, by the names the form gives them. -->
+              @if (changedSettingsOf(entry); as settings) {
+                @if (settings.length > 0) {
+                  <span class="block text-xs text-fg-muted" data-testid="one-off-entry-settings">
+                    @for (setting of settings; track $index; let last = $last) {
+                      <span
+                        >{{ setting.key ? (setting.key | transloco) : setting.field
+                        }}{{ setting.lang ? ' (' + setting.lang.toUpperCase() + ')' : ''
+                        }}{{ last ? '' : ', ' }}</span
+                      >
+                    }
+                  </span>
+                }
+              }
               <!--
                 The reason somebody recorded. An import records an identifier
                 from the system the publication came out of instead: nobody
@@ -481,6 +552,7 @@
   <app-one-off-editor
     [model]="editorModel()"
     (saved)="onEditorSaved()"
+    (outdated)="onEditorSaved()"
     (closed)="onEditorClosed()"
     (hidden)="onEditorHidden()"
   />

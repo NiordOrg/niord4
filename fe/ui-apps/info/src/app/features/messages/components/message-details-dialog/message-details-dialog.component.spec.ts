@@ -98,6 +98,80 @@ describe('MessageDetailsDialogComponent', () => {
     expect(component.msg()?.id).toBe('msg-2');
   });
 
+  // A link names a message by its number, while the opener's list holds internal ids. The number is
+  // spelled here as a reader may type it: the backend ignores letter case, so must the lookup.
+  it('offers the steps for a message opened by its number', async () => {
+    setUp('nw-001-26');
+    await settle();
+    expect(component.showNavigation()).toBe(false);
+    expectRead('nw-001-26').flush({ id: 'msg-1', shortId: 'NW-001-26', mainType: 'NW' });
+    await settle();
+    expect(component.currentIndex()).toBe(1);
+    expect(button('Previous message')).not.toBeNull();
+
+    (button('Next message') as HTMLButtonElement).click();
+    await settle();
+    expectRead('msg-2').flush({ id: 'msg-2', mainType: 'NW' });
+    await settle();
+    expect(component.msg()?.id).toBe('msg-2');
+    expect(component.isLast()).toBe(true);
+  });
+
+  it('offers the steps for a message opened by its number once the list has been read', async () => {
+    setUp('NW-001-26', []);
+    await settle();
+    expectRead('NW-001-26').flush({ id: 'msg-1', shortId: 'NW-001-26', mainType: 'NW' });
+    await settle();
+    expect(button('Next message')).toBeNull();
+
+    openerList.set(['msg-0', 'msg-1', 'msg-2']);
+    await settle();
+    expect(component.currentIndex()).toBe(1);
+    expect(button('Next message')).not.toBeNull();
+  });
+
+  it('offers no steps for a message opened by its number that the list does not hold', async () => {
+    setUp('NW-009-26');
+    await settle();
+    expectRead('NW-009-26').flush({ id: 'msg-9', shortId: 'NW-009-26', mainType: 'NW' });
+    await settle();
+    expect(component.msg()?.id).toBe('msg-9');
+    expect(component.currentIndex()).toBe(-1);
+    expect(button('Previous message')).toBeNull();
+    expect(button('Next message')).toBeNull();
+  });
+
+  it('offers no steps when the read of a message opened by its number fails', async () => {
+    setUp('NW-404-26');
+    await settle();
+    expectRead('NW-404-26').flush('nope', { status: 404, statusText: 'Not Found' });
+    await settle();
+    expect(component.currentIndex()).toBe(-1);
+    expect(button('Next message')).toBeNull();
+  });
+
+  // The reference stays on screen while the first message is read again. Its place in the list is
+  // not the place of the message the reader went back to.
+  it('takes no place from the reference on screen while a message opened by its number is read again', async () => {
+    setUp('NW-001-26');
+    await settle();
+    expectRead('NW-001-26').flush({ id: 'msg-1', shortId: 'NW-001-26', mainType: 'NW' });
+    await settle();
+    component.selectMessage('msg-2');
+    await settle();
+    expectRead('msg-2').flush({ id: 'msg-2', mainType: 'NW' });
+    await settle();
+    expect(component.currentIndex()).toBe(-1);
+
+    component.back();
+    await settle();
+    expect(component.msg()?.id).toBe('msg-2');
+    expect(component.currentIndex()).toBe(-1);
+    expectRead('NW-001-26').flush({ id: 'msg-1', shortId: 'NW-001-26', mainType: 'NW' });
+    await settle();
+    expect(component.currentIndex()).toBe(1);
+  });
+
   it('says it is reading while the first message is on its way, and not after', async () => {
     setUp();
     await settle();
@@ -112,13 +186,32 @@ describe('MessageDetailsDialogComponent', () => {
     expect(spinner()).toBeNull();
     // The busy state is the message body's own, so it describes what arrived in it.
     expect(busy().querySelector('app-message-detail-card')).not.toBeNull();
+  });
 
-    // Stepping keeps the message on screen until the next one lands; nothing flashes.
+  // Stepping keeps the message on screen until the next one lands, so on a slow line only a sign
+  // of its own tells the reader that the step was taken.
+  it('shows a small sign of waiting beside the steps while the next message is read', async () => {
+    setUp();
+    await settle();
+    const body = () => el().querySelector('[aria-busy]')!;
+    const signs = () => [...el().querySelectorAll('app-icon[name="lucideLoaderCircle"]')];
+    expectRead('msg-1').flush({ id: 'msg-1', mainType: 'NW' });
+    await settle();
+    expect(signs()).toHaveLength(0);
+
     component.selectNext();
     await settle();
-    expect(busy().getAttribute('aria-busy')).toBe('false');
+    expect(component.msg()?.id).toBe('msg-1');
+    expect(body().getAttribute('aria-busy')).toBe('true');
+    expect(signs()).toHaveLength(1);
+    // Beside the buttons and not in the body, where it would move the text being read.
+    expect(body().contains(signs()[0])).toBe(false);
+    expect(signs()[0].closest('[aria-hidden="true"]')).not.toBeNull();
+
     expectRead('msg-2').flush({ id: 'msg-2', mainType: 'NW' });
     await settle();
+    expect(body().getAttribute('aria-busy')).toBe('false');
+    expect(signs()).toHaveLength(0);
   });
 
   it('steps to the next message and back to the previous one', async () => {
@@ -206,7 +299,8 @@ describe('MessageDetailsDialogComponent', () => {
       'noopener',
     );
 
-    // A followed reference is what the button prints once it is the one on screen.
+    // A followed reference is what the button prints once it is the one on screen, by the
+    // message's own id.
     component.selectMessage('NW-333-26');
     await settle();
     expectRead('NW-333-26').flush({ id: 'msg-ref', mainType: 'NW' });
@@ -214,10 +308,32 @@ describe('MessageDetailsDialogComponent', () => {
 
     component.printMessage();
     expect(openSpy).toHaveBeenLastCalledWith(
-      '/rest/message-reports/message/NW-333-26.pdf?lang=en',
+      '/rest/message-reports/message/msg-ref.pdf?lang=en',
       '_blank',
       'noopener',
     );
+  });
+
+  // The message shown stays up while the next one is read, and Print is about what is shown.
+  it('prints the message on screen while the next one is still being read', async () => {
+    const openSpy = vi.fn<typeof window.open>();
+    vi.spyOn(window, 'open').mockImplementation(openSpy);
+    setUp();
+    await settle();
+    expectRead('msg-1').flush({ id: 'msg-1', mainType: 'NW' });
+    await settle();
+
+    component.selectNext();
+    await settle();
+    const next = expectRead('msg-2');
+    expect(component.msg()?.id).toBe('msg-1');
+    component.printMessage();
+    expect(openSpy.mock.lastCall?.[0]).toBe('/rest/message-reports/message/msg-1.pdf?lang=en');
+
+    next.flush({ id: 'msg-2', mainType: 'NW' });
+    await settle();
+    component.printMessage();
+    expect(openSpy.mock.lastCall?.[0]).toBe('/rest/message-reports/message/msg-2.pdf?lang=en');
   });
 
   it('says the same when the read fails', async () => {

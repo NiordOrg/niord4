@@ -1,6 +1,8 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
+import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { Menu } from '../../../../../shared/components/menu/menu';
 import type { MenuItem } from '../../../../../shared/models/menu-item.model';
 
@@ -23,6 +25,8 @@ import { SourceEditor, SourceEditorModel } from './source-editor';
 import { SourcesFacade } from './sources.facade';
 import { ModelLanguageSelection } from '../../../services/model-language-selection';
 import { ModelLanguagePicker } from '../../../components/model-language-picker/model-language-picker';
+import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RunningSavesService } from '../../../services/running-saves.service';
 
 /**
  * Sources section: client-filtered, client-paged catalog list with a
@@ -58,9 +62,16 @@ export class SourcesPage {
   private readonly downloads = inject(TicketedDownloadService);
   private readonly confirm = inject(ConfirmService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly transloco = inject(TranslocoService);
 
   private readonly importDialog = viewChild.required(JsonImportDialog);
+
+  private readonly isSysadmin = inject(AuthFacade).hasRole('sysadmin');
+  /** The import job's page, for those it opens for: it is in Sysadmin, which refuses everybody else. */
+  protected readonly importJobLink = computed(() =>
+    this.isSysadmin() ? '/sysadmin/batch/source-import' : undefined,
+  );
 
   protected readonly search = signal('');
 
@@ -87,6 +98,8 @@ export class SourcesPage {
   protected readonly pager = createClientPager(this.filtered, ADMIN_PAGE_SIZE);
 
   protected readonly editorModel = signal<SourceEditorModel | undefined>(undefined);
+  /** The details read in flight; a later New or edit ends it, so a late answer opens nothing. */
+  private pendingDetails: Subscription | undefined;
 
   private readonly exportLabel = translateSignal('admin.sources.menu.export');
   private readonly importLabel = translateSignal('admin.sources.menu.import');
@@ -99,20 +112,32 @@ export class SourcesPage {
     { label: this.importLabel(), command: () => this.importDialog().open() },
   ]);
 
+  constructor() {
+    this.runningSaves.rereadAfterEarlierSaves('source', () => this.facade.refresh());
+  }
+
   protected onSearch(value: string): void {
     this.search.set(value);
     this.pager.reset();
   }
 
   protected addSource(): void {
+    this.pendingDetails?.unsubscribe();
     this.editorModel.set({ mode: 'add', source: { active: true, descs: [] } });
   }
 
+  /** The row is the one from before a save that still runs; opened, and saved again, it would undo it. */
+  protected waitsForSave(source: Source): boolean {
+    return this.runningSaves.isRunning('source', source.id);
+  }
+
   protected editSource(source: Source): void {
+    if (this.waitsForSave(source)) return;
     if (source.id === undefined) {
       return;
     }
-    this.api.getSource(source.id).subscribe({
+    this.pendingDetails?.unsubscribe();
+    this.pendingDetails = this.api.getSource(source.id).subscribe({
       next: (details) => this.editorModel.set({ mode: 'edit', source: details }),
       error: () => this.notifications.error('admin.sources.toast.loadError'),
     });
@@ -133,14 +158,21 @@ export class SourcesPage {
             this.notifications.success('admin.sources.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.sources.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.sources.toast.deleteRefused',
+              'admin.sources.toast.deleteError',
+            ),
         });
       },
     });
   }
 
-  protected onEditorSaved(): void {
-    this.editorModel.set(undefined);
+  /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
+  protected onEditorSaved(saved: SourceEditorModel): void {
+    this.editorModel.update((open) => (open === saved ? undefined : open));
     this.facade.refresh();
   }
 

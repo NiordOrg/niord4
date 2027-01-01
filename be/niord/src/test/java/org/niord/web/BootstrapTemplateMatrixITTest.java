@@ -1113,10 +1113,13 @@ class BootstrapTemplateMatrixITTest extends RoundTripSupport {
             StringBuilder sb = new StringBuilder("# navtex.ftl linked to the NAVTEX type, for the Wreck template\n\n");
             TemplateDef wreck = template("Wreck");
             Case plain = ordinary(wreck).copy("ordinary, no publication end, no reference");
-            Case full = ordinary(wreck).copy("a publication end (31 Dec 23:30 local) and a cancellation reference");
+            Case full = ordinary(wreck).copy("a publication end (31 Dec 23:30 local) and two cancellation references");
             full.messageFields.put("publishDateTo", at("2026-12-31T22:30:00Z"));
             full.messageFields.put("references", List.of(Map.of("messageId", "NW-001-26", "type", "CANCELLATION"),
-                    Map.of("messageId", "NW-002-26", "type", "REFERENCE")));
+                    Map.of("messageId", "NW-002-26", "type", "REFERENCE"),
+                    // As a cancellation warning holds it: the message's UID, and the short ID to print
+                    Map.of("messageId", "0b6a1c52-6f0e-4d55-9a53-3f1f0c9b7d10", "shortId", "NW-003-26",
+                            "type", "CANCELLATION")));
             for (Case c : List.of(plain, full)) {
                 sb.append(render(c.label, execute(wreck, c)));
             }

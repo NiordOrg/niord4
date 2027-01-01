@@ -124,7 +124,7 @@ class FiringExerciseServiceITTest extends ITTest {
     }
 
     /** The answer of a run that did everything */
-    private static final FiringExerciseService.FiringRunResult CLEAN = new FiringExerciseService.FiringRunResult(0, 0, 0);
+    private static final FiringExerciseService.FiringRunResult CLEAN = new FiringExerciseService.FiringRunResult(0, 0, 0, 0);
 
     /** The committed exercises of the target series in the area, with the given status */
     private List<FiringExercise> exercises(FiringDomains d, Area area, Status status) {
@@ -239,6 +239,30 @@ class FiringExerciseServiceITTest extends ITTest {
 
         assertTrue(exercises(d, area, Status.PUBLISHED).isEmpty(),
                 "an area whose template has no firing period in the window must not get an exercise message");
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // Periods of an area without a published firing area message -> counted in the answer
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void periodsAheadOfAnAreaWithoutAFiringAreaMessageAreCountedAndAreNoFailure() {
+        FiringDomains d = fixtures.firingDomains();
+        Area withMessage = areaWithTemplate(d, "IT-FE told " + DeliveryFixtures.uniq());
+        Area without = fixtures.firingArea("IT-FE untold " + DeliveryFixtures.uniq() + " area");
+        fixtures.firingPeriod(withMessage, futureDay(3, 8), futureDay(3, 12));
+        fixtures.firingPeriod(without, futureDay(3, 8), futureDay(3, 12));
+        fixtures.firingPeriod(without, futureDay(4, 8), futureDay(4, 12));
+        // Beyond the schedule's 60 days: no exercise is due for it yet
+        fixtures.firingPeriod(without, futureDay(90, 8), futureDay(90, 12));
+        Integer schedule = activeSchedule(d);
+
+        FiringExerciseService.FiringRunResult result = run(schedule);
+
+        assertEquals(2, result.periodsWithoutMessage(), "the two periods ahead of the area without a message");
+        assertEquals(0, result.failures(), "they are no failure of the run");
+        assertEquals(1, exercises(d, withMessage, Status.PUBLISHED).size(), "the other area has its exercise");
+        assertTrue(exercises(d, without, Status.PUBLISHED).isEmpty(), "the area without a message has none");
     }
 
     // ------------------------------------------------------------------------------------------- //

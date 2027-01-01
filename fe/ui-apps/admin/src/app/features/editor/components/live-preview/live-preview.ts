@@ -1,9 +1,20 @@
-import { Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import type { Message } from '../../../messages/models/message.model';
 import { MessageDetailsRenderer } from '../../../messages/components/message-details-renderer/message-details-renderer';
+import { MessageDescriptionService } from '../../../messages/services/message-description.service';
+import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { EditorFieldsService } from '../../services/editor-fields.service';
 import { LanguageFlag } from '../../../../shared/components/language-flag/language-flag';
 
@@ -100,6 +111,7 @@ export function resolveHitTarget(target: Element, container: Element): PreviewFo
  * emits {@link focusField} AND unconditionally expands the matching row via {@link EditorFieldsService}
  * — the host reacts to the event to scroll/focus the row and, at narrow width, close the drawer
  * (the service's focus registry is roving-tabindex, not field-addressable, so row focus is host-owned).
+ * The one link among the regions is a reference's ID, which opens the message it points to.
  * Preview language + splitter width are LOCAL signals: never URL-synced, never persisted.
  */
 @Component({
@@ -133,6 +145,8 @@ export function resolveHitTarget(target: Element, container: Element): PreviewFo
 export class LivePreview {
   private readonly language = inject(LanguageService);
   private readonly fields = inject(EditorFieldsService);
+  private readonly detailsDialog = inject(MessageDetailsDialogService);
+  private readonly descriptions = inject(MessageDescriptionService);
 
   /** The working message to preview — the host binds `facade.message()` (live, no refetch). */
   readonly message = input<Message | undefined>(undefined);
@@ -148,6 +162,10 @@ export class LivePreview {
   protected readonly languages = this.language.modelLanguages;
   /** Locally-selected preview language, defaulting to the current app language. */
   protected readonly previewLang = signal(this.language.selectedLanguage());
+  /** The language shown in place of the chosen one when the message has no title in it. */
+  protected readonly foreignLanguage = computed(() =>
+    this.descriptions.getForeignLanguage(this.message()?.descs, this.previewLang()),
+  );
   /** Inline-pane width in px (drag/keyboard adjustable), clamped per the design. */
   protected readonly width = signal(DEFAULT_PREVIEW_WIDTH);
   protected readonly dragging = signal(false);
@@ -172,6 +190,13 @@ export class LivePreview {
     }
     this.fields.expand(hit.fieldId, hit.index);
     this.focusField.emit(hit);
+  }
+
+  /** A reference's ID is a link here as everywhere: it opens the message, and no field. */
+  protected openReference(messageId: string): void {
+    if (messageId) {
+      this.detailsDialog.open(messageId, [messageId]);
+    }
   }
 
   protected onSplitterPointerDown(event: PointerEvent): void {

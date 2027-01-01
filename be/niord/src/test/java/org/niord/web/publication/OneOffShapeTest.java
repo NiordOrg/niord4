@@ -20,7 +20,9 @@ import org.junit.jupiter.api.Test;
 import org.niord.core.publication.PublicationCategory;
 import org.niord.core.publication.series.ContentMode;
 import org.niord.core.publication.series.CutoffDay;
+import org.niord.core.publication.series.IssueLanguages;
 import org.niord.core.publication.series.IssueLifecycleService;
+import org.niord.core.publication.series.IssuePublicationMapping;
 import org.niord.core.publication.series.IssuePublicWindowService;
 import org.niord.core.publication.series.IssueStatus;
 import org.niord.core.publication.series.NextIssueCreation;
@@ -314,6 +316,9 @@ public class OneOffShapeTest {
         assertEquals("/rest/repo/file/publications/a/8e/3411907/EfS.pdf", linkFor(vo, "da"),
                 "an uploaded one-off must list the URL its file is served from");
         assertEquals("EfS.pdf", vo.fileNames.get(0).value);
+        assertEquals("da", vo.documents.getFirst().lang);
+        assertEquals("FILE", vo.documents.getFirst().servedBy);
+        assertEquals("da", vo.documents.getFirst().fileHeldBy);
     }
 
     /** An external link is listed exactly as it was typed. */
@@ -352,6 +357,17 @@ public class OneOffShapeTest {
 
     // --------------------------------------------------- the address coming back
 
+    /** The issue's documents as the save reads them before it changes anything. */
+    private static IssueLanguages.Before asRead(PublicationIssue issue) {
+        issue.setId(1);
+        Map<String, IssueLanguages.Document> documents = new LinkedHashMap<>();
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            documents.put(desc.getLang(),
+                    new IssueLanguages.Document(IssuePublicationMapping.linkOf(desc), desc.getLink(), null));
+        }
+        return new IssueLanguages.Before(List.of(), ContentMode.UPLOADED_FILE, true, Map.of(1, documents));
+    }
+
     /**
      * The listed address handed straight back does not become a stored link.
      *
@@ -369,7 +385,7 @@ public class OneOffShapeTest {
 
         OneOffRestService.OneOffVo out = new OneOffRestService.OneOffVo();
         OneOffRestService.fillIssueDescs(issue, out);
-        OneOffRestService.applyLinks(issue, out);
+        OneOffRestService.applyLinks(asRead(issue), List.of(), issue, out);
 
         assertNull(desc.getLink(), "the derived address is not a link somebody typed");
     }
@@ -384,7 +400,7 @@ public class OneOffShapeTest {
 
         OneOffRestService.OneOffVo request = new OneOffRestService.OneOffVo();
         request.links.add(new OneOffRestService.LangText("da", "https://example.invalid/elsewhere.pdf"));
-        OneOffRestService.applyLinks(issue, request);
+        OneOffRestService.applyLinks(asRead(issue), List.of(), issue, request);
 
         assertEquals("https://example.invalid/elsewhere.pdf", desc.getLink());
     }
@@ -399,7 +415,7 @@ public class OneOffShapeTest {
 
         OneOffRestService.OneOffVo request = new OneOffRestService.OneOffVo();
         request.links.add(new OneOffRestService.LangText("da", "  "));
-        OneOffRestService.applyLinks(issue, request);
+        OneOffRestService.applyLinks(asRead(issue), List.of(), issue, request);
 
         assertNull(desc.getLink());
     }
@@ -415,7 +431,7 @@ public class OneOffShapeTest {
         // The name of a new desc is read from the series of the body
         request.series = new SystemPublicationSeriesVo();
 
-        OneOffRestService.applyLinks(issue, request);
+        OneOffRestService.applyLinks(asRead(issue), List.of(), issue, request);
 
         assertEquals(List.of("da"), issue.getDescs().stream().map(PublicationIssueDesc::getLang).toList());
     }
@@ -433,19 +449,19 @@ public class OneOffShapeTest {
 
         IssueLifecycleService.TransitionRefusedException onCreate = assertThrows(
                 IssueLifecycleService.TransitionRefusedException.class,
-                () -> OneOffRestService.refuseInvalidLinks(null, request));
+                () -> OneOffRestService.refuseInvalidLinks(IssueLanguages.Before.NONE, null, request));
         assertEquals("LINK_INVALID", onCreate.code());
 
         PublicationIssue issue = new PublicationIssue();
         issue.createDesc("en").setLink("https://example.invalid/en.pdf");
         IssueLifecycleService.TransitionRefusedException onSave = assertThrows(
                 IssueLifecycleService.TransitionRefusedException.class,
-                () -> OneOffRestService.refuseInvalidLinks(issue, request));
+                () -> OneOffRestService.refuseInvalidLinks(asRead(issue), issue, request));
         assertEquals("LINK_INVALID", onSave.code());
         assertEquals(List.of("en"), issue.getDescs().stream().map(PublicationIssueDesc::getLang).toList(),
                 "no desc was made for the refused language");
         assertThrows(IssueLifecycleService.TransitionRefusedException.class,
-                () -> OneOffRestService.applyLinks(issue, request), "applyLinks never stores it either");
+                () -> OneOffRestService.applyLinks(asRead(issue), List.of(), issue, request), "applyLinks never stores it either");
     }
 
     /**
@@ -463,48 +479,31 @@ public class OneOffShapeTest {
         OneOffRestService.OneOffVo out = new OneOffRestService.OneOffVo();
         OneOffRestService.fillIssueDescs(issue, out);
         out.links.add(new OneOffRestService.LangText("de", "  "));
-        OneOffRestService.refuseInvalidLinks(issue, out);
-        OneOffRestService.applyLinks(issue, out);
+        OneOffRestService.refuseInvalidLinks(asRead(issue), issue, out);
+        OneOffRestService.applyLinks(asRead(issue), List.of(), issue, out);
 
         assertNull(da.getLink(), "the derived address is not stored");
         assertEquals("https://example.invalid/en.pdf", issue.getDescs().get(1).getLink(), "the English link kept");
     }
 
-    // ----------------------------------------------- a language the series left
+    // ----------------------------------------------- a language the one-off does not have
 
-    /**
-     * A language the series no longer lists loses its desc, link and all.
-     *
-     * Kept, the desc went on serving the dropped language's document on the public
-     * read (ONEOFF1).
-     */
+    /** A link in a language the one-off does not list makes no desc; a draft that lists none takes them all. */
     @Test
-    public void alanguageTheSeriesLeftLosesItsDesc() {
+    public void alinkInALanguageTheOneOffDoesNotHaveMakesNoDesc() {
+        OneOffRestService.OneOffVo request = new OneOffRestService.OneOffVo();
+        for (String lang : List.of("da", "en", "fr")) {
+            request.links.add(new OneOffRestService.LangText(lang, "https://example.invalid/" + lang + ".pdf"));
+        }
+        request.series = new SystemPublicationSeriesVo();
+
         PublicationIssue issue = new PublicationIssue();
-        issue.createDesc("da").setLink("https://example.invalid/da.pdf");
-        issue.createDesc("en").setLink("https://example.invalid/en.pdf");
-
-        List<PublicationIssueDesc> dropped = OneOffRestService.dropLanguagesTheSeriesLeft(issue, List.of("en"));
-
+        OneOffRestService.applyLinks(IssueLanguages.Before.NONE, List.of("en"), issue, request);
         assertEquals(List.of("en"), issue.getDescs().stream().map(PublicationIssueDesc::getLang).toList());
-        // R2-2: the dropped desc comes back, so its document can be written in the issue's trail
-        assertEquals(1, dropped.size());
-        assertEquals("da", dropped.getFirst().getLang());
-        assertEquals("https://example.invalid/da.pdf", dropped.getFirst().getLink());
-    }
 
-    /** An empty language list (a draft still being assembled) removes nothing. */
-    @Test
-    public void anemptyLanguageListDropsNothing() {
-        PublicationIssue issue = new PublicationIssue();
-        issue.createDesc("da");
-        issue.createDesc("en");
-
-        assertEquals(List.of(), OneOffRestService.dropLanguagesTheSeriesLeft(issue, List.of()));
-        assertEquals(List.of(), OneOffRestService.dropLanguagesTheSeriesLeft(issue, null));
-        assertEquals(List.of(), OneOffRestService.dropLanguagesTheSeriesLeft(issue, List.of("da", "en")));
-
-        assertEquals(List.of("da", "en"), issue.getDescs().stream().map(PublicationIssueDesc::getLang).toList());
+        PublicationIssue draft = new PublicationIssue();
+        OneOffRestService.applyLinks(IssueLanguages.Before.NONE, List.of(), draft, request);
+        assertEquals(List.of("da", "en", "fr"), draft.getDescs().stream().map(PublicationIssueDesc::getLang).toList());
     }
 
     // ------------------------------------------------- what the single GET admits
@@ -555,7 +554,7 @@ public class OneOffShapeTest {
         // PORT: be's controllers take their collaborators through a package-private constructor
         // (idioms §1.2); only the two lookups this test exercises are real, the rest are absent.
         return new OneOffRestService(new SeriesLookup(answer), new IssueLookup(issue),
-                null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /** An id that names nothing is a 404, like any other missing thing. */
@@ -987,8 +986,10 @@ public class OneOffShapeTest {
         expected.put("categoryName", String.class);
         expected.put("publicFrom", Long.class);
         expected.put("publicTo", Long.class);
+        expected.put("publishedAt", Long.class);
         expected.put("links", List.class);
         expected.put("fileNames", List.class);
+        expected.put("documents", List.class);
         expected.put("publishable", boolean.class);
         expected.put("reason", String.class);
 

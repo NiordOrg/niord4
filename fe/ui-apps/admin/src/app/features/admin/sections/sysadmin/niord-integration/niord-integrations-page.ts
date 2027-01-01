@@ -16,6 +16,7 @@ import {
 import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { createClientPager } from '../../../utils/client-pager';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { NiordIntegrationEditor, NiordIntegrationEditorModel } from './niord-integration-editor';
 import { NiordIntegrationsFacade } from './niord-integrations.facade';
 
@@ -119,7 +120,13 @@ export class NiordIntegrationsPage {
             this.notifications.success('admin.niord-integration.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.niord-integration.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.niord-integration.toast.deleteRefused',
+              'admin.niord-integration.toast.deleteError',
+            ),
         });
       },
     });
@@ -139,9 +146,10 @@ export class NiordIntegrationsPage {
     });
   }
 
-  protected onEditorSaved(): void {
+  /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
+  protected onEditorSaved(saved: NiordIntegrationEditorModel): void {
     this.notifications.success('admin.niord-integration.toast.saved');
-    this.editorModel.set(undefined);
+    this.editorModel.update((open) => (open === saved ? undefined : open));
     this.facade.refresh();
   }
 }

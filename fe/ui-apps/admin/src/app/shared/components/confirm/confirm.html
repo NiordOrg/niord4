@@ -5,7 +5,7 @@
       role="alertdialog"
       aria-modal="true"
       [attr.aria-label]="r.header || r.message"
-      [attr.aria-describedby]="r.details?.length ? bodyId + ' ' + detailsId : bodyId"
+      [attr.aria-describedby]="describedBy()"
       cdkTrapFocus
       [cdkTrapFocusAutoCapture]="true"
       [style.width]="width()"
@@ -24,6 +24,12 @@
         </div>
       }
       <p class="confirm-body" [id]="bodyId">{{ r.message }}</p>
+      @if (r.warning) {
+        <p class="message message-warn" [id]="warningId">
+          <app-icon name="lucideTriangleAlert" class="message-icon" />
+          <span>{{ r.warning }}</span>
+        </p>
+      }
       @if (r.details?.length) {
         <ul class="confirm-details" [id]="detailsId">
           @for (line of r.details; track $index) {

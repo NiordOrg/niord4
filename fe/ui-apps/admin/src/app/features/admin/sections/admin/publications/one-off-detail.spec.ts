@@ -81,6 +81,7 @@ const PUBLICATION: OneOffPublication = {
   issueStatus: 'PUBLISHED',
   links: [],
   fileNames: [{ lang: 'en', value: 'ntdw-feb-2017.pdf' }],
+  documents: [{ lang: 'en', servedBy: 'FILE', fileHeldBy: 'en' }],
   publishable: true,
 };
 
@@ -97,9 +98,30 @@ const ISSUE = {
       fileName: 'ntdw-feb-2017.pdf',
       href: '/rest/repo/file/ntdw-feb-2017.pdf',
       fileSource: 'UPLOADED',
+      servedBy: 'FILE',
+      fileHeldBy: 'en',
     },
   ],
 } as unknown as PublicationIssue;
+
+/** One language's row as the server sends it: served by the file filed under `heldBy`. */
+const served = (lang: string, fileName: string, heldBy = lang) => ({
+  lang,
+  name: lang,
+  fileName,
+  href: `/rest/repo/file/${fileName}`,
+  servedBy: 'FILE',
+  fileHeldBy: heldBy,
+});
+/** And one that is served by a link, with the file behind it where there is one. */
+const linked = (lang: string, link: string, heldBy: string | null = null) => ({
+  lang,
+  name: lang,
+  link,
+  href: link,
+  servedBy: 'LINK',
+  fileHeldBy: heldBy,
+});
 
 /**
  * The trail as the server sends it: NEWEST FIRST.
@@ -230,6 +252,8 @@ async function setup(
     desk?: string;
     /** The desks the reader holds a role in; every one of them by default. */
     editable?: readonly Domain[];
+    /** The configured languages, in their order; English alone by default. */
+    languages?: readonly string[];
   } = {},
   seriesId: string = SERIES_ID,
 ): Promise<{
@@ -273,7 +297,12 @@ async function setup(
         provide: LanguageService,
         useValue: {
           selectedLanguage: () => 'en',
-          modelLanguages: [{ value: 'en', label: 'English', locale: 'en-GB', flagPath: '' }],
+          modelLanguages: (options.languages ?? ['en']).map((value) => ({
+            value,
+            label: value,
+            locale: value,
+            flagPath: '',
+          })),
           activeLocale: signal('en-GB'),
         },
       },
@@ -478,6 +507,65 @@ describe('OneOffDetail', () => {
     expect(footnote?.className).toContain('flex-wrap');
   });
 
+  /** Each language has its own file, so each has its own date, and a replacement of a published file moves it. */
+  it('dates every file by its own upload or replacement', async () => {
+    const at = (minute: number) => Date.UTC(2026, 7, 29, 14, minute);
+    const entry = (id: number, action: string, lang: string, minute: number) => ({
+      id,
+      action,
+      actorKind: 'USER',
+      created: at(minute),
+      detail: { lang, fileName: `ntdw-${lang}.pdf` },
+    });
+    const { fixture, element } = await setup({
+      languages: ['da', 'en'],
+      publication: {
+        ...PUBLICATION,
+        series: { ...UPLOADED_SERIES, languageSpecific: true } as PublicationSeries,
+      },
+      issue: {
+        ...ISSUE,
+        descs: ['da', 'en'].map((lang) => ({
+          ...ISSUE.descs![0],
+          lang,
+          fileHeldBy: lang,
+          fileName: `ntdw-${lang}.pdf`,
+          href: `/rest/repo/file/ntdw-${lang}.pdf`,
+        })),
+      } as PublicationIssue,
+      audit: [
+        entry(4, 'FILE_REPLACED_MANUALLY', 'en', 53),
+        entry(3, 'FILE_UPLOADED', 'en', 8),
+        entry(2, 'FILE_UPLOADED', 'da', 7),
+      ],
+    });
+
+    const page = fixture.componentInstance as unknown as {
+      uploadedAt(lang: string): number | undefined;
+    };
+    expect(page.uploadedAt('da')).toBe(at(7));
+    expect(page.uploadedAt('en')).toBe(at(53));
+    expect(
+      element.textContent?.split('admin.publications.oneOff.detail.uploadedAt').length,
+      'a date on each of the two rows',
+    ).toBe(3);
+  });
+
+  /** The one file is filed under one language, and is replaced there whichever language is read. */
+  it('dates the one file for all languages by its last replacement', async () => {
+    const { fixture } = await setup({
+      audit: [
+        { ...AUDIT[0], id: 3, action: 'FILE_REPLACED_MANUALLY', created: AUDIT[0].created + 1 },
+        ...AUDIT,
+      ],
+    });
+
+    const page = fixture.componentInstance as unknown as {
+      uploadedAt(lang: string): number | undefined;
+    };
+    expect(page.uploadedAt('en')).toBe(AUDIT[0].created + 1);
+  });
+
   /** Before the release the file is this domain's alone, so the name opens it with a ticket. */
   it('opens the document with a ticket until the publication is published', async () => {
     const { element } = await setup({
@@ -509,13 +597,8 @@ describe('OneOffDetail', () => {
       issue: {
         ...ISSUE,
         descs: [
-          { lang: 'da', name: 'Sejlads i danske farvande' },
-          {
-            lang: 'en',
-            name: 'Navigation Through Danish Waters',
-            fileName: 'ntdw-feb-2017.pdf',
-            href: '/rest/repo/file/ntdw-feb-2017.pdf',
-          },
+          { ...served('da', 'ntdw-feb-2017.pdf', 'en'), fileName: undefined },
+          served('en', 'ntdw-feb-2017.pdf'),
         ],
       } as unknown as PublicationIssue,
     });
@@ -523,6 +606,39 @@ describe('OneOffDetail', () => {
     const links = element.querySelectorAll(`a[href="${ORIGIN}/rest/repo/file/ntdw-feb-2017.pdf"]`);
     expect(links).toHaveLength(1);
     expect(element.textContent).not.toContain('DA');
+  });
+
+  /**
+   * Every language answers with the one file's address, whichever comes first,
+   * and only the language the file was uploaded in names it and can replace it.
+   */
+  it('names and replaces the one file in the language that holds it', async () => {
+    const href = '/rest/repo/file/ntdw-feb-2017.pdf';
+    const { fixture, httpTesting, element } = await setup({
+      issue: {
+        ...ISSUE,
+        descs: [
+          { ...served('da', 'ntdw-feb-2017.pdf', 'en'), fileName: undefined },
+          { ...served('en', 'ntdw-feb-2017.pdf'), fileSource: 'UPLOADED' },
+        ],
+      } as unknown as PublicationIssue,
+    });
+
+    const links = element.querySelectorAll(`a[href="${ORIGIN}${href}"]`);
+    expect([...links].map((link) => link.textContent?.trim())).toEqual(['ntdw-feb-2017.pdf']);
+
+    const input = element.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, 'files', { value: [new File(['%PDF'], 'ntdw-feb-2017.pdf')] });
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    const uploads = httpTesting.match((r) => r.method === 'POST');
+    expect(uploads.map((r) => r.request.url)).toEqual([
+      `${BASE}/publication-issues/issue/${ISSUE_ID}/file/en`,
+    ]);
+    uploads[0].flush(ISSUE);
+    await fixture.whenStable();
+    answer(httpTesting);
+    await fixture.whenStable();
   });
 
   /** With a file per language, every language gets its row and its tag. */
@@ -534,20 +650,71 @@ describe('OneOffDetail', () => {
       },
       issue: {
         ...ISSUE,
-        descs: [
-          { lang: 'da', name: 'Sejlads', fileName: 'sidf.pdf', href: '/rest/repo/file/sidf.pdf' },
-          {
-            lang: 'en',
-            name: 'Navigation',
-            fileName: 'ntdw-feb-2017.pdf',
-            href: '/rest/repo/file/ntdw-feb-2017.pdf',
-          },
-        ],
+        descs: [served('da', 'sidf.pdf'), served('en', 'ntdw-feb-2017.pdf')],
       } as unknown as PublicationIssue,
     });
 
     expect(element.querySelectorAll(`a[href^="${ORIGIN}/rest/repo/file/"]`)).toHaveLength(2);
     expect(element.textContent).toContain('admin.publications.oneOff.detail.fileForEachLanguage');
+  });
+
+  /**
+   * The server returns the languages in any order, the one just uploaded last.
+   * The page keeps its own, and every row replaces the file of its own language.
+   */
+  it('gives each language its own replace control, in the configured order', async () => {
+    const desc = (lang: string) =>
+      lang === 'kl' ? { lang, name: lang } : served(lang, `${lang}.pdf`);
+    const options = (...order: string[]) => ({
+      languages: ['da', 'en', 'kl'],
+      publication: {
+        ...PUBLICATION,
+        series: { ...UPLOADED_SERIES, languageSpecific: true } as PublicationSeries,
+      },
+      issue: { ...ISSUE, descs: order.map(desc) } as unknown as PublicationIssue,
+    });
+    const { fixture, httpTesting, element } = await setup(options('en', 'fr', 'kl', 'da'));
+    const inputs = () => [...element.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+    /** What each control is called: its language, and what pressing it does. */
+    const names = () =>
+      inputs().map((input) =>
+        (input.getAttribute('aria-labelledby') ?? '')
+          .split(' ')
+          .map((id) => document.getElementById(id)?.textContent?.trim())
+          .join(' '),
+      );
+    const replace = async (index: number) => {
+      const input = inputs()[index];
+      Object.defineProperty(input, 'files', {
+        value: [new File(['%PDF'], 'new.pdf')],
+        configurable: true,
+      });
+      input.dispatchEvent(new Event('change'));
+      await fixture.whenStable();
+      const upload = httpTesting.expectOne((r) => r.method === 'POST');
+      upload.flush(ISSUE);
+      await fixture.whenStable();
+      return upload.request.url;
+    };
+    const replaceKey = 'admin.publications.oneOff.detail.replaceFile';
+    // A language that is no longer configured stands last.
+    const expected = [
+      `DA ${replaceKey}`,
+      `EN ${replaceKey}`,
+      'KL admin.publications.oneOff.detail.uploadFile',
+      `FR ${replaceKey}`,
+    ];
+    const target = (lang: string) => `${BASE}/publication-issues/issue/${ISSUE_ID}/file/${lang}`;
+
+    expect(names()).toEqual(expected);
+    expect(await replace(1)).toBe(target('en'));
+    answer(httpTesting, options('kl', 'fr', 'da', 'en'));
+    await fixture.whenStable();
+
+    expect(names()).toEqual(expected);
+    expect(await replace(0)).toBe(target('da'));
+    answer(httpTesting, options('en', 'kl', 'fr', 'da'));
+    await fixture.whenStable();
   });
 
   /**
@@ -565,7 +732,7 @@ describe('OneOffDetail', () => {
       },
       issue: {
         ...ISSUE,
-        descs: [{ lang: 'en', name: 'Navigation', fileName: 'ntdw-feb-2017.pdf' }],
+        descs: [{ ...served('en', 'ntdw-feb-2017.pdf'), href: undefined }],
       } as unknown as PublicationIssue,
     });
 
@@ -583,13 +750,155 @@ describe('OneOffDetail', () => {
       },
       issue: {
         ...ISSUE,
-        descs: [{ lang: 'en', name: 'Journal', link: 'https://example.invalid/j' }],
+        descs: [linked('en', 'https://example.invalid/j')],
       } as unknown as PublicationIssue,
     });
 
     const link = element.querySelector<HTMLAnchorElement>('a[href="https://example.invalid/j"]');
     expect(link).not.toBeNull();
     expect(element.querySelector('input[type="file"]')).toBeNull();
+  });
+
+  /** The rows of the document card, each as its languages and what it shows. */
+  const documentRows = (element: HTMLElement) =>
+    [...element.querySelectorAll('[data-testid="one-off-document-row"]')].map((row) => [
+      row.querySelector('[id^="one-off-file-language-"]')?.textContent?.trim() ?? '',
+      (
+        row.querySelector('a, [data-testid="one-off-document-open"], .text-fg-subtle')
+          ?.textContent ?? ''
+      ).trim(),
+    ]);
+  const NO_LINK = 'admin.publications.oneOff.detail.noLink';
+  const ONE_FILE = 'admin.publications.oneOff.detail.oneFileForAllLanguages';
+  const EACH_FILE = 'admin.publications.oneOff.detail.fileForEachLanguage';
+  /** A publication of this type and setting, in Danish and English, with these documents. */
+  const holding = (
+    contentMode: string,
+    languageSpecific: boolean,
+    descs: readonly unknown[],
+    status = 'PUBLISHED',
+  ) => ({
+    languages: ['da', 'en'],
+    publication: {
+      ...PUBLICATION,
+      issueStatus: status,
+      series: { ...UPLOADED_SERIES, contentMode, languageSpecific } as PublicationSeries,
+    },
+    issue: { ...ISSUE, status, descs } as unknown as PublicationIssue,
+  });
+
+  it('shows the files of a link publication that has no address', async () => {
+    const { element } = await setup(
+      holding('EXTERNAL_LINK', true, [served('da', 'da.pdf'), served('en', 'en.pdf')]),
+    );
+
+    expect(documentRows(element)).toEqual([
+      ['DA', 'da.pdf'],
+      ['EN', 'en.pdf'],
+    ]);
+    expect(element.textContent).not.toContain(NO_LINK);
+  });
+
+  it('names the language of a link publication that waits for its address', async () => {
+    const link = 'https://example.invalid/da';
+    const { element } = await setup(
+      holding('EXTERNAL_LINK', false, [linked('da', link), { lang: 'en', name: 'en' }], 'OPEN'),
+    );
+
+    expect(documentRows(element)).toEqual([
+      ['DA', link],
+      ['EN', NO_LINK],
+    ]);
+  });
+
+  it('shows the document a reference only publication still has', async () => {
+    const link = 'https://example.invalid/en';
+    const { element } = await setup(
+      holding('NONE', false, [{ lang: 'da', name: 'da' }, linked('en', link)]),
+    );
+
+    expect(documentRows(element)).toEqual([['EN', link]]);
+    expect(element.textContent).not.toContain('admin.publications.oneOff.detail.referenceOnlyBody');
+  });
+
+  it('shows a language’s link beside the one file', async () => {
+    const link = 'https://example.invalid/en';
+    const { element } = await setup(
+      holding('UPLOADED_FILE', false, [served('da', 'list.pdf'), linked('en', link, 'da')]),
+    );
+
+    expect(documentRows(element)).toEqual([
+      ['DA', 'list.pdf'],
+      ['EN', link],
+    ]);
+    expect(element.querySelectorAll('input[type="file"]')).toHaveLength(1);
+    expect(element.textContent).not.toContain(ONE_FILE);
+  });
+
+  it('shows both files of a publication released with two', async () => {
+    const { element } = await setup(
+      holding('UPLOADED_FILE', false, [served('da', 'da.pdf'), served('en', 'en.pdf')]),
+    );
+
+    expect(documentRows(element)).toEqual([
+      ['DA', 'da.pdf'],
+      ['EN', 'en.pdf'],
+    ]);
+    expect(element.querySelectorAll('input[type="file"]')).toHaveLength(2);
+    expect(element.textContent).not.toContain(ONE_FILE);
+    expect(element.textContent).toContain(EACH_FILE);
+  });
+
+  it.each([
+    ['one file for every language', false, ONE_FILE, EACH_FILE],
+    ['a file per language', true, EACH_FILE, ONE_FILE],
+  ])(
+    'states the setting of a publication without a document: %s',
+    async (_case, each, said, not) => {
+      const { element } = await setup(holding('UPLOADED_FILE', each, [], 'OPEN'));
+
+      expect(element.textContent).toContain('admin.publications.oneOff.detail.noFile');
+      expect(element.textContent).toContain(said);
+      expect(element.textContent).not.toContain(not);
+    },
+  );
+
+  /** A published address does not move, so languages that share a file are replaced together. */
+  it('draws one row and one control for a released file its languages share', async () => {
+    const { element } = await setup(
+      holding('UPLOADED_FILE', true, [served('da', 'list.pdf'), served('en', 'list.pdf', 'da')]),
+    );
+
+    expect(documentRows(element)).toEqual([['DA, EN', 'list.pdf']]);
+    expect(element.querySelectorAll('input[type="file"]')).toHaveLength(1);
+    expect(element.textContent).toContain(ONE_FILE);
+    expect(element.textContent).not.toContain(EACH_FILE);
+  });
+
+  it('clears a file of a draft behind a confirm, and never one that has been published', async () => {
+    const clear = (element: HTMLElement) => [
+      ...element.querySelectorAll<HTMLButtonElement>('[data-testid="one-off-clear-file"]'),
+    ];
+    const files = [served('da', 'da.pdf'), served('en', 'en.pdf')];
+    const { fixture, httpTesting, element } = await setup(
+      holding('UPLOADED_FILE', false, files, 'OPEN'),
+    );
+    expect(clear(element)).toHaveLength(2);
+
+    clear(element)[1].click();
+    httpTesting.expectNone((r) => r.method === 'DELETE');
+    const pending = fixture.debugElement.injector.get(ConfirmService).active();
+    expect(pending?.intent).toBe('destructive');
+    pending!.accept();
+    const request = httpTesting.expectOne((r) => r.method === 'DELETE');
+    expect(request.request.url).toBe(`${BASE}/publication-issues/issue/${ISSUE_ID}/file/en`);
+    expect(request.request.params.get('version')).toBe('2');
+    request.flush(ISSUE);
+    await fixture.whenStable();
+    answer(httpTesting, holding('UPLOADED_FILE', false, files));
+    await fixture.whenStable();
+
+    expect(clear(element)).toHaveLength(0);
   });
 
   it('says so when the publication carries no document at all', async () => {
@@ -753,6 +1062,56 @@ describe('OneOffDetail', () => {
    * history panel, and the one person who needs it is matching it against a
    * record elsewhere.
    */
+  /** An edit says which settings it changed, by the names the form gives them. */
+  it('names the settings an edit changed', async () => {
+    const { element } = await setup({
+      audit: [
+        {
+          id: 3,
+          action: 'SETTINGS_CHANGED',
+          actorKind: 'USER',
+          actorLabel: 'R. Jensen',
+          created: Date.UTC(2026, 7, 30, 9, 0),
+          detail: {
+            changes: [
+              { field: 'name', lang: 'en', before: 'Old', after: 'New' },
+              { field: 'sortOrder', after: 7 },
+              { field: 'laterSetting' },
+            ],
+          },
+        },
+      ],
+    });
+
+    expect(element.textContent).toContain('admin.publications.action.SETTINGS_CHANGED');
+    const line = element.querySelector('[data-testid="one-off-entry-settings"]')!;
+    expect(line.textContent.replace(/\s+/g, ' ').trim()).toBe(
+      'admin.publications.oneOff.name (EN), admin.publications.oneOff.sortOrder, laterSetting',
+    );
+  });
+
+  /** The link is what the public site serves then, so the card shows it and not the file behind it. */
+  it.each([
+    ['https://example.org/ntdw.pdf', 'https://example.org/ntdw.pdf'],
+    // Another publication's file is a link too, though this repository serves it.
+    [
+      '/rest/repo/file/publications/9/other.pdf',
+      `${ORIGIN}/rest/repo/file/publications/9/other.pdf`,
+    ],
+  ])('shows the link where one is served instead of the uploaded file: %s', async (link, href) => {
+    const { element } = await setup({
+      issue: {
+        ...ISSUE,
+        descs: [{ ...ISSUE.descs![0], link, href: link, servedBy: 'LINK' }],
+      } as PublicationIssue,
+    });
+
+    const anchor = element.querySelector(`a[href="${href}"]`)!;
+    expect(anchor.textContent.trim()).toBe(link);
+    expect(element.textContent).not.toContain('ntdw-feb-2017.pdf');
+    expect(element.textContent).not.toContain('admin.publications.oneOff.detail.uploadedAt');
+  });
+
   it('keeps an import’s identifier out of the visible line', async () => {
     const { element } = await setup({
       audit: [
@@ -923,6 +1282,88 @@ describe('OneOffDetail', () => {
     await open();
     expect(editor()).not.toBeNull();
     expect(everything(element)).toContain('admin.publications.oneOff.editor.editTitle');
+  });
+
+  /** The drawer can be closed over a save that takes its time, and the page still shows what was saved. */
+  it('reads the publication again when a save is answered after its drawer was closed', async () => {
+    const { fixture, httpTesting, element } = await setup();
+    Array.from(element.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => (b.textContent ?? '').includes('admin.publications.oneOff.edit'))
+      ?.click();
+    await settle();
+    answer(httpTesting);
+    await fixture.whenStable();
+
+    const panel = document.querySelector<HTMLElement>('.niord-drawer-panel')!;
+    const name = [...panel.querySelectorAll('input')].find(
+      (input) => input.value === 'Navigation Through Danish Waters',
+    )!;
+    name.value = 'Navigation in Danish Waters';
+    name.dispatchEvent(new Event('input'));
+    await settle();
+    panel.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    const save = httpTesting.expectOne((r) => r.method === 'PUT');
+
+    panel.querySelector<HTMLButtonElement>('header .icon-button')!.click();
+    await settle();
+    const slideOut = new Event('transitionend');
+    Object.defineProperty(slideOut, 'propertyName', { value: 'transform' });
+    panel.dispatchEvent(slideOut);
+    await settle();
+    expect(document.querySelector('.niord-drawer-panel')).toBeNull();
+
+    save.flush({ ...PUBLICATION });
+    await settle();
+    const reads = httpTesting.match(
+      (r) => r.method === 'GET' && r.url.includes('/one-off-publications/'),
+    );
+    expect(reads).toHaveLength(1);
+    expect(fixture.debugElement.query(By.css('app-one-off-editor'))).toBeNull();
+    reads[0].flush({ ...PUBLICATION });
+    await settle();
+    answer(httpTesting);
+  });
+
+  /** The drawer has read the other change; the page behind it has to as well. */
+  it('reads the publication again when the drawer is cancelled after a refused save', async () => {
+    const { fixture, httpTesting, element } = await setup();
+    Array.from(element.querySelectorAll<HTMLButtonElement>('button'))
+      .find((b) => (b.textContent ?? '').includes('admin.publications.oneOff.edit'))
+      ?.click();
+    await settle();
+    answer(httpTesting);
+    await fixture.whenStable();
+
+    const panel = document.querySelector<HTMLElement>('.niord-drawer-panel')!;
+    const name = [...panel.querySelectorAll('input')].find(
+      (input) => input.value === 'Navigation Through Danish Waters',
+    )!;
+    name.value = 'Navigation in Danish Waters';
+    name.dispatchEvent(new Event('input'));
+    await settle();
+    panel.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await settle();
+    httpTesting
+      .expectOne((r) => r.method === 'PUT')
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    const withdrawn = { ...PUBLICATION, issueStatus: 'RETIRED' };
+    answer(httpTesting, { publication: withdrawn });
+    await settle();
+
+    [...panel.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('admin.publications.oneOff.editor.cancel'))!
+      .click();
+    await settle();
+    const reads = httpTesting.match(
+      (r) => r.method === 'GET' && r.url.includes('/one-off-publications/'),
+    );
+    expect(reads).toHaveLength(1);
+    reads[0].flush(withdrawn);
+    await settle();
+    answer(httpTesting, { publication: withdrawn });
+    await settle();
+    expect(element.textContent).toContain('admin.publications.oneOff.status.WITHDRAWN');
   });
 
   /**
@@ -1259,6 +1700,144 @@ describe('OneOffDetail', () => {
   });
 
   /**
+   * A release that breaks the publication's rules says which, not that a save failed.
+   *
+   * A draft may be unfinished, and its release is what asks for the rest: a
+   * citable publication needs a reference format in each language.
+   */
+  it('lists the rules a refused release named', async () => {
+    const { fixture, httpTesting, element } = await setup({
+      publication: { ...PUBLICATION, issueStatus: 'OPEN', publishable: true },
+      issue: { ...ISSUE, status: 'OPEN' } as unknown as PublicationIssue,
+    });
+    const page = fixture.componentInstance as unknown as { publish: () => void };
+    page.publish();
+    fixture.debugElement.injector.get(ConfirmService).active()!.accept();
+    await fixture.whenStable();
+
+    httpTesting
+      .expectOne((r) => r.method === 'PUT' && r.url.endsWith('/publish'))
+      .flush(
+        {
+          code: 'SERIES_INVALID',
+          message: 'refused',
+          fieldErrors: [
+            { rule: 'S-13', field: 'descs/da/messageReferenceFormat', message: 'da' },
+            { rule: 'S-13', field: 'descs/en/messageReferenceFormat', message: 'en' },
+          ],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await fixture.whenStable();
+
+    const refusal = element.querySelector('.message-error');
+    expect(refusal?.textContent).toContain('admin.publications.oneOff.detail.publishFailed');
+    expect(refusal?.textContent).not.toContain('admin.publications.error.seriesInvalid');
+    expect(refusal?.querySelectorAll('li').length).toBe(1);
+  });
+
+  /** The server may have published it all the same, so the page reads it again before it says anything. */
+  describe('a release whose answer is lost', () => {
+    const DRAFT = { ...PUBLICATION, issueStatus: 'OPEN', publishable: true } as typeof PUBLICATION;
+    const OPEN = { ...ISSUE, status: 'OPEN' } as unknown as PublicationIssue;
+
+    async function publishAndLoseTheAnswer() {
+      const page = await setup({ publication: DRAFT, issue: OPEN });
+      (page.fixture.componentInstance as unknown as { publish: () => void }).publish();
+      page.fixture.debugElement.injector.get(ConfirmService).active()!.accept();
+      await page.fixture.whenStable();
+      page.httpTesting
+        .expectOne((r) => r.method === 'PUT' && r.url.endsWith('/publish'))
+        .flush('<html></html>', { status: 504, statusText: 'Gateway Timeout' });
+      await page.fixture.whenStable();
+      expect(everything(page.element)).not.toContain('publishFailed');
+      return page;
+    }
+
+    it('is shown as published, without a word of failure, where it went through', async () => {
+      const { fixture, httpTesting, element } = await publishAndLoseTheAnswer();
+      answer(httpTesting, {
+        publication: { ...PUBLICATION, issueStatus: 'PUBLISHED' },
+        issue: { ...ISSUE, status: 'PUBLISHED' } as unknown as PublicationIssue,
+      });
+      await fixture.whenStable();
+      expect(element.querySelector('.message-error')).toBeNull();
+    });
+
+    it('is said to be unknown while the publication is still open', async () => {
+      const { fixture, httpTesting, element } = await publishAndLoseTheAnswer();
+      answer(httpTesting, { publication: DRAFT, issue: OPEN });
+      await fixture.whenStable();
+      expect(element.querySelector('.message-error')?.textContent).toContain(
+        'admin.publications.publish.unanswered',
+      );
+    });
+
+    /** Publish pressed again on the draft the page still shows, and refused with a code. */
+    async function publishAgain(
+      page: Awaited<ReturnType<typeof publishAndLoseTheAnswer>>,
+      code: string,
+    ) {
+      (page.fixture.componentInstance as unknown as { publish: () => void }).publish();
+      page.fixture.debugElement.injector.get(ConfirmService).active()!.accept();
+      await page.fixture.whenStable();
+      page.httpTesting
+        .expectOne((r) => r.method === 'PUT' && r.url.endsWith('/publish'))
+        .flush({ code, message: code }, { status: 409, statusText: 'Conflict' });
+      await page.fixture.whenStable();
+    }
+
+    const RELEASED = {
+      publication: { ...PUBLICATION, issueStatus: 'PUBLISHED' } as typeof PUBLICATION,
+      issue: { ...ISSUE, status: 'PUBLISHED' } as unknown as PublicationIssue,
+    };
+
+    for (const code of ['STALE_VERSION', 'ISSUE_NOT_OPEN']) {
+      it(`blames nobody when the release went through after all and the next one is refused as ${code}`, async () => {
+        const page = await publishAndLoseTheAnswer();
+        answer(page.httpTesting, { publication: DRAFT, issue: OPEN });
+        await page.fixture.whenStable();
+
+        await publishAgain(page, code);
+        answer(page.httpTesting, RELEASED);
+        await page.fixture.whenStable();
+        expect(page.element.querySelector('.message-error')).toBeNull();
+      });
+    }
+
+    it('says to wait while the release still runs, and blames nobody once it is through', async () => {
+      const page = await publishAndLoseTheAnswer();
+      answer(page.httpTesting, { publication: DRAFT, issue: OPEN });
+      await page.fixture.whenStable();
+
+      await publishAgain(page, 'ISSUE_BUSY');
+      answer(page.httpTesting, { publication: DRAFT, issue: OPEN });
+      await page.fixture.whenStable();
+      expect(page.element.querySelector('.message-error')?.textContent).toContain(
+        'admin.publications.error.issueBusy',
+      );
+
+      await publishAgain(page, 'STALE_VERSION');
+      answer(page.httpTesting, RELEASED);
+      await page.fixture.whenStable();
+      expect(page.element.querySelector('.message-error')).toBeNull();
+    });
+
+    it('says that somebody else changed it where it is still open after such a refusal', async () => {
+      const page = await publishAndLoseTheAnswer();
+      answer(page.httpTesting, { publication: DRAFT, issue: OPEN });
+      await page.fixture.whenStable();
+
+      await publishAgain(page, 'STALE_VERSION');
+      answer(page.httpTesting, { publication: DRAFT, issue: OPEN });
+      await page.fixture.whenStable();
+      expect(page.element.querySelector('.message-error')?.textContent).toContain(
+        'admin.publications.error.staleVersion',
+      );
+    });
+  });
+
+  /**
    * Released a moment ago is public now, not scheduled.
    *
    * The release stamps the start of the public period with the server's own
@@ -1433,7 +2012,7 @@ describe('OneOffDetail', () => {
    * BOTH ENDS, IN ONE CALL, through the period's own endpoint.
    *
    * The period is one decision — from when, until when — and the version it is
-   * written against is the SERIES', the one revision a one-off carries.
+   * written against is the SERIES', the only one this call carries.
    */
   it('sets both ends of the period through the public-window endpoint', async () => {
     const { fixture, httpTesting } = await setup();
@@ -1486,6 +2065,61 @@ describe('OneOffDetail', () => {
     expect(dialog.publicTo()).toBe(CLOSED_TO);
     // A published publication must name a start, so the dialog demands one.
     expect(dialog.startRequired()).toBe(true);
+  });
+
+  /**
+   * A refusal that says the page is behind reads the publication again.
+   *
+   * The sentence promises it, and without it the page keeps the revision the
+   * server has just refused, so every further press is refused as well.
+   */
+  for (const code of ['STALE_VERSION', 'ISSUE_BUSY']) {
+    it(`reads the publication again on ${code}, keeps the sentence and sends the new revision next`, async () => {
+      const { fixture, httpTesting, element } = await setup();
+      const page = fixture.componentInstance as unknown as { submitWithdraw: (r: string) => void };
+      const retire = () =>
+        httpTesting.expectOne(
+          (r) =>
+            r.method === 'PUT' && r.url === `${BASE}/publication-issues/issue/${ISSUE_ID}/retire`,
+        );
+
+      page.submitWithdraw('Superseded');
+      await fixture.whenStable();
+      retire().flush({ code, message: code }, { status: 409, statusText: 'Conflict' });
+      await settle();
+
+      answer(httpTesting, { publication: { ...PUBLICATION, issueVersion: 8 } });
+      await fixture.whenStable();
+      expect(element.textContent).toContain(
+        code === 'STALE_VERSION'
+          ? 'admin.publications.error.staleVersion'
+          : 'admin.publications.error.issueBusy',
+      );
+
+      page.submitWithdraw('Superseded');
+      await fixture.whenStable();
+      const second = retire();
+      expect(second.request.params.get('version')).toBe('8');
+      second.flush({ ...ISSUE, status: 'RETIRED' });
+      await settle();
+      answer(httpTesting);
+      await fixture.whenStable();
+    });
+  }
+
+  /** Any other refusal is about the request, and the page is still right. */
+  it('reads nothing again on a refusal that is not about the revision', async () => {
+    const { fixture, httpTesting } = await setup();
+    const page = fixture.componentInstance as unknown as { submitWithdraw: (r: string) => void };
+
+    page.submitWithdraw('Superseded');
+    await fixture.whenStable();
+    httpTesting
+      .expectOne((r) => r.method === 'PUT' && r.url.endsWith('/retire'))
+      .flush({ code: 'ISSUE_NOT_OPEN' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+
+    httpTesting.expectNone((r) => r.method === 'GET');
   });
 
   /** A publication still being prepared may leave the start empty. */

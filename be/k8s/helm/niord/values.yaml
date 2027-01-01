@@ -146,16 +146,21 @@ app:
     type: ClusterIP
     port: 8888
   # JAVA_TOOL_OPTIONS passed to the JVM. MaxRAMPercentage sizes the heap from the
-  # container memory limit. The backend fetches OpenStreetMap tiles for the message map
-  # images (the osmUrl setting's host, tile.openstreetmap.org by default): where the pod
+  # container memory limit (resources.limits.memory below): half of it. The rest of the process
+  # (class data, compiled code, the collector's own tables, threads and file pages) needs up to
+  # about 800 MB beside the heap. With a larger share the heap can grow until the two together pass
+  # the limit, and the container is then killed for everybody; a heap that is full fails the work
+  # that needed the memory, such as one very large document, and perhaps other requests of that
+  # moment, and the application goes on. The backend fetches OpenStreetMap tiles for the message
+  # map images (the osmUrl setting's host, tile.openstreetmap.org by default): where the pod
   # reaches the internet through a proxy, add -Dhttps.proxyHost=<host> -Dhttps.proxyPort=<port>
   # and -Dhttp.nonProxyHosts=<in-cluster hosts>. The pod runs in UTC (the image and the chart
   # set TZ, outside this value); do not add -Duser.timezone. One string that replaces this
-  # default whole: a value that adds a flag repeats -XX:MaxRAMPercentage=70.0 -XX:+UseG1GC, or
+  # default whole: a value that adds a flag repeats -XX:MaxRAMPercentage=50.0 -XX:+UseG1GC, or
   # the JVM sizes its heap and chooses its collector itself. A -D<settingKey>=<value> here also
   # pins a setting of the Settings page, ahead of app.settings and the stored row, unchecked by
   # the render: pin settings with app.settings below instead (README, "Pinned settings").
-  javaOpts: "-XX:MaxRAMPercentage=70.0 -XX:+UseG1GC"
+  javaOpts: "-XX:MaxRAMPercentage=50.0 -XX:+UseG1GC"
   logLevel: "INFO"
   # The Keycloak clients whose access tokens the API accepts: a token's azp claim (the client it
   # was issued to) must be one of them, or the request is answered 401. "" = the application's

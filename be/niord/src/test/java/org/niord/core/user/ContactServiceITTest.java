@@ -20,6 +20,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.niord.core.mailinglist.MailingList;
 import org.niord.model.search.PagedSearchResultVo;
 import org.niord.test.ITTest;
@@ -292,6 +294,49 @@ class ContactServiceITTest extends ITTest {
         assertEquals(1L, count, "updateContact must update in place, not insert a new contact");
     }
 
+    /** The address of another contact is refused as the create refuses it, before the database's unique key does. */
+    @Test
+    @Transactional
+    void updateContactRejectsTheAddressOfAnotherContact() {
+        contactService.createContact(newContact("it-update-taken@example.com", "First", "en"));
+        Integer id = contactService.createContact(
+                newContact("it-update-other@example.com", "Second", "en")).getId();
+        em.flush();
+        em.clear();
+
+        for (String taken : List.of("it-update-taken@example.com", "IT-Update-Taken@example.com")) {
+            Contact template = newContact(taken, "Second", "en");
+            template.setId(id);
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> {
+                contactService.updateContact(template);
+                em.flush();
+            });
+            assertEquals("Contact with email " + taken + " already exists", ex.getMessage());
+        }
+
+        em.clear();
+        assertEquals("it-update-other@example.com", em.find(Contact.class, id).getEmail(),
+                "the refused update must leave the contact as it was");
+    }
+
+    /** The look-up by address ignores case, so it finds the contact itself: that is no other contact. */
+    @Test
+    @Transactional
+    void updateContactMayChangeTheCaseOfItsOwnAddress() {
+        Integer id = contactService.createContact(
+                newContact("it-update-case@example.com", "IT Case", "en")).getId();
+        em.flush();
+        em.clear();
+
+        Contact template = newContact("IT-Update-Case@example.com", "IT Case", "en");
+        template.setId(id);
+        contactService.updateContact(template);
+        em.flush();
+        em.clear();
+
+        assertEquals("IT-Update-Case@example.com", em.find(Contact.class, id).getEmail());
+    }
+
     @Test
     @Transactional
     void updateContactRejectsUnknownId() {
@@ -414,6 +459,25 @@ class ContactServiceITTest extends ITTest {
     // ------------------------------------------------------------------------------------------- //
     // searchContacts
     // ------------------------------------------------------------------------------------------- //
+
+    /** The characters that are wildcards in the database's LIKE, and its escape character, are found as typed */
+    @ParameterizedTest
+    @CsvSource({
+            "'literal%', 'literal%mark@example.com'",
+            "'literal_', 'literal_mark@example.com'",
+            "'literal!', 'literal!mark@example.com'",
+            "'LITERAL_M', 'literal_mark@example.com'"})
+    @Transactional
+    void searchContacts_findsWildcardCharactersAsTyped(String term, String expected) {
+        for (String mark : List.of("%", "_", "!", "-")) {
+            contactService.createContact(newContact("literal" + mark + "mark@example.com", null, "en"));
+        }
+
+        PagedSearchResultVo<Contact> result = contactService.searchContacts(params().name(term));
+
+        assertEquals(List.of(expected), result.getData().stream().map(Contact::getEmail).toList());
+        assertEquals(1, result.getTotal());
+    }
 
     @Test
     @Transactional

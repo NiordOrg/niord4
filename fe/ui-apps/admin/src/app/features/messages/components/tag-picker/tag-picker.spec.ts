@@ -1,16 +1,18 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { TranslocoService } from '@jsverse/transloco';
 import { describe, expect, it, vi } from 'vitest';
 import { Subject, of } from 'rxjs';
 
+import en from '../../../../../../../../languages/en/i18n/admin/en.json';
 import { TAG_SELECTION_STORE } from '../../../../core/domain/services/tag-selection-store.token';
 import type { MessageTag } from '../../../../shared/models/message-tag.model';
 import { provideFakeAuthFacade } from '../../../../shared/testing/fake-auth';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { MessageTagsDialogService } from '../../dialogs/message-tags-dialog/message-tags-dialog.service';
 import { MessageTagActionsService } from '../../services/message-tag-actions.service';
-import { TagsApiService } from '../../services/api/tags-api.service';
+import { TAG_SEARCH_LIMIT, TagsApiService } from '../../services/api/tags-api.service';
 import { TagPicker, type TagPickerMode, type TagPickerToggle } from './tag-picker';
 
 function mkTag(tagId: string, opts: Partial<MessageTag> = {}): MessageTag {
@@ -74,6 +76,7 @@ function setup(opts: SetupOptions = {}) {
   const tagActions = {
     addMessagesToTag,
     removeMessagesFromTag,
+    tagContentsChanged: vi.fn(),
   } as unknown as MessageTagActionsService;
 
   const saveLastSelection = vi.fn();
@@ -322,6 +325,7 @@ describe('TagPicker tag list', () => {
       sortBy: 'NAME',
       sortOrder: 'ASC',
       locked: false,
+      limit: TAG_SEARCH_LIMIT,
     });
     anchor.remove();
   });
@@ -345,6 +349,33 @@ describe('TagPicker tag list', () => {
     p.selectedScopes.set([]);
     await settle();
     expect(searchTags).toHaveBeenLastCalledWith(expect.objectContaining({ types: undefined }));
+    anchor.remove();
+  });
+
+  it('add mode lists no public tag of another domain, which cannot be changed here', async () => {
+    const own = mkTag('own', { type: 'PUBLIC' });
+    const other = mkTag('other', { type: 'PUBLIC', otherDomain: true });
+    const { picker, anchor } = setup({
+      searchResult: [own, other],
+      tagsByMessage: { m1: [own, other] },
+    });
+    picker.open(anchor, { messageIds: ['m1'] });
+    await settle();
+    expect(internals(picker).tags()).toEqual([own]);
+
+    picker.close();
+    picker.open(anchor, { messageIds: ['m1'], membershipOnly: true });
+    await settle();
+    expect(internals(picker).tags()).toEqual([own]);
+    anchor.remove();
+  });
+
+  it('filter mode lists a public tag of another domain', async () => {
+    const other = mkTag('other', { type: 'PUBLIC', otherDomain: true });
+    const { picker, anchor } = setup({ mode: 'filter', searchResult: [other] });
+    picker.open(anchor);
+    await settle();
+    expect(internals(picker).tags()).toEqual([other]);
     anchor.remove();
   });
 
@@ -448,6 +479,41 @@ describe('TagPicker manager hand-off', () => {
     internals(picker).openManager();
 
     expect(managerOpen).toHaveBeenCalledWith({ includeLocked: true });
+    anchor.remove();
+  });
+});
+
+describe('TagPicker — more tags than one answer holds', () => {
+  const notice = () => document.querySelector('[data-testid="tags-truncated"]');
+  const manyTags = (count: number) => Array.from({ length: count }, (_, i) => mkTag(`t${i}`));
+
+  async function openFilter(count: number) {
+    const env = setup({ mode: 'filter', searchResult: manyTags(count) });
+    TestBed.inject(TranslocoService).setTranslation(en, 'en');
+    env.picker.open(env.anchor);
+    await settle();
+    env.fixture.detectChanges();
+    return env;
+  }
+
+  it('asks for as many tags as the backend gives', async () => {
+    const { searchTags, anchor } = await openFilter(1);
+    expect(searchTags).toHaveBeenCalledWith(expect.objectContaining({ limit: TAG_SEARCH_LIMIT }));
+    anchor.remove();
+  });
+
+  it('says so when the list is cut', async () => {
+    const { anchor, picker } = await openFilter(TAG_SEARCH_LIMIT);
+    expect(notice()?.textContent).toContain('Only the first 1,000 tags are listed;');
+    picker.close();
+    anchor.remove();
+  });
+
+  it('says nothing when the list is whole', async () => {
+    const { anchor, picker } = await openFilter(120);
+    expect(document.querySelectorAll('[id^="tag-picker-option-"]').length).toBe(120);
+    expect(notice()).toBeNull();
+    picker.close();
     anchor.remove();
   });
 });

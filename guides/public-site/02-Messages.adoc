@@ -25,10 +25,13 @@ image::PublicSiteFilterBar.png[The filter bar, 365]
 
 [#area-buttons]
 Some sites have a second row of buttons in the filter bar, one for each sea area. Click an area to
-see only its messages; click it again to see them all. You can choose several areas at once. On a
-site that covers more than one region, the row starts with a button for each region, and the site
-remembers the region you chose. The Niord base product has no area row of its own: it shows one
-only while you browse a publication (see <<browse-publication>>).
+see only its messages; click it again to see them all. You can choose several areas at once. The
+areas you have chosen stay chosen when you change the language or the kinds of message, as long as
+the new list has messages in them; an area without any is no longer chosen, and its button is gone.
+On a site that covers more than one region, the row starts with a button for each region, and the
+site remembers the region you chose. When you choose another region, you see the messages of all its
+areas: the areas you had chosen are no longer chosen. The Niord base product has no area row of its
+own: it shows one only while you browse a publication (see <<browse-publication>>).
 
 [#active-now]
 ==== Show Active Now, and the dates of a message
@@ -36,8 +39,9 @@ only while you browse a publication (see <<browse-publication>>).
 _Show Active Now_ keeps only the messages that are in force at this moment: the ones whose dates of
 the event include the present moment. A message that gives no such dates is kept, so that no
 message is hidden because its dates cannot be judged. Press the button again to see every published
-message of the kinds you chose. The site does not remember the button: it is always off when the
-site opens. While you browse a publication the button is not there (see <<browse-publication>>),
+message of the kinds you chose. The sea areas you have chosen stay chosen when you press it, on or
+off; where none of their messages is in force, the site says _No messages to show_. The site does
+not remember the button: it is always off when the site opens. While you browse a publication the button is not there (see <<browse-publication>>),
 and _Print_ prints the whole list whether it is pressed or not (see <<printing>>).
 
 The button judges by the dates the authority gave the event, so read the dates in the message
@@ -55,7 +59,8 @@ Dates are given in the time zone of the authority that published the message.
 === The Details view
 
 _Details_ is the view the site opens on. It shows the full text of every message, one under the
-other, under the name of the sea area it is in.
+other, under the name of the sea area it is in. Messages that are not filed under any sea area stand
+under a heading of their own, _General Messages_.
 
 .The Details view
 image::PublicSiteDetailsPage.png[The Details view, 800]
@@ -67,7 +72,7 @@ title shows that it opens.
 [#list-view]
 === The List view
 
-_List_ shows one line for each message, under the name of the sea area it is in: the message's
+_List_ shows one line for each message, under the same headings as the _Details_ view: the message's
 number and its title. It is the quickest way to see what is published for an area.
 
 .The List view
@@ -162,7 +167,9 @@ At the bottom of the window:
   the message is not in that list, for example when you followed a reference to it.
 * _back_ appears when you have followed a reference to another message, and takes you back to the
   message you came from.
-* The printer button makes a document of this one message (see <<printing>>).
+* A small turning circle after the buttons shows that the message you asked for is on its way. Until
+  it is there, the window keeps showing the message before it.
+* The printer button makes a document of the one message the window shows (see <<printing>>).
 * _Close_ closes the window. The cross in the top right corner and the kbd:[Esc] key do the same.
 
 [#message-links]
@@ -199,7 +206,8 @@ browser, where you can print it or save it.
 .The printed list
 image::PublicSitePrintPdf.png[The printed list, 498]
 
-The printed list is grouped by sea area, as the _Details_ view is, and says at its top when it was
+The printed list is grouped by sea area, as the _Details_ view is, with the messages without one
+under _General Messages_, and says at its top when it was
 made. On a test site, every printed document says that it is test data, at the top of its first page
 and in a watermark on every page (see <<test-site>>).
 
@@ -217,3 +225,6 @@ the new tab says _Failed to load document_. _Print_ on that page asks for it aga
 While the site reads the messages, a turning circle shows where they will appear. If the site
 cannot read them, for example because the connection was lost, it says so in red: _Failed to load
 messages_. That does not mean that there are no messages: reload the page, or try again later.
+
+When the site has read the messages and none matches what you chose, all three views say so: _No
+messages to show_.

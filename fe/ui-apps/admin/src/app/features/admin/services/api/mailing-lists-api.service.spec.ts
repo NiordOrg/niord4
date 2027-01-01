@@ -46,6 +46,36 @@ describe('MailingListsApiService (admin CRUD)', () => {
     httpTesting.expectOne(`${API_BASE}/mailing-lists/search?lang=da&name=nav`).flush([]);
   });
 
+  it('getDetails reads what the server leaves out of a trigger as empty', () => {
+    let details: MailingList | undefined;
+    service.getDetails('nm').subscribe((result) => (details = result));
+    // The server sends no script resources and no statuses when there are none.
+    httpTesting.expectOne(`${API_BASE}/mailing-lists/mailing-list/nm`).flush({
+      mailingListId: 'nm',
+      active: true,
+      triggers: [
+        { type: 'STATUS_CHANGE', messageFilter: 'x > 1' },
+        { type: 'SCHEDULED', scheduleType: 'DAILY', scheduledExecutionTime: '09:00' },
+      ],
+    });
+    expect(details?.triggers).toEqual([
+      {
+        type: 'STATUS_CHANGE',
+        messageFilter: 'x > 1',
+        descs: [],
+        scriptResourcePaths: [],
+        statusChanges: [],
+      },
+      {
+        type: 'SCHEDULED',
+        scheduleType: 'DAILY',
+        scheduledExecutionTime: '09:00',
+        descs: [],
+        scriptResourcePaths: [],
+      },
+    ]);
+  });
+
   it('create POSTs to the trailing-slash collection path with the list body', () => {
     const list: MailingList = { mailingListId: 'nm', active: true, descs: [] };
     service.create(list).subscribe();

@@ -496,6 +496,196 @@ public class IssueListWireTest {
         assertEquals(wed(51), row(result, "first").getExpectedPublicTo());
     }
 
+    /** After a release ten hours late the week is still planned from Wednesday noon to Wednesday noon. */
+    @Test
+    public void theForecastFollowsTheSchedule() {
+        PublicationSeries active = series(SeriesStatus.ACTIVE, SeriesCadence.WEEKLY,
+                TimeRelation.PUBLISHED_IN_INTERVAL);
+        active.setNominalCutoffDay(CutoffDay.WEDNESDAY);
+        active.setNominalCutoffTime("12:00");
+        Date late = new Date(wed(51).getTime() + 10 * 3600_000L);
+
+        IssueListResultVo result = IssueListService.build(active, newestFirst(open(active, "next", late)), wed(51));
+
+        assertEquals(late, row(result, "next").getExpectedPublicFrom());
+        assertEquals(wed(52), row(result, "next").getExpectedPublicTo());
+    }
+
+    /**
+     * An open edition for the period of the issue it replaces says nothing about when that issue stops being current.
+     *
+     * Its planned cut-off is the replaced issue's own, which is where that issue's public period began.
+     */
+    @Test
+    public void anEditionForTheSamePeriodForecastsNoPublicPeriod() {
+        PublicationSeries active = series(SeriesStatus.ACTIVE, SeriesCadence.NONE,
+                TimeRelation.PUBLISHED_IN_INTERVAL);
+        for (List<String> ids : List.of(List.of("a", "b"), List.of("b", "a"))) {
+            PublicationIssue before = published(active, "before", wed(49));
+            PublicationIssue replaced = published(active, ids.get(0), wed(50));
+            PublicationIssue edition = open(active, ids.get(1), wed(50));
+            edition.setSupersedes(replaced);
+
+            IssueListResultVo result = IssueListService.build(active, newestFirst(before, replaced, edition), wed(51));
+            for (String publicId : List.of("before", "a", "b")) {
+                assertNull(row(result, publicId).getExpectedPublicFrom(), publicId + " forecasts a start");
+                assertNull(row(result, publicId).getExpectedPublicTo(), publicId + " forecasts an end");
+            }
+        }
+    }
+
+    /**
+     * An issue and the edition that replaced it can share a cut-off. The edition is the one the next issue follows,
+     * and the replaced issue ended when the edition was released.
+     */
+    @Test
+    public void ofAnIssueAndItsReleasedEditionAtOneCutoffTheEditionForecastsAnEnd() {
+        for (List<String> ids : List.of(List.of("a", "b"), List.of("b", "a"))) {
+            PublicationSeries active = series(SeriesStatus.ACTIVE, SeriesCadence.WEEKLY,
+                    TimeRelation.PUBLISHED_IN_INTERVAL);
+            PublicationIssue replaced = replaced(active, ids.get(0), wed(50));
+            PublicationIssue edition = editionOf(replaced, ids.get(1), wed(50));
+
+            IssueListResultVo result = IssueListService.build(active,
+                    newestFirst(replaced, edition, open(active, "next", wed(51))), wed(50));
+
+            assertEquals(wed(51), row(result, ids.get(1)).getExpectedPublicTo(), "the edition, " + ids);
+            assertNull(row(result, ids.get(0)).getExpectedPublicTo(), "the replaced issue, " + ids);
+        }
+    }
+
+    /** The edition may close before the issue it replaced, and is still the one the next issue follows. */
+    @Test
+    public void anEditionThatClosedBeforeTheIssueItReplacedForecastsTheEnd() {
+        PublicationSeries active = series(SeriesStatus.ACTIVE, SeriesCadence.WEEKLY,
+                TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue replaced = replaced(active, "a", wed(50));
+        PublicationIssue edition = editionOf(replaced, "b", new Date(wed(50).getTime() - 3600_000L));
+
+        IssueListResultVo result = IssueListService.build(active,
+                newestFirst(replaced, edition, open(active, "next", wed(51))), wed(50));
+
+        assertEquals(wed(51), row(result, "b").getExpectedPublicTo());
+        assertNull(row(result, "a").getExpectedPublicTo());
+    }
+
+    /** Withdrawing the edition does not make the replaced issue current again, so its end is still the recorded one. */
+    @Test
+    public void anIssueWhoseEditionWasWithdrawnKeepsTheEndItHas() {
+        for (List<String> ids : List.of(List.of("a", "b"), List.of("b", "a"))) {
+            PublicationSeries active = series(SeriesStatus.ACTIVE, SeriesCadence.WEEKLY,
+                    TimeRelation.PUBLISHED_IN_INTERVAL);
+            PublicationIssue replaced = replaced(active, ids.get(0), wed(50));
+            PublicationIssue edition = editionOf(replaced, ids.get(1), wed(50));
+            edition.setStatus(IssueStatus.RETIRED);
+            PublicationIssue next = open(active, "next", wed(51));
+
+            IssueListResultVo result = IssueListService.build(active, newestFirst(replaced, edition, next), wed(50));
+            assertNull(row(result, ids.get(0)).getExpectedPublicTo(), "the replaced issue, " + ids);
+            assertNull(row(result, ids.get(1)).getExpectedPublicTo(), "the withdrawn edition, " + ids);
+
+            // Put back while the edition was in preparation, the first issue has no end and is current
+            replaced.setPublicTo(null);
+            result = IssueListService.build(active, newestFirst(replaced, edition, next), wed(50));
+            assertEquals(wed(51), row(result, ids.get(0)).getExpectedPublicTo(), "the issue put back, " + ids);
+        }
+    }
+
+    /** A withdrawn issue shares its cut-off with the issue made for its period, before and after that one is released. */
+    @Test
+    public void aWithdrawnIssueAtTheSameCutoffDoesNotDecideTheForecast() {
+        for (List<String> ids : List.of(List.of("a", "b"), List.of("b", "a"))) {
+            PublicationSeries active = series(SeriesStatus.ACTIVE, SeriesCadence.WEEKLY,
+                    TimeRelation.PUBLISHED_IN_INTERVAL);
+            PublicationIssue before = published(active, "before", wed(49));
+            PublicationIssue withdrawn = published(active, ids.get(0), wed(50));
+            withdrawn.setStatus(IssueStatus.RETIRED);
+            withdrawn.setId(1);
+            PublicationIssue inPreparation = open(active, ids.get(1), wed(50));
+            inPreparation.setId(2);
+
+            IssueListResultVo result = IssueListService.build(active,
+                    newestFirst(before, withdrawn, inPreparation), wed(49));
+            assertEquals(wed(50), row(result, "before").getExpectedPublicTo(), "the issue before, " + ids);
+
+            PublicationIssue corrected = published(active, ids.get(1), wed(50));
+            corrected.setId(2);
+            result = IssueListService.build(active,
+                    newestFirst(before, withdrawn, corrected, open(active, "next", wed(51))), wed(50));
+            assertEquals(wed(51), row(result, ids.get(1)).getExpectedPublicTo(), "the corrected issue, " + ids);
+            assertNull(row(result, ids.get(0)).getExpectedPublicTo(), "the withdrawn issue, " + ids);
+            assertNull(row(result, "before").getExpectedPublicTo());
+        }
+    }
+
+    /**
+     * A new edition withdrawn since may have closed later than the current issue. The next issue to be released is the
+     * one in preparation after it, and its release is what ends the current issue's public period.
+     */
+    @Test
+    public void theForecastLooksPastACutoffWhereOnlyWithdrawnIssuesClosed() {
+        for (SeriesCadence cadence : List.of(SeriesCadence.NONE, SeriesCadence.WEEKLY)) {
+            PublicationSeries active = series(SeriesStatus.ACTIVE, cadence, TimeRelation.PUBLISHED_IN_INTERVAL);
+            PublicationIssue replaced = replaced(active, "replaced", wed(48));
+            PublicationIssue withdrawn = editionOf(replaced, "withdrawn", wed(49));
+            withdrawn.setStatus(IssueStatus.RETIRED);
+            PublicationIssue alsoWithdrawn = published(active, "alsoWithdrawn", wed(50));
+            alsoWithdrawn.setStatus(IssueStatus.RETIRED);
+            alsoWithdrawn.setId(3);
+            PublicationIssue current = editionOf(replaced, "current", wed(48));
+            current.setId(4);
+
+            IssueListResultVo result = IssueListService.build(active, newestFirst(replaced, withdrawn, alsoWithdrawn,
+                    current, open(active, "next", wed(51))), wed(50));
+
+            assertEquals(wed(51), row(result, "current").getExpectedPublicTo(), "the current issue, " + cadence);
+            for (String publicId : List.of("replaced", "withdrawn", "alsoWithdrawn")) {
+                assertNull(row(result, publicId).getExpectedPublicTo(), publicId + ", " + cadence);
+            }
+
+            // The issue that stands after the withdrawn ones is published: nothing is waiting to take over
+            result = IssueListService.build(active, newestFirst(replaced, withdrawn, alsoWithdrawn, current,
+                    published(active, "later", wed(51)), open(active, "next", wed(52))), wed(51));
+            assertNull(row(result, "current").getExpectedPublicTo(), "behind a published issue, " + cadence);
+            assertEquals(wed(52), row(result, "later").getExpectedPublicTo(), "the later issue, " + cadence);
+        }
+    }
+
+    /** An issue whose public period ended when a later one was released does not get it back when that one is withdrawn. */
+    @Test
+    public void anIssueThatEndedAtAWithdrawnIssueKeepsTheEndItHas() {
+        PublicationSeries active = series(SeriesStatus.ACTIVE, SeriesCadence.WEEKLY,
+                TimeRelation.PUBLISHED_IN_INTERVAL);
+        PublicationIssue ended = published(active, "ended", wed(49));
+        ended.setPublicTo(new Date(wed(50).getTime() - 1));
+        PublicationIssue withdrawn = published(active, "withdrawn", wed(50));
+        withdrawn.setStatus(IssueStatus.RETIRED);
+
+        IssueListResultVo result = IssueListService.build(active,
+                newestFirst(ended, withdrawn, open(active, "next", wed(51))), wed(50));
+
+        assertNull(row(result, "ended").getExpectedPublicTo());
+        assertEquals(new Date(wed(50).getTime() - 1), row(result, "ended").getPublicTo());
+    }
+
+    /** A published issue that a released edition replaced: its public period ended at that release. */
+    private static PublicationIssue replaced(PublicationSeries series, String publicId, Date cutoff) {
+        PublicationIssue issue = published(series, publicId, cutoff);
+        issue.setId(1);
+        issue.setPublicFrom(cutoff);
+        issue.setPublicTo(new Date(cutoff.getTime() + 3600_000L));
+        return issue;
+    }
+
+    /** A released edition of the issue, current since its release. */
+    private static PublicationIssue editionOf(PublicationIssue replaced, String publicId, Date cutoff) {
+        PublicationIssue edition = published(replaced.getSeries(), publicId, cutoff);
+        edition.setId(2);
+        edition.setSupersedes(replaced);
+        edition.setPublicFrom(new Date(replaced.getPublicTo().getTime() + 1));
+        return edition;
+    }
+
     /**
      * A compilation expects the period it covers, and its released edition expects
      * no end from the next one.

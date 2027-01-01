@@ -28,6 +28,7 @@ import org.niord.core.publication.series.criteria.MessageSeriesCriterionVo;
 import org.niord.core.publication.series.resolve.TimeRelation;
 import org.niord.core.publication.vo.MessagePublication;
 import org.niord.test.ITTest;
+import org.niord.test.PdfFixtures;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -58,6 +59,9 @@ public class PublishGateITTest extends ITTest {
 
     @Autowired
     IssueLifecycleService lifecycle;
+
+    @Autowired
+    IssueFileService files;
 
     @PersistenceContext
     EntityManager em;
@@ -188,6 +192,91 @@ public class PublishGateITTest extends ITTest {
         em.flush();
 
         assertEquals("MISSING_FILE_FOR_LANGUAGE", refused(i, new Date(1_700_000_000_000L)).code());
+    }
+
+    /**
+     * One file for every language is one file: the issue publishes with it, and every language answers with it.
+     *
+     * A publication whose languages have a document each still needs them all.
+     */
+    @Test
+    @Transactional
+    public void anUploadedIssueWithOneFileForEveryLanguageCanPublish() {
+        Date stamp = new Date(1_700_000_000_000L);
+        for (boolean languageSpecific : new boolean[]{true, false}) {
+            PublicationSeries s = series(SeriesStatus.ACTIVE);
+            s.setContentMode(ContentMode.UPLOADED_FILE);
+            s.setLanguageSpecific(languageSpecific);
+            s.setTimeRelation(null);
+            s.setCriteria(null);
+            s.setAliveAtCutoff(null);
+            s.getLanguages().add("en");
+            s.createDesc("en").setName("Test series (en)");
+            PublicationIssue i = issue(s, null);
+            i.setIntervalFromSource(null);
+            i.createDesc("en").setName("Test issue (en)");
+            PublicationIssueDesc english = i.getDescs().get(1);
+            english.setFileName("tables.pdf");
+            english.setFilePath(i.getRepoPath() + "/tables.pdf");
+            english.setFileSource(FileSource.UPLOADED);
+            english.setFileSourceSticky(true);
+            em.flush();
+
+            if (languageSpecific) {
+                assertEquals("MISSING_FILE_FOR_LANGUAGE", refused(i, stamp).code());
+                continue;
+            }
+            // The report is a leftover of a series that generated its document once: an uploaded issue renders nothing
+            assertEquals("some-report", s.getReportId());
+            publishService.publish(i.getId(), new IssuePublishService.PublishRequest(
+                    IssuePublishService.PublishRequest.ALL_WARNINGS, null, stamp));
+            assertEquals(IssueStatus.PUBLISHED, i.getStatus());
+            String address = "/rest/repo/file/" + i.getRepoPath() + "/tables.pdf";
+            for (PublicationIssueDesc desc : i.getDescs()) {
+                assertEquals(address, IssuePublicationMapping.linkOf(desc), "the address in " + desc.getLang());
+            }
+            PublicationIssueDesc danish = i.getDescs().get(0);
+            assertEquals("tables.pdf", danish.getFileName(), "the released language names its document itself");
+            assertEquals(english.getFilePath(), danish.getFilePath());
+            assertTrue(danish.isFileSourceSticky());
+            assertNull(danish.getFileSource(), "the file was uploaded in the other language");
+
+            i.getDescs().get(0).setLink("https://example.org/own.pdf");
+            assertEquals("https://example.org/own.pdf", IssuePublicationMapping.linkOf(i.getDescs().get(0)),
+                    "a language with a link of its own keeps it");
+        }
+    }
+
+    /** A file uploaded for every language of a carried-over draft is what goes out: nothing is generated beside it */
+    @Test
+    @Transactional
+    public void anUploadedFileOfEveryLanguageOfAGeneratedDraftIsReleased() {
+        PublicationSeries s = series(SeriesStatus.ACTIVE);
+        s.setLanguageSpecific(false);
+        s.setCriteria(null);
+        s.getLanguages().add("en");
+        s.createDesc("en").setName("Test series (en)");
+        PublicationIssue i = issue(s, new Date(1_699_000_000_000L));
+        i.createDesc("en").setName("Test issue (en)");
+        for (PublicationIssueDesc desc : i.getDescs()) {
+            desc.setFileName("old.pdf");
+            desc.setFilePath(i.getRepoPath() + "/1/old.pdf");
+            desc.setLink("/rest/repo/file/" + desc.getFilePath());
+        }
+        em.flush();
+
+        files.upload(i, "en", "tables.pdf", PdfFixtures.bytesWithHeader("by hand"), null);
+        em.flush();
+        StubIssueRenderService.reset();
+        publishService.publish(i.getId(), new IssuePublishService.PublishRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_700_000_000_000L)));
+
+        assertEquals(IssueStatus.PUBLISHED, i.getStatus());
+        assertTrue(StubIssueRenderService.requests().isEmpty(), "a document was generated beside the uploaded one");
+        for (PublicationIssueDesc desc : i.getDescs()) {
+            assertEquals("/rest/repo/file/" + i.getRepoPath() + "/tables.pdf",
+                    IssuePublicationMapping.linkOf(desc), "the document in " + desc.getLang());
+        }
     }
 
     /** A citable series with no reference format renders a blank citation. */

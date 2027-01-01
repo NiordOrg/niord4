@@ -335,14 +335,16 @@ public class MessageService extends BaseService {
         }
 
         // Search shortIds. The text is data, not a pattern: its LIKE wildcards are escaped, so a
-        // lone "%" or "_" matches only a short id that contains that character.
-        String searchShortIdSql = "select distinct m from Message m left join m.messageSeries s "
+        // lone "%" or "_" matches only a short id that contains that character. The shortest come first, so a short id
+        // that is the whole text is never cut off by the limit; of the equally long ones (a number of several years)
+        // the newest are kept.
+        String searchShortIdSql = "select m from Message m left join m.messageSeries s "
                 + "where lower(m.shortId) like lower(:term) escape '!' and (m.status in (:publicStatuses) ";
         if (!ownSeriesIds.isEmpty()) {
             searchShortIdSql += "or (s.seriesId in (:ownSeriesIds)"
                     + (includeDeleted ? "" : " and m.status != 'DELETED'") + ")";
         }
-        searchShortIdSql += ")";
+        searchShortIdSql += ") order by length(m.shortId), m.id desc";
         TypedQuery<Message> shortIdQuery = em.createQuery(searchShortIdSql, Message.class)
                 .setParameter("term", "%" + TextUtils.escapeLike(txt) + "%")
                 .setParameter("publicStatuses", MessageVisibility.PUBLIC_STATUSES);
@@ -415,7 +417,7 @@ public class MessageService extends BaseService {
         message.getPromulgations().forEach(p -> p.setId(null));
 
         // Register who originally created the message
-        message.setCreatedBy(userService.currentUser());
+        message.setCreatedBy(changingUser());
 
         // Validate various required fields
         if (message.getMessageSeries() == null) {
@@ -485,7 +487,30 @@ public class MessageService extends BaseService {
     }
 
     /**
+     * Returns the user who makes the change: the signed-in user, or, in the thread of an import job, which has none,
+     * the person who started the import.
+     *
+     * @return the user, or null for a change Niord makes itself
+     */
+    private User changingUser() {
+        User user = userService.currentUser();
+        if (user != null) {
+            return user;
+        }
+        String username = changeActors.current().username();
+        return username == null ? null : userService.findByUsername(username);
+    }
+
+    /** Whether the message has a title in some language */
+    private static boolean hasTitle(Message message) {
+        return message.getDescs().stream().anyMatch(desc -> StringUtils.isNotBlank(desc.getTitle()));
+    }
+
+    /**
      * Updates the given message.
+     * <p>
+     * A save that would take the short id or the last title from a published message is refused; one that lacks them
+     * already is saved.
      * <p>
      * Important: this function can not be used to change the status of the message.
      * For that, call {@code MessageService.updateStatus()}
@@ -519,6 +544,12 @@ public class MessageService extends BaseService {
                 checkOwnership("references", message.getReferences(), original.getReferences());
         Map<Object, BaseMessagePromulgation> ownPromulgations = checkPromulgationOwnership(message, original);
         checkGeometryOwnership(message, original);
+
+        boolean published = original.getStatus() == Status.PUBLISHED;
+        boolean hadTitle = hasTitle(original);
+        if (published && StringUtils.isNotBlank(original.getShortId()) && StringUtils.isBlank(message.getShortId())) {
+            throw new NiordWebException("A published message must keep its ID", 400);
+        }
 
         // Register who last updated he message
         original.setLastUpdatedBy(userService.currentUser());
@@ -601,6 +632,12 @@ public class MessageService extends BaseService {
         // Copy the localized description data
         original.copyDescsAndRemoveBlanks(message.getDescs());
         original.setAutoTitle(message.isAutoTitle());
+
+        // An automatic title is made here already, before the save makes it, since it can come out empty
+        original.updateMessageTitle();
+        if (published && hadTitle && !hasTitle(original)) {
+            throw new NiordWebException("A published message must keep a title", 400);
+        }
 
         original.getAttachments().clear();
         message.getAttachments().stream()
@@ -839,7 +876,7 @@ public class MessageService extends BaseService {
         // Check that a valid status transition is requested
         if (!getValidStatusTransitions(prevStatus).contains(status)) {
             throw new IllegalStateException("Invalid status transition " + prevStatus + " -> " + status
-                    + " for message " + statusLabel(message));
+                    + " for message " + statusLabel(message) + ".");
         }
 
         // Register who last updated he message
@@ -1125,12 +1162,15 @@ public class MessageService extends BaseService {
         cancellation.setOriginalInformation(true);
         cancellation.setAutoTitle(false);
 
+        // The reference leads to the source by its UID, which no other message has; two series can give the same
+        // short ID. What a reader is shown is the source's short ID (Reference.getCancelledShortId)
         Reference reference = new Reference();
         reference.setMessageId(source.getUid());
         reference.setType(ReferenceType.CANCELLATION);
         cancellation.addReference(reference);
 
-        // The message has no parts for the auto-title to compose a title from - set explicit titles
+        // The message has no parts for the auto-title to compose a title from - set explicit titles, which name the
+        // source as its readers know it: by its short ID
         String sourceId = StringUtils.defaultIfBlank(source.getShortId(), source.getUid());
         for (String lang : app.getLanguages()) {
             cancellation.checkCreateDesc(lang).setTitle(cancellationTitle(lang, sourceId));
@@ -1298,8 +1338,17 @@ public class MessageService extends BaseService {
         saveMessage(message);
     }
 
+    /** How far apart messages are placed where there is no value between two neighbours, unless that is too far */
+    private static final double AREA_SORT_STEP = 0.001;
+
+    /** Where the search puts a message without area: the same number as in MessageSearchService */
+    private static final int NO_AREA_TREE_SORT_ORDER = 999_999;
+
     /**
-     * Changes the area sort order of a message to position it between two other messages
+     * Changes the area sort order of a message to position it between two other messages.
+     * <p>
+     * The messages are listed by the place of their area in the tree first, so a neighbour in another place than the
+     * message does not limit it when the other neighbour is in the same place.
      * @param uid the UID of the message to reorder
      * @param afterUid if defined, the message must come after this message
      * @param beforeUid if defined, the message must come before this message
@@ -1314,6 +1363,13 @@ public class MessageService extends BaseService {
                     + ", afterUid=" + afterUid + ", beforeUid=" + beforeUid);
         }
 
+        boolean withAfter = am != null && areaTreeSortOrder(am) == areaTreeSortOrder(m);
+        boolean withBefore = bm != null && areaTreeSortOrder(bm) == areaTreeSortOrder(m);
+        if (am != null && bm != null && withAfter != withBefore) {
+            am = withAfter ? am : null;
+            bm = withBefore ? bm : null;
+        }
+
         if (am == null) {
             m.setAreaSortOrder(bm.getAreaSortOrder() - 1);
             log.info("Changed area sort order of " + uid + ": moved before " + beforeUid);
@@ -1321,8 +1377,80 @@ public class MessageService extends BaseService {
             m.setAreaSortOrder(am.getAreaSortOrder() + 1);
             log.info("Changed area sort order of " + uid + ": moved after " + afterUid);
         } else {
-            m.setAreaSortOrder((am.getAreaSortOrder() + bm.getAreaSortOrder()) / 2.0);
+            double after = am.getAreaSortOrder();
+            double before = bm.getAreaSortOrder();
+            double between = (after + before) / 2.0;
+            if (withAfter && withBefore && (between == after || between == before)) {
+                placeJustBefore(m, bm);
+            } else {
+                m.setAreaSortOrder(between);
+            }
             log.info("Changed area sort order of " + uid + ": moved between " + afterUid + " and " + beforeUid);
+        }
+    }
+
+    /** The place of the message's area in the area tree, as the search sorts by it: a message without area is last */
+    private static int areaTreeSortOrder(Message message) {
+        return message.getArea() == null ? NO_AREA_TREE_SORT_ORDER : message.getArea().getTreeSortOrder();
+    }
+
+    /**
+     * Places a message just before another one where no value is left between that one and the message before it:
+     * mostly because the two have the same value, as all messages without a position have.
+     * <p>
+     * The other message and all those listed after it keep their value. The ones of the same value listed before it get a
+     * slightly lower one, which they share, so they keep their order. Messages of a lower value follow only as far as
+     * they are in the way. Room is made downwards, since a message created or saved later without a position gets 0: it
+     * is then still listed after this place, with the messages that kept their 0.
+     * <p>
+     * The messages are taken whatever their status or series, since every list of the area must keep its order. They
+     * are not edited by this, so their version and time of update stay: an editor who has one of them open can still
+     * save it.
+     *
+     * @param message the message to place
+     * @param next    the message it must come before
+     */
+    private void placeJustBefore(Message message, Message next) {
+        double value = next.getAreaSortOrder();
+
+        // The order is the reverse of the one MessageSearchService lists messages by area in
+        List<Tuple> rows = em.createQuery("select m.id, m.areaSortOrder from Message m left join m.area a "
+                        + "where coalesce(a.treeSortOrder, " + NO_AREA_TREE_SORT_ORDER + ") = :tree "
+                        + "and m.areaSortOrder <= :value and m.id <> :id "
+                        + "order by m.areaSortOrder desc, m.year desc, m.number desc, m.id desc", Tuple.class)
+                .setParameter("tree", areaTreeSortOrder(message))
+                .setParameter("value", value)
+                .setParameter("id", message.getId())
+                .getResultList();
+        int from = 0;
+        while (from < rows.size() && !next.getId().equals(rows.get(from).get(0, Integer.class))) {
+            from++;
+        }
+        from++;
+
+        // Stay above the next lower value when there is room for two values
+        double lower = rows.stream().map(r -> r.get(1, Double.class)).filter(v -> v < value).findFirst()
+                .orElse(Double.NEGATIVE_INFINITY);
+        double step = Math.min(AREA_SORT_STEP, (value - lower) / 3);
+        if (value - step >= value || value - 2 * step >= value - step || value - 2 * step <= lower) {
+            step = AREA_SORT_STEP;
+        }
+
+        double placed = value - step;
+        message.setAreaSortOrder(placed);
+        while (from < rows.size() && rows.get(from).get(1, Double.class) >= placed) {
+            double tied = rows.get(from).get(1, Double.class);
+            List<Integer> ids = new ArrayList<>();
+            while (from < rows.size() && rows.get(from).get(1, Double.class) == tied) {
+                ids.add(rows.get(from++).get(0, Integer.class));
+            }
+            placed -= step;
+            for (int i = 0; i < ids.size(); i += 1000) {
+                em.createQuery("update Message m set m.areaSortOrder = :value where m.id in (:ids)")
+                        .setParameter("value", placed)
+                        .setParameter("ids", ids.subList(i, Math.min(ids.size(), i + 1000)))
+                        .executeUpdate();
+            }
         }
     }
 
@@ -1357,9 +1485,10 @@ public class MessageService extends BaseService {
         try {
             MessageHistory hist = new MessageHistory();
             hist.setMessage(message);
-            hist.setUser(userService.currentUser());
+            hist.setUser(changingUser());
             hist.setStatus(message.getStatus());
             hist.setCreated(new Date());
+            // The row version, which the error below names too; the History tab counts the entries instead
             hist.setVersion(message.getVersion() + 1);
 
             // Create a snapshot of the message
@@ -1382,7 +1511,7 @@ public class MessageService extends BaseService {
     }
 
     /**
-     * Returns the message history for the given message ID
+     * Returns the message history for the given message ID, the newest entry first
      *
      * @param messageId the message ID
      * @return the message history

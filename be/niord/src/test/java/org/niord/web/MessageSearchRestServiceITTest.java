@@ -42,11 +42,15 @@ import org.niord.model.message.MessagePartType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
 import org.niord.test.ITTest;
+import org.niord.test.KeycloakTestTokens;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsInAnyOrder;
@@ -57,6 +61,9 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.isOneOf;
 import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Integration tests for {@link MessageSearchRestService}: the HTTP contract of the two
@@ -834,6 +841,124 @@ class MessageSearchRestServiceITTest extends ITTest {
                 .body("data.id", hasItem(published.getUid()));
     }
 
+    @Test
+    void anIdWithASlashIsFoundSignedInAndNot() throws Exception {
+        String shortId = "A/1 " + uniqueToken();
+        Message published = createPublished("dma-nw", Type.COASTAL_WARNING, "Lighthouse");
+        // Publishing numbers the message in its series' own form, which has no slash here
+        Tx.requiringNew().run(() -> em.createQuery("update Message m set m.shortId = :shortId where m.id = :id")
+                .setParameter("shortId", shortId)
+                .setParameter("id", published.getId())
+                .executeUpdate());
+        rebuildLuceneIndex();
+
+        for (String text : List.of(shortId, "\"" + shortId + "\"", "(" + shortId, shortId + ":", "\"" + shortId)) {
+            given()
+                    .queryParam("query", text)
+                    .queryParam("maxSize", 500)
+                    .when().get("/rest/messages/search")
+                    .then().statusCode(200)
+                    .body("data.id", hasItem(published.getUid()));
+
+            given().auth().oauth2(accessToken("user"))
+                    .header("NiordDomain", "niord-nw")
+                    .queryParam("query", text)
+                    .queryParam("maxSize", 500)
+                    .when().get("/rest/messages/search")
+                    .then().statusCode(200)
+                    .body("data.id", hasItem(published.getUid()));
+        }
+    }
+
+    /** The ids the list shows for the text to a guest, or to a signed-in user of the domain. */
+    private List<String> listedFor(String text, boolean signedIn) {
+        var request = signedIn
+                ? given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw")
+                : given();
+        return request
+                .queryParam("query", text)
+                .queryParam("maxSize", 1000)
+                .when().get("/rest/messages/search")
+                .then().statusCode(200)
+                .extract().path("data.id");
+    }
+
+    /** Asserts that the text lists the expected messages and no other, signed in and not. */
+    private void assertListsExactly(String text, Message... expected) {
+        Set<String> uids = Arrays.stream(expected).map(Message::getUid).collect(Collectors.toSet());
+        for (boolean signedIn : new boolean[]{false, true}) {
+            assertEquals(uids, Set.copyOf(listedFor(text, signedIn)), text + ", signed in: " + signedIn);
+        }
+    }
+
+    @Test
+    void aWordWithAColonIsSearchedAsAWordSignedInAndNot() throws Exception {
+        String first = uniqueToken();
+        String second = uniqueToken();
+        Message m1 = createPublished("dma-nw", Type.COASTAL_WARNING, "Colon " + first);
+        Message m2 = createPublished("dma-nw", Type.COASTAL_WARNING, "Colon " + second);
+        createPublished("dma-nw", Type.COASTAL_WARNING, "Colon " + uniqueToken());
+        rebuildLuceneIndex();
+
+        for (String text : List.of(first + ":" + second, first + ": " + second, first + ":(" + second + ")",
+                first + ":\"" + second + "\"", first + ":" + second + "*",
+                first + ":" + second + "~", first + ":*" + second)) {
+            assertListsExactly(text, m1, m2);
+        }
+        assertListsExactly("*:*");
+    }
+
+    @Test
+    void theWordsBetweenTwoSlashesAreSearchedSignedInAndNot() throws Exception {
+        String first = uniqueToken();
+        String second = uniqueToken();
+        Message m1 = createPublished("dma-nw", Type.COASTAL_WARNING, "Slash " + first);
+        Message m2 = createPublished("dma-nw", Type.COASTAL_WARNING, "Slash " + second);
+        createPublished("dma-nw", Type.COASTAL_WARNING, "Slash " + uniqueToken());
+        rebuildLuceneIndex();
+
+        assertListsExactly(first + "/zzx " + second + "/zzx", m1, m2);
+        assertListsExactly("\"" + first + "/zzx " + second + "/zzx\"", m1, m2);
+        assertListsExactly("/" + first + "/", m1);
+        assertListsExactly("/.*/");
+    }
+
+    @Test
+    void aSingleWordInQuotationMarksWithASignIsSearchedAsAWordSignedInAndNot() throws Exception {
+        String token = uniqueToken();
+        Message published = createPublished("dma-nw", Type.COASTAL_WARNING, "Boost " + token);
+        Message other = createPublished("dma-nw", Type.COASTAL_WARNING, "Boost " + uniqueToken());
+        rebuildLuceneIndex();
+
+        // The number after the sign is a word of the text, which other messages of the caller's domain may hold
+        String boosted = "\"" + token + "^2\"";
+        for (boolean signedIn : new boolean[]{false, true}) {
+            List<String> listed = listedFor(boosted, signedIn);
+            assertEquals(Set.copyOf(listedFor(token + " 2", signedIn)), Set.copyOf(listed), "signed in: " + signedIn);
+            assertTrue(listed.contains(published.getUid()), "signed in: " + signedIn);
+            assertFalse(listed.contains(other.getUid()), "signed in: " + signedIn);
+        }
+        assertListsExactly("\"+" + token + "\"", published);
+    }
+
+    /** The syntax the editor manual names for a person who is logged in. */
+    @Test
+    void theSyntaxOfTheManualWorksForASignedInUser() throws Exception {
+        String light = uniqueToken();
+        String buoy = uniqueToken();
+        Message phrase = createPublished("dma-nw", Type.COASTAL_WARNING, light + " " + buoy);
+        Message reversed = createPublished("dma-nw", Type.COASTAL_WARNING, buoy + " " + light);
+        Message lightOnly = createPublished("dma-nw", Type.COASTAL_WARNING, "Only " + light);
+        rebuildLuceneIndex();
+
+        assertEquals(Set.of(phrase.getUid(), reversed.getUid(), lightOnly.getUid()),
+                Set.copyOf(listedFor(light + " " + buoy, true)), "at least one of the words");
+        assertEquals(List.of(phrase.getUid()), listedFor("\"" + light + " " + buoy + "\"", true), "a phrase");
+        assertEquals(List.of(lightOnly.getUid()), listedFor("+" + light + " -" + buoy, true), "with and without");
+        assertEquals(Set.of(phrase.getUid(), reversed.getUid(), lightOnly.getUid()),
+                Set.copyOf(listedFor(light.substring(0, light.length() - 1) + "*", true)), "the start of a word");
+    }
+
     // ------------------------------------------------------------------------------------------- //
     // /search — the author and comment filters are internal: dropped for a caller who is
     // not staff, kept for a user of the domain and for the role-less ticket the admin print and export use
@@ -1263,5 +1388,28 @@ class MessageSearchRestServiceITTest extends ITTest {
                 .when().get("/rest/messages/search-message-ids")
                 .then().statusCode(200)
                 .body("$", empty());
+    }
+
+    // ------------------------------------------------------------------------------------------- //
+    // A long free text: the text is in the address, which shares the server's limit for a request's
+    // header with the access token and the page's address (the referer)
+    // ------------------------------------------------------------------------------------------- //
+
+    @Test
+    void aLongTextFilterOfASignedInPersonIsAnswered() {
+        // 540 words make an address of some 6 KB, which goes over 8 KB with the token and the referer; 1,000
+        // words, below the 1,024 the search takes, make one of some 12 KB. A browser's referer is at most 4,096 characters
+        String referer = "https://niord.example.org/messages?query=" + "x".repeat(4000);
+        for (int words : new int[] {540, 1000}) {
+            String text = "afmærkning sejlads farvandet lystønde ".repeat(words / 4).trim();
+            int status = given().auth().oauth2(KeycloakTestTokens.editorAccessToken())
+                    .header("NiordDomain", "niord-nw")
+                    .header("Referer", referer)
+                    .queryParam("query", text)
+                    .queryParam("maxSize", 10)
+                    .when().get("/rest/messages/search")
+                    .statusCode();
+            assertEquals(200, status, "a text filter of " + words + " words");
+        }
     }
 }

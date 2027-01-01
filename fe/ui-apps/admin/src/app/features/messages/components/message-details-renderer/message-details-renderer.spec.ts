@@ -302,6 +302,48 @@ describe('MessageDetailsRenderer', () => {
       expect(comp.isFirstOfType(parts, 3)).toBe(false);
     });
 
+    const labels = (parts: MessagePart[]) => {
+      const { fixture } = createComponent({ ...baseMessage, parts });
+      return [...fixture.nativeElement.querySelectorAll('dt')].map((dt: HTMLElement) =>
+        (dt.textContent ?? '').trim(),
+      );
+    };
+
+    it('draws no label for a part without a text, such as the blank part of a cancellation warning', () => {
+      expect(labels([{ type: 'DETAILS', hideSubject: true, descs: [] }])).toEqual([]);
+      expect(labels([part('DETAILS', '')])).toEqual([]);
+      expect(labels([part('DETAILS', '<p>&nbsp;</p>')])).toEqual([]);
+      expect(labels([part('DETAILS', '<p><br></p>\n<p> <span></span></p>')])).toEqual([]);
+    });
+
+    it('keeps a part whose text is only a picture, a rule or a table', () => {
+      expect(labels([part('DETAILS', '<p><img src="chart.png"></p>')])).toEqual([
+        'msg.field.details',
+      ]);
+      expect(labels([part('DETAILS', '<hr>')])).toEqual(['msg.field.details']);
+      expect(labels([part('DETAILS', '<table><tr><td></td></tr></table>')])).toEqual([
+        'msg.field.details',
+      ]);
+    });
+
+    it('reads the text of a part from the parsed document, not from the tags cut out of it', () => {
+      expect(labels([part('DETAILS', '<<b></b>p>')])).toEqual(['msg.field.details']);
+      expect(labels([part('DETAILS', '<p title=">">&nbsp;</p>')])).toEqual([]);
+    });
+
+    it('labels the first part that has a text when a blank one of its type stands before it', () => {
+      expect(labels([part('DETAILS', ''), part('DETAILS', 'b'), part('TIME', 'c')])).toEqual([
+        'msg.field.details',
+        'msg.field.time',
+      ]);
+    });
+
+    it('keeps a part that has only a subject, and not one whose subject is hidden', () => {
+      const subject: MessagePart = { type: 'DETAILS', descs: [{ lang: 'en', subject: 'Wreck' }] };
+      expect(labels([subject])).toEqual(['msg.field.details']);
+      expect(labels([{ ...subject, hideSubject: true }])).toEqual([]);
+    });
+
     it('partTypeLabel resolves the lowercased type key under messages.field.part', () => {
       const { comp } = createComponent(baseMessage);
       expect(comp.partTypeLabel(part('DETAILS', ''))).toContain('msg.field.details');

@@ -21,6 +21,7 @@ import type {
 } from '../../../services/api/publication-series-api.service';
 import { warningKey } from './publication-errors';
 import { checkDetailText } from './publication-status';
+import type { ReleaseDocument } from './release-document';
 
 /** The bounds the server enforces on an amend reason, restated so the form refuses first. */
 const REASON_MIN = 3;
@@ -58,6 +59,24 @@ export class PublicationAmendDialog {
   private readonly transloco = inject(TranslocoService);
 
   readonly visible = model(false);
+
+  /** Where the issue's document comes from. `undefined` for an issue without one. */
+  readonly document = input.required<ReleaseDocument | undefined>();
+
+  /**
+   * What the amend will do. Only a generated document is replaced: an uploaded
+   * file and a link stay as they are.
+   */
+  protected readonly effectKey = computed(() => {
+    switch (this.document()) {
+      case 'generated':
+        return 'admin.publications.amend.effect';
+      case 'uploadedAndGenerated':
+        return 'admin.publications.amend.effectPartlyUploaded';
+      default:
+        return 'admin.publications.amend.effectNotGenerated';
+    }
+  });
 
   /** The checklist rows an admin may take responsibility for. */
   readonly warnings = input<readonly PublishCheck[]>([]);

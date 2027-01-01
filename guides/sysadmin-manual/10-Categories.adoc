@@ -25,7 +25,9 @@ name into the _Filter categories_ field above the tree to show only the categori
 
 Click a category in the tree to edit it. To add one, click *New category* when no category is selected, which
 adds a root category, or *New sub-category* when one is, which adds a category beneath the selected one. A
-template cannot have sub-categories: the button is disabled while a template is open in the editor.
+template cannot have sub-categories: the button is disabled while a template is open in the editor, a category cannot
+be dragged onto a template, and a category that has sub-categories cannot be made a template. A new category is
+placed last among the categories of its parent.
 
 The editor shows the attributes every category has:
 
@@ -35,16 +37,21 @@ The editor shows the attributes every category has:
 | Description
 
 | Active
-| Only an active category can be assigned to a message, or run as a template.
+| Only an active category can be assigned to a message, or run as a template. Making a category inactive also makes
+  all its sub-categories inactive, and making it active again does not bring them back: make each of them active
+  yourself. Saving an active sub-category makes the categories above it active.
 
 | Name
-| The name of the category, in each language the deployment writes messages in.
+| The name of the category, in each language the deployment writes messages in. The name in the deployment's default
+  language is required. While only another language is filled, a line below the fields says which language still needs
+  a name.
 
 | MRN
 | Optionally, a _Maritime Resource Name_, a unique name (a URN) for the category. Categories with MRNs can be
   matched between Niord systems of different countries, and the category import uses the MRN to find an existing
   category. An MRN is matched without regard to case: the category whose MRN is exactly the one given, and only when
-  there is none, the category whose MRN differs from it only in capital letters.
+  there is none, the category whose MRN differs from it only in capital letters. An MRN belongs to one category:
+  Niord does not save an MRN that another category has, and names that category.
 
 | Additional editor fields
 | Message editor fields that are shown when the category is assigned to a message. For example, a "Firing
@@ -65,7 +72,13 @@ The editor shows the attributes every category has:
 
 |===
 
-*Save category* saves the category, and *Cancel* closes the editor without saving.
+*Save category* saves the category, and *Cancel* closes the editor without saving. When you select the
+category again while its save still runs, its editor stays empty until the save is done, and then shows what
+was saved.
+
+When the connection fails while you save, move or delete a category, Niord cannot know whether the change went
+through. It says so ("There was no answer, so it is not known whether the change went through.") and reads the
+tree again: look there before you repeat the change. What you typed stays in the editor.
 
 NOTE: The category with the English name "Firing Exercises" is the one the firing schedules give the
 messages they generate (see <<firing-schedules,Firing Schedules>>). Niord finds it by that exact English name, so
@@ -157,8 +170,9 @@ files, that run, in their order, when the template is run. The Freemarker templa
 data. In the "Light buoy unlit" example, the script "compute-affected-radius.js" adds an affected radius to the
 geometry of the message, from the range of the light.
 
-Each path must be the path of a script resource on the <<script-resources,Script Resources>> page. The buttons of
-a row:
+Each path must be the path of a script resource on the <<script-resources,Script Resources>> page. A path that is
+not is marked _No template or script has this path._; the category can be saved all the same, so that a template
+can be set up before its script resources are made. The buttons of a row:
 
 * the up and down arrows move the script resource earlier or later; you can also drag it by the
   image:DragHandle.png[Drag Handle, 14] handle;
@@ -177,7 +191,10 @@ link:../editor-manual/manual.html#template-selection-dialog[Template Selection] 
 
 *Test…* runs the template, as it stands in the editor and before you save it, on the example message, and
 shows the message it generates in the _Template Result_ dialog, one button per language when the deployment has
-more than one. Nothing is saved. The example message must belong to a message series of your current domain.
+more than one. Clicking the ID of a message the result refers to opens that message over the page; close it, and the result is still
+there. Nothing is saved. The example message must belong to a message series of your current domain.
+When a script resource path of the template names no script resource, the test is refused and the message
+names the path: correct it, or add the script resource (see <<script-resources,Script Resources>>).
 
 *Test…* gives the template no parameters: the text a template writes from its parameters, such as the name of
 the light buoy in "Light buoy unlit", stays empty in the result. The picture shows the result of the "Wreck"
@@ -190,7 +207,11 @@ image::CategoryTemplateResult.png[Template Result, 520]
 
 You change the place of a category in two ways:
 
-* To move a category beneath another parent, drag it there by its handle in the tree, and confirm. A category
+* To move a category beneath another parent, drag it there by its handle in the tree, and confirm.
+  It is placed last among the categories there. When the
+  editor holds unsaved changes to the category you move, or to one of its sub-categories, Niord asks about them
+  first, since the move closes the editor. The same goes for unsaved changes to an inactive category that you
+  move another category under, because an active category makes the categories above it active. A category
   cannot move under one of its own sub-categories: Niord then says "The category was not moved" and gives the
   reason.
 * To move a category up or down among the categories of its parent, select it and click the up or down arrow
@@ -217,7 +238,12 @@ The file is a JSON list of the root categories, each with its sub-categories in 
 
 An import is merged into the existing tree. Niord looks for an existing category with the MRN of an imported
 category, whatever its capital letters (an exact match first), or, when it finds none, with one of its names under
-the same parent.
+the same parent. A category that is found is updated, and any other category is added.
+
+The _siblingSortOrder_ of a category is its place among its siblings, the lowest first. When the file gives it, the
+category gets that place. When the file leaves it out, an added category comes last among its siblings, so the
+categories a file adds stand in the order of the file, and a category that is found keeps the place it has, also one
+it was moved to by hand.
 
 Example:
 [source,json]
@@ -270,5 +296,10 @@ Example:
   ...
 ]
 ----
+
+A template cannot have sub-categories, so Niord refuses a file that holds a template with sub-categories, or that
+would make a category that has sub-categories a template. The upload result names the category, and nothing is
+imported. A Niord from before this rule may have such a template, and its export then holds it: move the
+sub-categories to another parent, or change the type of the template to _Category_, and export again.
 
 The import runs as the _category-import_ batch job, which you follow on the <<batch-jobs,Batch Jobs>> page.

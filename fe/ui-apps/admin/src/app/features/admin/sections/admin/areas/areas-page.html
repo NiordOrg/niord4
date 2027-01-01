@@ -15,13 +15,16 @@
   (moveDown)="moveSibling(false)"
   (deleteRequested)="deleteSelected()"
   (nodeMoved)="onNodeMoved($event)"
+  (moveRefused)="onMoveRefused()"
   (retry)="facade.refresh()"
 >
   <app-area-editor
     [model]="editorModel()"
-    (saved)="onEditorSaved()"
+    (saved)="onEditorSaved($event)"
     (cancelled)="onEditorCancel()"
     (dirtyChange)="editorDirty.set($event)"
+    (savingChange)="editorSaving.set($event)"
+    (unanswered)="refresh()"
   />
 </app-master-detail-tree-admin>
 
@@ -29,6 +32,7 @@
   titleKey="admin.areas.import.title"
   [uploadUrl]="api.uploadUrl()"
   entityKey="admin.sections.areas.label"
+  [jobLink]="importJobLink()"
   (closed)="onImportClosed()"
 />
 

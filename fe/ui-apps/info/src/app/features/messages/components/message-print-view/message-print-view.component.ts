@@ -1,14 +1,15 @@
 import { Component, computed, inject } from '@angular/core';
 import { httpResource } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
-import { TranslocoService, translateSignal } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
 import { MessageDetailCardComponent } from '../message-detail-card/message-detail-card.component';
 import { MessageAreaNameComponent } from '../message-detail-card/message-area-name.component';
 import { LanguageService } from '../../../../core/services/language.service';
 import { DateFormatService } from '../../../../core/services/date-format.service';
 import { MessageService } from '../../../../core/services/message.service';
-import { Message, Area } from '../../../../core/models/message.model';
+import { Message } from '../../../../core/models/message.model';
 import {
+  AreaHeading,
   computeAreaHeadings,
   filterByAreaIds,
   isActiveAt,
@@ -26,7 +27,7 @@ const MSGS_LOAD_FAILED = 'MSGS_LOAD_FAILED';
 
 @Component({
   selector: 'app-message-print-view',
-  imports: [MessageDetailCardComponent, MessageAreaNameComponent, Icon],
+  imports: [MessageDetailCardComponent, MessageAreaNameComponent, Icon, TranslocoPipe],
   styles: `
     :host {
       display: block;
@@ -120,7 +121,11 @@ const MSGS_LOAD_FAILED = 'MSGS_LOAD_FAILED';
         @for (msg of messages(); track msg.id) {
           @if (areaHeadings().get(msg.id); as heading) {
             <h4 class="message-area-heading">
-              <app-message-area-name [area]="heading" [lineage]="false" />
+              @if (heading.area; as area) {
+                <app-message-area-name [area]="area" [lineage]="false" />
+              } @else {
+                {{ 'MSGS_GENERAL' | transloco }}
+              }
             </h4>
           }
           <div class="message-details-item">
@@ -222,7 +227,7 @@ export class MessagePrintViewComponent {
 
   /** A printed list is grouped by area; one message is printed on its own, without a heading. */
   readonly areaHeadings = computed(() =>
-    this.singleId ? new Map<string, Area>() : computeAreaHeadings(this.messages()),
+    this.singleId ? new Map<string, AreaHeading>() : computeAreaHeadings(this.messages()),
   );
 
   /**

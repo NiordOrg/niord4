@@ -1,8 +1,10 @@
+import { OverlayContainer } from '@angular/cdk/overlay';
 import { Component, computed, ElementRef, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { LocaleFormatService } from '../../../core/main-shell/services/locale-format.service';
+import { Confirm } from '../../../shared/components/confirm/confirm';
 import { Icon } from '../../../shared/icons/icon';
 import { MessagesActionMenu } from '../messages-action-menu/messages-action-menu';
 import { MessagesFilterDropdown } from '../messages-filter-dropdown/messages-filter-dropdown';
@@ -29,7 +31,7 @@ const TABS: readonly TabDescriptor[] = [
 
 @Component({
   selector: 'app-messages-tab-menu',
-  imports: [RouterLink, TranslocoPipe, Icon, MessagesFilterDropdown, MessagesActionMenu],
+  imports: [Confirm, RouterLink, TranslocoPipe, Icon, MessagesFilterDropdown, MessagesActionMenu],
   templateUrl: './messages-tab-menu.html',
   host: {
     class: 'block',
@@ -43,8 +45,14 @@ export class MessagesTabMenu {
   private readonly shell = inject(MessagesShellFacade);
   private readonly router = inject(Router);
   private readonly hostRef = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly overlays = inject(OverlayContainer);
 
   readonly tabs = TABS;
+  /**
+   * The views the narrow screen offers: the table gives way to the Details view there
+   * (`MessagesTableView`), so it is not offered beside it.
+   */
+  protected readonly narrowTabs = TABS.filter((tab) => tab.id !== 'table');
   readonly selectionSize = this.selection.selectedCount;
   readonly hasSelection = computed(() => this.selectionSize() > 0);
   readonly selectionSizeLabel = computed(() =>
@@ -52,6 +60,8 @@ export class MessagesTabMenu {
   );
 
   readonly burgerOpen = signal(false);
+  /** Whether the panel exists: from the first time it is opened, and for good (see the template). */
+  protected readonly burgerBuilt = signal(false);
 
   /**
    * The view whose tab shows as chosen: while a navigation to another view is under way, that view,
@@ -68,12 +78,14 @@ export class MessagesTabMenu {
     return target ?? this.shell.viewMode();
   });
 
+  /** The view a narrow screen shows as chosen: on the table's address, the Details view. */
   readonly currentTab = computed<TabDescriptor | undefined>(() => {
     const mode = this.shownTab();
-    return mode ? this.tabs.find((tab) => tab.id === mode) : undefined;
+    return this.narrowTabs.find((tab) => tab.id === (mode === 'table' ? 'details' : mode));
   });
 
   toggleBurger(): void {
+    this.burgerBuilt.set(true);
     this.burgerOpen.update((open) => !open);
   }
 
@@ -81,10 +93,16 @@ export class MessagesTabMenu {
     this.burgerOpen.set(false);
   }
 
+  /**
+   * A click elsewhere closes the panel, but not one in a menu or a window opened from it: the tag
+   * picker stands beside the panel's Actions button. The click's path is asked and not the document,
+   * which a menu entry has already left when the click arrives here.
+   */
   protected onDocumentClick(event: MouseEvent): void {
     if (!this.burgerOpen()) return;
-    const target = event.target as Node | null;
-    if (target && this.hostRef.nativeElement.contains(target)) return;
+    const path = event.composedPath();
+    if (path.includes(this.hostRef.nativeElement)) return;
+    if (path.includes(this.overlays.getContainerElement())) return;
     this.closeBurger();
   }
 

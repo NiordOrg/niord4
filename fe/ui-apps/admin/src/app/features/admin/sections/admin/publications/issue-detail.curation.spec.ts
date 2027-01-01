@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -89,6 +90,8 @@ const facade = {
   // edit panel. The panel pushes it on every change, closed panel included --
   // an undefined push is what puts the screen back on the period on file.
   setPreviewPeriod: vi.fn(),
+  readSettled: signal(true),
+  answersThisPeriod: signal(true),
   // Why the typed period cannot be read, when it cannot: nothing is asked in
   // either state, so the panel is what has to say so.
   periodProblem: signal<PeriodProblem | undefined>(undefined),
@@ -113,6 +116,7 @@ const facade = {
   amending: signal(false),
   lastActionError: signal<string | undefined>(undefined),
   lastActionMessage: signal<string | undefined>(undefined),
+  lastActionDetails: signal<Readonly<Record<string, unknown>>>({}),
   curatable: signal(true),
   acknowledgeableWarnings: signal<readonly PublishCheck[]>([]),
   informationalWarnings: signal<readonly PublishCheck[]>([]),
@@ -150,11 +154,6 @@ const facade = {
   omissionCount: signal(0),
   omissionsBounded: signal(false),
   publishedSinceRelease: signal([]),
-  // The successor probe: what the period a release would open is called. Its own
-  // fetch, outside the workbench chain, so an empty answer costs a sentence and
-  // never the screen.
-  successorDescs: signal([]),
-  probeSuccessor: vi.fn(),
 };
 
 const MEMBERS: readonly IssueMember[] = [
@@ -690,6 +689,23 @@ describe('IssueDetail — amend and new edition', () => {
     );
   });
 
+  /** The refusal was the dialog's: on the page it would point at warnings that are not there. */
+  it('forgets a refused amend when its dialog is closed', async () => {
+    const { fixture } = setup({ status: 'PUBLISHED' }, { curatable: false });
+    facade.clearError.mockImplementation(() => facade.lastActionError.set(undefined));
+    (await menuItem(fixture, 'admin.publications.amend.action'))!.click();
+    await fixture.whenStable();
+    facade.lastActionError.set('WARNING_NOT_ACKNOWLEDGED');
+    await fixture.whenStable();
+
+    q<HTMLButtonElement>('.dialog-panel .btn-tertiary')!.click();
+    await fixture.whenStable();
+
+    expect(q('.dialog-panel')).toBeNull();
+    expect(facade.lastActionError()).toBeUndefined();
+    facade.clearError.mockReset();
+  });
+
   /**
    * The successor is a different issue at a different address, so the panel hands
    * over rather than staying where it was.
@@ -1059,6 +1075,38 @@ describe('IssueDetail — removing an issue', () => {
     expect(
       root(fixture).querySelector('[data-testid="issue-citing-messages"]')!.textContent,
     ).toContain('admin.publications.issue.citedMore');
+  });
+
+  /** The server names only the messages the reader may read, which can be none of them. */
+  it('counts the citing messages when the server named none', async () => {
+    const { fixture } = setup({ status: 'RETIRED' }, { curatable: false });
+    facade.lastActionError.set('ISSUE_CITED');
+    facade.citingMessages.set([]);
+    facade.citingCount.set(2);
+    facade.citationsBounded.set(true);
+    await fixture.whenStable();
+
+    const block = root(fixture).querySelector('[data-testid="issue-citing-messages"]');
+    expect(block?.textContent?.trim()).toBe('admin.publications.issue.citedUnnamed');
+    expect(block?.querySelector('ul')).toBeNull();
+  });
+
+  /**
+   * The server's sentence is English and names a message by its internal id. It is
+   * shown only for a refusal this page has no sentence for.
+   */
+  it('shows the server’s own sentence only where the page has none', async () => {
+    const { fixture } = setup({ status: 'OPEN' });
+    const page = fixture.debugElement.query(By.directive(IssueDetail))
+      .componentInstance as unknown as {
+      actionErrorDetail(): string | undefined;
+    };
+    facade.lastActionMessage.set("message 'uid-1' is already selected");
+    facade.lastActionError.set('OVERRIDE_ALREADY_A_MEMBER');
+    expect(page.actionErrorDetail()).toBeUndefined();
+
+    facade.lastActionError.set('SOMETHING_NEW');
+    expect(page.actionErrorDetail()).toBe("message 'uid-1' is already selected");
   });
 
   /** No refusal, no list: the block belongs to the refusal that produced it. */

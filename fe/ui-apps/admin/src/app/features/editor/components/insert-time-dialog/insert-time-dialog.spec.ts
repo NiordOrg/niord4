@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DomainService } from '../../../../core/domain/services/domain.service';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { provideNiordIcons } from '../../../../shared/icons/niord-icons';
+import { provideContentLanguageBuild } from '../../../../shared/testing/content-language-testing';
 import type { Message } from '../../../messages/models/message.model';
 import { InsertTimeDialog } from './insert-time-dialog';
 
@@ -240,5 +241,59 @@ describe('InsertTimeDialog', () => {
     fixture.componentInstance.visible.set(true);
     await fixture.whenStable();
     expect(tzBox()!.checked).toBe(false);
+  });
+
+  describe('in a content language without a screen bundle', () => {
+    async function openIn(lang: string, eventDates: { fromDate?: string; toDate?: string }[]) {
+      TestBed.configureTestingModule({
+        providers: [
+          provideContentLanguageBuild(
+            {
+              en: BUNDLE,
+              da: {
+                'msg.time.until_further_notice': 'Indtil videre',
+                'msg.time.from_date': 'Fra {{fromDate}}',
+                'msg.time.to_date': 'Indtil {{toDate}}',
+              },
+            },
+            {
+              message: [
+                {
+                  key: 'msg.time.until_further_notice',
+                  values: { da: 'Gammel ordlyd', fr: "Jusqu'à nouvel ordre" },
+                },
+                {
+                  key: 'msg.time.from_date',
+                  values: { da: 'Gammel {{fromDate}}', fr: 'À partir du {{fromDate}}' },
+                },
+              ],
+            },
+          ),
+          provideNiordIcons(),
+          { provide: DomainService, useValue: { sessionDomain: () => undefined } },
+        ],
+      });
+      const fixture = TestBed.createComponent(Host);
+      fixture.componentInstance.message.set({ id: 'm', parts: [{ eventDates }] });
+      fixture.componentInstance.lang.set(lang);
+      fixture.autoDetectChanges();
+      fixture.componentInstance.visible.set(true);
+      await fixture.whenStable();
+      insertButton().click();
+      await fixture.whenStable();
+      return fixture.componentInstance.inserted();
+    }
+
+    it("inserts the phrases in that language, from the dictionary's unedited texts", async () => {
+      expect(await openIn('fr', [])).toBe("Jusqu'à nouvel ordre");
+    });
+
+    it('inserts an open-ended date with the phrase of that language', async () => {
+      expect(await openIn('fr', [{ fromDate: '2027-01-05T12:00:00Z' }])).toMatch(/^À partir du /);
+    });
+
+    it("leaves a screen language with the application's own text", async () => {
+      expect(await openIn('da', [])).toBe('Indtil videre');
+    });
   });
 });

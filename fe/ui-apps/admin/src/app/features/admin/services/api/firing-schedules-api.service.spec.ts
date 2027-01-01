@@ -110,7 +110,17 @@ describe('FiringSchedulesApiService', () => {
     const req = httpTesting.expectOne('/rest/firing-schedules/update-firing-exercises');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toBeNull();
-    req.flush({ failedSchedules: 0, failedAreas: 1, failedCancellations: 0 });
-    expect(received).toEqual({ failedSchedules: 0, failedAreas: 1, failedCancellations: 0 });
+    req.flush({
+      failedSchedules: 0,
+      failedAreas: 1,
+      failedCancellations: 0,
+      periodsWithoutMessage: 0,
+    });
+    expect(received).toEqual({
+      failedSchedules: 0,
+      failedAreas: 1,
+      failedCancellations: 0,
+      periodsWithoutMessage: 0,
+    });
   });
 });

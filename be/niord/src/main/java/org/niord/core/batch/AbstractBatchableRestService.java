@@ -26,7 +26,9 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
+import tools.jackson.core.TokenStreamLocation;
 import tools.jackson.core.exc.JacksonIOException;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 import jakarta.inject.Inject;
@@ -35,6 +37,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -51,9 +54,10 @@ import java.util.Set;
  * <p>
  * No uploaded file is held in memory: each reading of a file (the JSON check, the endpoint's check, the job start)
  * opens a stream of its own from the uploaded part, from its start, and closes it; a large part stays where the
- * multipart resolver put it, on disk. A file whose name ends in ".json" and that is not JSON is refused with 400
- * before any job starts, as is a file the endpoint's own {@link #checkBatchJob} refuses with a
- * {@link NiordWebException}.
+ * multipart resolver put it, on disk. An import reads a list of entries from a .json file, as the export of the same
+ * data writes it: a file of another name, one that is not JSON, and one that holds anything but a list of objects are
+ * refused with 400 before any job starts, as is a file the endpoint's own {@link #checkBatchJob} refuses with a
+ * {@link NiordWebException}. An endpoint that takes files of another kind says so in {@link #takesJsonLists}.
  */
 public abstract class AbstractBatchableRestService {
 
@@ -71,9 +75,10 @@ public abstract class AbstractBatchableRestService {
      * @param request the multi-part form data input request
      * @param batchJobName the name of the batch job
      * @return a status
-     * @throws NiordWebException 400 when a form field is named {@value BootstrapRun#PROPERTY}, when a file named
-     *                           ".json" is not JSON, or when the endpoint's own check refuses a file; 413 when there
-     *                           is no room for the files ({@link BatchService#checkRoomForUpload})
+     * @throws NiordWebException 400 when a form field is named {@value BootstrapRun#PROPERTY}, when a file is not a
+     *                           .json file that holds a list of objects ({@link #takesJsonLists}), or when the
+     *                           endpoint's own check refuses a file; 413 when there is no room for the files
+     *                           ({@link BatchService#checkRoomForUpload})
      */
     protected String executeBatchJobFromUploadedFile(MultipartHttpServletRequest request, String batchJobName) throws Exception {
 
@@ -95,11 +100,13 @@ public abstract class AbstractBatchableRestService {
             return true;
         });
 
-        // The uploaded parts themselves: each reading below opens a stream of its own from the part. A JSON file
-        // that does not parse is refused before any job starts
+        // The uploaded parts themselves: each reading below opens a stream of its own from the part. A file that
+        // the job's reader could only fail on is refused before any job starts
         final Map<String, MultipartFile> formFiles = new LinkedHashMap<>(WebUtils.getMultipartFileMap(request));
         for (Map.Entry<String, MultipartFile> file : formFiles.entrySet()) {
-            checkJson(file.getKey(), file.getValue());
+            if (takesJsonLists()) {
+                checkJsonList(file.getKey(), file.getValue());
+            }
         }
 
         // The jobs keep their files for days: no upload fills the volume they are on
@@ -116,33 +123,34 @@ public abstract class AbstractBatchableRestService {
         return Set.of();
     }
 
+    /** Whether the job reads a .json file that holds a list of objects, as the reader of every import but one does */
+    protected boolean takesJsonLists() {
+        return true;
+    }
+
     /**
-     * Refuses a file whose name ends in ".json" when it is not JSON: its job would only fail in its reader. The
+     * Refuses a file that is not a .json file holding a list of objects: its job would only fail in its reader. The
      * file's first value is read token by token to its end from a stream of its own, so neither a tree nor a copy
      * of the file is built, and no string of it is kept as text.
      *
-     * @throws NiordWebException 400 naming the file and the parse error, also when its bytes are no character in
-     *                           the encoding the parser detected
+     * @throws NiordWebException 400 naming the file and what is wrong with it: its name, the parse error (also when
+     *                           its bytes are no character in the encoding the parser detected), or what it holds
      * @throws IOException       when the uploaded part cannot be read
      */
-    private static void checkJson(String fileName, MultipartFile file) throws IOException {
+    private static void checkJsonList(String fileName, MultipartFile file) throws IOException {
         if (!fileName.toLowerCase(Locale.ROOT).endsWith(".json")) {
-            return;
+            throw new NiordWebException("The file " + fileName + " is not a .json file, so nothing is imported", 400);
         }
         String reason;
         try (InputStream in = file.getInputStream();
              JsonParser parser = JsonMapper.builderWithJackson2Defaults().build().createParser(in)) {
             JsonToken first = parser.nextToken();
             if (first != null) {
-                parser.skipChildren();
-                if (first == JsonToken.VALUE_STRING) {
-                    // The parser reads a string only when asked for it, and skipChildren does not read a scalar.
-                    // The next token skips a file that is one string to the string's end, checking it without
-                    // keeping its text (finishing the token would keep it whole); so it also reads what follows
-                    // the string, and a stray closing bracket after it is refused
-                    parser.nextToken();
+                if (isListOfObjects(parser, first)) {
+                    return;
                 }
-                return;
+                throw new NiordWebException("The file " + fileName + " does not hold a list of entries, as an exported"
+                        + " file does, so nothing is imported", 400);
             }
             reason = "the file is empty";
         } catch (JacksonIOException e) {
@@ -154,9 +162,56 @@ public abstract class AbstractBatchableRestService {
             // fault of the file
             reason = e.getOriginalMessage();
         } catch (JacksonException e) {
-            reason = e.getOriginalMessage();
+            // For a file that is cut off, the parser adds where the open list or object starts, as a note on its own
+            // source and settings that says nothing to the person who uploads the file
+            reason = StringUtils.substringBefore(e.getOriginalMessage(), " (start marker at ");
         }
         throw new NiordWebException("The file " + fileName + " is not valid JSON: " + reason, 400);
+    }
+
+    /**
+     * Reads an uploaded file as the list its import reads, for an endpoint that shows what the import would do. The
+     * file is refused as the import itself refuses it, and so is a list whose entries are of another kind. The
+     * parser's own text for that names the server's classes, so it is not passed on.
+     *
+     * @param entries what the file is a list of, for the refusal: "dictionaries"
+     * @throws NiordWebException 400 naming the file and what is wrong with it
+     */
+    protected static <T> List<T> readJsonList(String fileName, MultipartFile file, TypeReference<List<T>> type,
+                                              String entries) throws IOException {
+        checkJsonList(fileName, file);
+        try (InputStream in = file.getInputStream()) {
+            return JsonMapper.builderWithJackson2Defaults().build().readValue(in, type);
+        } catch (JacksonIOException e) {
+            throw e.getCause() instanceof IOException io ? io : new IOException(e.getMessage(), e);
+        } catch (JacksonException e) {
+            TokenStreamLocation at = e.getLocation();
+            String line = at == null || at.getLineNr() < 1 ? "" : " (see line " + at.getLineNr() + ")";
+            throw new NiordWebException("The file " + fileName + " is not a list of " + entries
+                    + ", as an exported file is" + line + ", so nothing is imported", 400);
+        }
+    }
+
+    /**
+     * Whether the value the parser is at the start of is a list that holds objects only, or nothing. The value is
+     * read to its end also when it is not, so a file that is cut off is refused as no JSON.
+     */
+    private static boolean isListOfObjects(JsonParser parser, JsonToken first) {
+        if (first != JsonToken.START_ARRAY) {
+            parser.skipChildren();
+            if (first == JsonToken.VALUE_STRING) {
+                // The parser reads a string only when asked for it, and skipChildren does not read a scalar. The next
+                // token skips the string to its end without keeping its text
+                parser.nextToken();
+            }
+            return false;
+        }
+        boolean objectsOnly = true;
+        for (JsonToken entry = parser.nextToken(); entry != JsonToken.END_ARRAY; entry = parser.nextToken()) {
+            objectsOnly &= entry == JsonToken.START_OBJECT;
+            parser.skipChildren();
+        }
+        return objectsOnly;
     }
 
     /**

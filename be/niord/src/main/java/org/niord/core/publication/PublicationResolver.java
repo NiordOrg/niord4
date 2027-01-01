@@ -19,8 +19,11 @@ package org.niord.core.publication;
 import org.springframework.stereotype.Service;
 import org.niord.core.domain.Domain;
 import org.niord.core.message.MemberSetDesignation;
+import org.niord.core.message.MessageVisibility;
 import org.niord.core.message.PublicationMemberSetSource;
+import org.niord.core.publication.series.IssueEditions;
 import org.niord.core.publication.series.IssueLifecycleService.TransitionRefusedException;
+import org.niord.core.publication.series.IssueMemberListService;
 import org.niord.core.publication.series.IssuePublicationMapping;
 import org.niord.core.publication.series.IssueStatus;
 import org.niord.core.publication.series.PublicationIssue;
@@ -80,6 +83,15 @@ public class PublicationResolver extends BaseService implements PublicationMembe
     @Inject
     MessageNaming naming;
 
+    @Inject
+    MessageVisibility messageVisibility;
+
+    @Inject
+    IssueMemberListService memberList;
+
+    @Inject
+    IssueEditions editions;
+
     /**
      * {@inheritDoc}
      */
@@ -119,7 +131,7 @@ public class PublicationResolver extends BaseService implements PublicationMembe
             PublicationIssue issue = findIssue(publicationId);
             if (issue != null && designatable(issue, audience)
                     && (audience == Audience.INTERNAL || inAPublishingCategory(issue))) {
-                memberUids.addAll(memberUids(publicationId));
+                memberUids.addAll(memberUids(issue));
                 continue;
             }
 
@@ -231,7 +243,10 @@ public class PublicationResolver extends BaseService implements PublicationMembe
             if (audience == Audience.PUBLIC && !inAPublishingCategory(issue)) {
                 return null;
             }
-            PublicationVo vo = IssuePublicationMapping.toPublicationVo(issue, lang);
+            // The public API's single read answers in the same form as its list
+            PublicationVo vo = audience == Audience.PUBLIC
+                    ? IssuePublicationMapping.toPublicPublicationVo(issue, lang, editions.sharedNames(List.of(issue)))
+                    : IssuePublicationMapping.toPublicationVo(issue, lang);
             return withholdUnreleasedFiles && !released(issue) ? withoutDocument(vo) : vo;
         }
 
@@ -363,7 +378,7 @@ public class PublicationResolver extends BaseService implements PublicationMembe
     /**
      * The messages citing a publication: a bounded sample, and the true total.
      *
-     * @param sample the first few, for naming in a refusal
+     * @param sample the first few the caller may read, for naming in a refusal; empty when that is none of them
      * @param total  how many there are altogether, which is what a sentence counts
      */
     public record Citations(List<CitingMessage> sample, long total) {
@@ -394,6 +409,10 @@ public class PublicationResolver extends BaseService implements PublicationMembe
      * unescaped underscore is a LIKE wildcard, which would match a DIFFERENT
      * publication's citations and refuse a delete that should have gone through.
      *
+     * A message is named to a caller who may read it ({@link MessageVisibility});
+     * the others are counted and nothing else. The bound is applied to the readable
+     * ones, so hidden messages never push a readable one out of the list.
+     *
      * @param limit how many to name; the count is exact regardless
      * @param lang  the language the named rows are titled in; blank falls through
      *              to the first description that carries a title
@@ -408,25 +427,23 @@ public class PublicationResolver extends BaseService implements PublicationMembe
         // it is guarding would go through.
         String pattern = "%" + PublicationUtils.citationMarker(TextUtils.escapeLike(publicationId)) + "%";
 
-        Long total = em.createQuery(
-                        "SELECT COUNT(DISTINCT m.id) FROM Message m JOIN m.descs d "
-                                + "WHERE d.publication LIKE :p ESCAPE '!' "
-                                + "OR d.internalPublication LIKE :p ESCAPE '!'", Long.class)
-                .setParameter("p", pattern)
-                .getSingleResult();
-
-        if (total == null || total == 0) {
-            return new Citations(List.of(), 0);
-        }
-
-        List<Object[]> rows = em.createQuery(
+        List<Object[]> citing = em.createQuery(
                         "SELECT DISTINCT m.id, m.shortId, m.uid FROM Message m JOIN m.descs d "
                                 + "WHERE d.publication LIKE :p ESCAPE '!' "
                                 + "OR d.internalPublication LIKE :p ESCAPE '!' "
                                 + "ORDER BY m.id", Object[].class)
                 .setParameter("p", pattern)
-                .setMaxResults(Math.max(1, limit))
                 .getResultList();
+        if (citing.isEmpty()) {
+            return new Citations(List.of(), 0);
+        }
+
+        Set<String> readable = messageVisibility.readableUids(
+                citing.stream().map(row -> (String) row[2]).toList());
+        List<Object[]> rows = citing.stream()
+                .filter(row -> readable.contains((String) row[2]))
+                .limit(Math.max(1, limit))
+                .toList();
 
         // The titles for the whole bounded sample in one query. A message that has
         // not been assigned its number yet has NO short id, and this is what names
@@ -447,11 +464,30 @@ public class PublicationResolver extends BaseService implements PublicationMembe
                     shortId == null || shortId.isBlank() ? null : shortId, uid,
                     names.getOrDefault(uid, MessageNaming.Name.NONE).title()));
         }
-        return new Citations(List.copyOf(sample), total);
+        return new Citations(List.copyOf(sample), citing.size());
     }
 
-    /** The frozen member uids of an issue, in their stored order. */
-    private List<String> memberUids(String publicId) {
+    /**
+     * The member uids of an issue: what an OPEN one holds now, what any other was
+     * published with.
+     *
+     * An open issue reaches this for the INTERNAL audience only; designatable()
+     * refuses it to the public. The rows of an open issue are none, or what an
+     * import copied from the old system, so they answer only where nothing can be
+     * read live.
+     */
+    private Collection<String> memberUids(PublicationIssue issue) {
+        if (issue.getStatus() == IssueStatus.OPEN) {
+            Set<String> live = memberList.liveMemberUids(issue);
+            if (live != null) {
+                return live;
+            }
+        }
+        return storedMemberUids(issue.getPublicId());
+    }
+
+    /** The stored member uids of an issue, in their stored order. */
+    private List<String> storedMemberUids(String publicId) {
         return em.createQuery(
                         "SELECT m.messageUid FROM IssueMember m "
                                 + "WHERE m.issue.publicId = :id ORDER BY m.sortIndex", String.class)
@@ -470,7 +506,8 @@ public class PublicationResolver extends BaseService implements PublicationMembe
      * day one, because the import maps every INACTIVE legacy row to RETIRED.
      *
      * OPEN is the one that is genuinely not there yet: no member set has been
-     * frozen, so serving it publicly would publish an unfinished list.
+     * frozen, so serving it publicly would publish an unfinished list. Staff get
+     * what it holds at the moment they ask.
      *
      * The status is not the whole public gate. designate() also asks the
      * category's publish flag for a public caller, as the single read does: a
@@ -532,6 +569,6 @@ public class PublicationResolver extends BaseService implements PublicationMembe
      * oracle an anonymous caller can query.
      */
     private static String unresolvableMessage(List<String> ids) {
-        return "Unresolvable publication id(s): " + String.join(", ", ids);
+        return "The publication does not exist, or it is not available to you: " + String.join(", ", ids);
     }
 }

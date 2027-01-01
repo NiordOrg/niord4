@@ -6,6 +6,7 @@ import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { Dialog } from '../../../../shared/components/dialog/dialog';
 import { BaseMapLayers } from '../../../../shared/components/ol-map/base-map-layers';
+import { mapControlTips } from '../../../../shared/components/ol-map/map-control-tips';
 import { computeInitialMapView } from '../../../../shared/components/ol-map/map-view-defaults';
 import { MapShellService } from '@niord/map/map-shell.service';
 import { OlLayerSwitcher } from '@niord/map/ol-layer-switcher';
@@ -60,14 +61,14 @@ import { captureMapThumbnail } from '../../util/map-thumbnail.util';
             class="relative aspect-square w-full overflow-hidden rounded border border-surface-300"
           >
             <div class="absolute inset-0">
-              <app-ol-map [view]="initialView()">
+              <app-ol-map [view]="initialView()" [controlTips]="controlTips()">
                 <app-base-map-layers [openSeaMap]="false" />
                 <app-ol-message-details-layer [message]="message()" [fitExtent]="true" />
                 <app-ol-message-labels-layer [message]="message()" />
               </app-ol-map>
             </div>
             <app-ol-layer-switcher
-              class="pointer-events-auto absolute bottom-2 left-2 z-10"
+              class="pointer-events-auto absolute bottom-2 left-2 z-10 max-md:bottom-10"
               [title]="'messages.map.layerSwitcher.title' | transloco"
             />
           </div>
@@ -94,6 +95,8 @@ export class ThumbnailMapDialog {
   readonly message = input<Message | undefined>();
   /** The captured PNG data URL (`data:image/png;base64,…`) for the host to PUT + set as the thumbnail. */
   readonly thumbnailCaptured = output<string>();
+
+  protected readonly controlTips = mapControlTips();
 
   private readonly mapShell = inject(MapShellService);
   private readonly notifications = inject(NotificationService);

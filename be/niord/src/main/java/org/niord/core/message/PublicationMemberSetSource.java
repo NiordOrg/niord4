@@ -51,6 +51,10 @@ public interface PublicationMemberSetSource {
      * see is refused rather than ignored -- ignoring it is what turns a typo into
      * "every published message".
      *
+     * An issue that is still open resolves for {@link Audience#INTERNAL} only, to
+     * what it holds at this moment. The set may name messages the caller may not
+     * read: the search leaves those out.
+     *
      * @param publicationIds the ids from the {@code publication=} parameter
      * @param audience       the tier the answer is for
      * @return the designation, or {@link MemberSetDesignation#NONE} if no id was given

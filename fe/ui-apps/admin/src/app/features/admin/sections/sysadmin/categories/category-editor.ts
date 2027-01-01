@@ -11,11 +11,13 @@ import {
 } from '@angular/core';
 import { FormField, form } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import type { Domain } from '../../../../../core/domain/models/domain.model';
 import { DomainMultiselectField } from '../../../../../core/domain/components/domain-multiselect-field/domain-multiselect-field';
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
+import { wasUnanswered } from '../../../../../shared/api/unanswered';
 import { problemDetail } from '../../../../../shared/api/problem-detail';
 import { MessageIdField } from '../../../../messages/components/message-id-field/message-id-field';
 import { EditorFieldsGrid } from '../../../components/editor-fields-grid/editor-fields-grid';
@@ -28,7 +30,10 @@ import {
   CategoriesAdminApiService,
 } from '../../../services/api/categories-admin-api.service';
 import { LocalizedTextInput } from '../../../components/localized-text-input/localized-text-input';
+import { RequiredNameHint } from '../../../components/required-name-hint/required-name-hint';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
+import { RunningSavesService } from '../../../services/running-saves.service';
 import { CategoryTemplateResultDialog } from './category-template-result-dialog';
 
 export interface CategoryEditorModel {
@@ -85,6 +90,7 @@ const EMPTY: CategoryFormModel = {
   imports: [
     FormField,
     LocalizedTextInput,
+    RequiredNameHint,
     EditorFieldsGrid,
     DomainMultiselectField,
     TemplateParamsField,
@@ -99,11 +105,14 @@ const EMPTY: CategoryFormModel = {
 export class CategoryEditor {
   private readonly api = inject(CategoriesAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly language = inject(LanguageService);
 
   /** `undefined` = nothing selected (empty pane); the page owns which category is being edited. */
   readonly model = input.required<CategoryEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<CategoryEditorModel>();
   readonly cancelled = output<void>();
   readonly dirtyChange = output<boolean>();
   /** The live-edited type (mirrors the radio) — the page gates "Add" off this, not the loaded snapshot. */
@@ -111,12 +120,20 @@ export class CategoryEditor {
 
   private readonly resultDialog = viewChild.required(CategoryTemplateResultDialog);
 
+  /** Mirrors whether the save of the open entry runs, for the question asked before it is left. */
+  readonly savingChange = output<boolean>();
+  /** A save had no answer, so what the page has read may be out of date. */
+  readonly unanswered = output<void>();
+
   protected readonly saving = signal(false);
   protected readonly testing = signal(false);
+  /** The test under way. */
+  private running?: Subscription;
   protected readonly editorFieldCandidates = EDITOR_FIELD_CANDIDATES;
   protected readonly stdTemplateFieldCandidates = STD_TEMPLATE_FIELDS;
   protected readonly categoryTypes = CATEGORY_TYPES;
   protected readonly languages = this.language.modelLanguages;
+  protected readonly defaultLanguage = this.language.defaultLanguage;
 
   private readonly formModel = signal<CategoryFormModel>(EMPTY);
   protected readonly form = form(this.formModel);
@@ -129,6 +146,9 @@ export class CategoryEditor {
   protected readonly scriptResourcePaths = signal<readonly string[]>([]);
 
   protected readonly names = computed(() => this.formModel().names);
+  protected readonly nameEntries = computed(() =>
+    Object.entries(this.names()).map(([lang, name]) => ({ lang, name })),
+  );
   protected readonly isTemplate = computed(() => this.formModel().type === 'TEMPLATE');
   /** Read-only parent name shown in add-mode only (reparent is drag-and-drop only). */
   protected readonly parentName = computed<string>(
@@ -158,14 +178,17 @@ export class CategoryEditor {
   );
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const model = this.model();
       if (model) {
         untracked(() => this.rebuildForm(model));
+        // The result of one template's test does not open over the category chosen since.
+        onCleanup(() => this.running?.unsubscribe());
       }
     });
     // Dirty is only meaningful while a category is open (the empty-state baseline reads dirty).
     effect(() => this.dirtyChange.emit(this.model() !== undefined && this.changed()));
+    effect(() => this.savingChange.emit(this.model() !== undefined && this.saving()));
     // Mirror the live type to the page (drives the toolbar Add-disabled state) while a model is open.
     effect(() => {
       const type = this.formModel().type;
@@ -245,14 +268,27 @@ export class CategoryEditor {
     const category = this.buildCategory();
     const request = model.mode === 'add' ? this.api.create(category) : this.api.update(category);
     this.saving.set(true);
-    request.subscribe({
+    this.runningSaves.track('category', model.category.id, request).subscribe({
       next: () => {
         this.notifications.success('admin.categories.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
-      error: () => {
-        this.saving.set(false);
-        this.notifications.error('admin.categories.toast.saveError');
+      error: (error: unknown) => {
+        // Another entry opened since has a save of its own.
+        const open = this.model() === model;
+        if (open) this.saving.set(false);
+        const entry = open ? undefined : category.descs?.[0]?.name;
+        if (wasUnanswered(error)) {
+          this.refusals.unanswered(entry);
+          this.unanswered.emit();
+          return;
+        }
+        this.refusals.tell(
+          error,
+          'admin.categories.toast.saveRefused',
+          'admin.categories.toast.saveError',
+          entry,
+        );
       },
     });
   }
@@ -263,7 +299,7 @@ export class CategoryEditor {
       return;
     }
     this.testing.set(true);
-    this.api.executeTemplate(this.buildCategory(), messageId).subscribe({
+    this.running = this.api.executeTemplate(this.buildCategory(), messageId).subscribe({
       next: (message) => {
         this.testing.set(false);
         this.resultDialog().open(message);

@@ -2,6 +2,7 @@ import { httpResource } from '@angular/common/http';
 import {
   DOCUMENT,
   Component,
+  Injector,
   computed,
   effect,
   inject,
@@ -14,9 +15,9 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { form, FormField } from '@angular/forms/signals';
+import { disabled, form, FormField } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
-import { distinctUntilChanged, map, of, switchMap, timer } from 'rxjs';
+import { distinctUntilChanged, filter, firstValueFrom, map, of, switchMap, timer } from 'rxjs';
 
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { ApiUrlResolver } from '../../../../../core/config/absolute-api-url';
@@ -40,6 +41,7 @@ import type { MessageStatus } from '../../../../../shared/models/message-status.
 import { messageStatusToStateClass } from '../../../../../shared/pipes/status-class.pipe';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import { DiscardConfirmService } from '../../../../../shared/services/discard-confirm.service';
+import { nowTick } from '../../../../../shared/utils/now-tick';
 import { withEpochDates } from '../../../../../shared/utils/epoch-dates';
 import {
   KNOWN_MAIN_TYPES,
@@ -55,6 +57,7 @@ import {
   type IssueAuditEntry,
   type IssueCriteria,
   type IssueCriterion,
+  type IssueFileSource,
   type IssueMember,
   type IssueOverride,
   type IssuePreview,
@@ -68,15 +71,15 @@ import {
   type SourceIssueRef,
 } from '../../../services/api/publication-series-api.service';
 import { PublicationAmendDialog } from './amend-dialog';
+import { fileCount, filePlaces, languageTag } from './file-holder';
 import { PublicationIncludeDialog, type IncludeRequest } from './include-dialog';
 import {
   IssueDetailFacade,
   type IssueViewInstant,
   type PreviewPeriod,
-  type SuccessorProbe,
 } from './issue-detail.facade';
 import { laterEdition } from './issue-number';
-import { IssueOverridesDrawer, type IssueOverridesPatch } from './issue-overrides-drawer';
+import { IssueOverridesDrawer, type IssueOverridesSave } from './issue-overrides-drawer';
 import {
   anyOverridden,
   issueValues,
@@ -92,7 +95,14 @@ import {
   isMarkedBound,
   publishedApartFromCutoff,
 } from './publication-bounds';
-import { ISSUE_NOT_OPEN, publicationErrorCode, publicationErrorKey } from './publication-errors';
+import {
+  ISSUE_NOT_OPEN,
+  NOT_IN_DOMAIN,
+  STALE_VERSION,
+  isServerCode,
+  publicationErrorCode,
+  publicationErrorKey,
+} from './publication-errors';
 import { PublicationForeignDomain } from './publication-foreign-domain';
 import {
   ACTOR_KEY_PREFIX,
@@ -115,8 +125,16 @@ import {
   publishedChecklist,
   type PublishedCheck,
 } from './publication-status';
+import { publicationVisibility } from './publication-visibility';
 import { PublishDialog } from './publish-dialog';
 import { PublicationReasonDialog } from './reason-dialog';
+import {
+  generatesAny,
+  nameFor,
+  releaseDocument,
+  releaseDocumentKey,
+  servedDocument,
+} from './release-document';
 import { SeriesCriteriaEditor } from './series-criteria-editor';
 import { ownerVerdict, seriesWritable } from './series-rules';
 import { opensWithTicket } from './unreleased-document';
@@ -133,6 +151,12 @@ const DEFAULT_EDITION = '1';
 
 /** The longest an edition may be, matching the column that stores it. */
 const EDITION_MAX_LENGTH = 64;
+
+/** What a refusal this page has no sentence for is shown as. */
+/** Ends in a colon: for the places where the code or the server's sentence follows. */
+const ACTION_FAILED_KEY = 'admin.publications.issue.actionFailed';
+/** The same as a sentence of its own, for the places where nothing does. */
+const ACTION_FAILED_PLAIN_KEY = 'admin.publications.issue.actionFailedPlain';
 
 /**
  * The checklist vocabulary, re-published from where it is defined.
@@ -180,6 +204,49 @@ const IMPORT_ACTOR_KEY = `${ACTOR_KEY_PREFIX}IMPORT`;
  */
 function auditEntryKey(entry: { readonly id?: number; readonly created?: number }): string {
   return `${entry.id ?? ''}:${entry.created ?? ''}`;
+}
+
+/**
+ * Where a language's document came from, as a translation key.
+ *
+ * A link is asked first because the server serves it before any file. The source
+ * of a file is that of the language it is filed under, so languages that share
+ * one say the same of it.
+ * `undefined` where nothing records the origin, as for a document carried over
+ * from the previous system: the row then claims none.
+ */
+function documentOriginKey(
+  source: IssueFileSource | undefined,
+  linked: boolean,
+): string | undefined {
+  if (linked) {
+    return 'admin.publications.issue.externalLink';
+  }
+  switch (source) {
+    case 'UPLOADED':
+      return 'admin.publications.issue.fileUploaded';
+    case 'GENERATED':
+      return 'admin.publications.issue.fileGenerated';
+    default:
+      return undefined;
+  }
+}
+
+/** The fields of the edit panel, each named by the key of its label. */
+type PanelField = 'edition' | 'intervalFrom' | 'intervalTo' | 'criteria';
+
+/** `1` where the issue carries none: it always has a first edition, and the server refuses an empty one. */
+function shownEdition(issue: PublicationIssue | undefined): string {
+  return issue?.edition?.trim() || DEFAULT_EDITION;
+}
+
+/** What the issue selects by, its own or the series', as a value two reads can be compared by. */
+function storedCriteria(issue: PublicationIssue | undefined): string | undefined {
+  return JSON.stringify(issue?.criteriaOverride ?? issue?.seriesCriteria);
+}
+
+function dateOrNull(epochMs: number | undefined): Date | null {
+  return epochMs ? new Date(epochMs) : null;
 }
 
 /**
@@ -275,6 +342,7 @@ export class IssueDetail {
   private readonly domains = inject(DomainFacade);
   private readonly downloads = inject(TicketedDownloadService);
   private readonly apiUrls = inject(ApiUrlResolver);
+  private readonly injector = inject(Injector);
   // Injected for the two addresses this screen reads for itself, both of them
   // names of records the facade does not hold: what the series a compilation
   // names is called, and what the successor a release just opened is called.
@@ -334,13 +402,14 @@ export class IssueDetail {
       )
       .subscribe((period) => this.facade.setPreviewPeriod(period));
 
-    // The period a release would open next: whether one is opened at all is a
-    // fact about the SERIES, which this screen is handed and the facade is not,
-    // so the question is composed here and asked nowhere when the answer would
-    // describe work publish will not do.
     effect(() => {
-      const probe = this.successorProbe();
-      untracked(() => this.facade.probeSuccessor(probe));
+      const issue = this.facade.issue();
+      const refused = this.refusedAsStale();
+      untracked(() => {
+        if (issue) {
+          this.followIssue(issue, refused);
+        }
+      });
     });
 
     // The series itself, handed to the facade for the two questions it asks of
@@ -816,6 +885,12 @@ export class IssueDetail {
       : 'admin.publications.issue.memberCount';
   }
 
+  protected historyCountKey(count: number): string {
+    return count === 1
+      ? 'admin.publications.issue.historyCountOne'
+      : 'admin.publications.issue.historyCount';
+  }
+
   /**
    * Whether publishing this issue opens the next one by itself.
    *
@@ -833,22 +908,53 @@ export class IssueDetail {
   });
 
   /**
-   * What the period after this one is called, where a release would open it.
+   * What the release does to the names, at the instant this screen is read at.
    *
-   * `undefined` is a real answer and the sentences that use it have wording for
-   * it: a series that creates its next issue by hand opens nothing, and a probe
-   * that failed knows no name. Neither is worth an empty gap in a sentence.
+   * The server's answer and not worked out here: whether a next issue opens, and what both are called, depend
+   * on the series' other issues and on the cut-off the release stamps.
    */
-  private readonly successorProbe = computed<SuccessorProbe | undefined>(() => {
-    const issue = this.facade.issue();
-    const seriesId = issue?.seriesId ?? this.series()?.seriesId;
-    if (!issue || !seriesId || issue.status !== 'OPEN' || !this.autoNextIssue()) {
-      return undefined;
-    }
-    return { seriesId, afterPublicId: issue.publicId };
+  protected readonly release = computed(() => this.facade.checklist()?.release);
+
+  /** The next issue the release opens. `undefined` where it opens none, or one without a name. */
+  protected readonly nextIssueName = computed(() => {
+    const release = this.release();
+    const lang = this.language.selectedLanguage();
+    return release?.opensNext ? nameFor(release.nextNames, lang) : undefined;
   });
 
-  protected readonly successorName = computed(() => this.pickName(this.facade.successorDescs()));
+  /** What the issue goes out as, where that is not the name it has now. */
+  protected readonly renamedTo = computed(() => {
+    const name = nameFor(this.release()?.names, this.language.selectedLanguage());
+    return name === this.issueName() ? undefined : name;
+  });
+
+  /** The planned cut-off, where that is the one the release closes at. */
+  protected readonly plannedRelease = computed(() => {
+    const planned = this.facade.issue()?.intervalTo;
+    const viewed = this.facade.viewInstant();
+    return viewed === 'planned' && planned !== undefined && planned <= Date.now()
+      ? planned
+      : undefined;
+  });
+
+  /**
+   * The planned cut-off of a period that was missed, where the page is not read at it.
+   *
+   * A later issue has gone out, so this one cannot close now, and the release stays refused for as long as the
+   * page is read as of now. Closed where it was planned to, it can go out.
+   */
+  protected readonly missedPeriodCutoff = computed(() => {
+    const planned = this.facade.issue()?.intervalTo;
+    const viewed = this.facade.viewInstant();
+    const refused = this.facade
+      .checklist()
+      ?.rows.some(
+        (row) => row.code === 'CUTOFF_BEFORE_SUCCESSOR' && !row.passed && row.applicable !== false,
+      );
+    return refused && viewed === 'now' && planned !== undefined && planned <= Date.now()
+      ? planned
+      : undefined;
+  });
 
   /** The release-mode label, or the release line once the issue has gone out. */
   protected readonly releaseModeKey = computed(() => {
@@ -901,11 +1007,38 @@ export class IssueDetail {
     if (!code || this.facade.unacknowledgedWarnings().length > 0) {
       return undefined;
     }
-    return publicationErrorKey({ error: { code } }, 'admin.publications.issue.actionFailed');
+    return this.refusalKey(code, false);
   });
 
-  protected openPublish(): void {
+  /**
+   * Ask for the release, over the issue as it is stored.
+   *
+   * The server releases what was last saved. With the edit panel open the page shows the messages, the
+   * warnings and the names for what is typed there instead, and a dialog opened on those would state a
+   * release that is not the one about to be made. So the panel goes first, asking about what it holds, and
+   * the dialog waits until the page has read the stored period again.
+   */
+  protected async openPublish(): Promise<void> {
     if (!this.publishable()) {
+      return;
+    }
+    if (this.editing()) {
+      if (this.editDirty() && !(await this.discardConfirm.confirmDiscard())) {
+        return;
+      }
+      this.closeEditing();
+      // Said here as well as by the stream that follows the panel, which runs only on the next flush.
+      this.facade.setPreviewPeriod(undefined);
+    }
+    if (!this.facade.answersThisPeriod()) {
+      await firstValueFrom(
+        toObservable(this.facade.readSettled, { injector: this.injector }).pipe(filter(Boolean)),
+        { defaultValue: false },
+      );
+    }
+    // Asked again after the waits: the stored period can be one that may not go out, its read can have
+    // failed, and the panel can have been opened again.
+    if (!this.facade.answersThisPeriod() || !this.publishable() || this.editing()) {
       return;
     }
     // A refusal from the previous attempt would otherwise be sitting inside the
@@ -988,11 +1121,24 @@ export class IssueDetail {
   }
 
   protected submitPublish(request: PublishRequest): void {
-    this.facade.publish(request, (result: PublishResult) => {
+    this.facade.publish(request, (result?: PublishResult) => {
       this.publishDialogOpen.set(false);
-      this.publishOutcome.set({ successorId: result.successorId });
+      // Opened over a release that took its time: there is nothing left to save it to.
+      this.closeEditing();
+      this.publishOutcome.set({ successorId: result?.successorId });
       this.notifications.success('admin.publications.toast.published');
     });
+  }
+
+  /**
+   * Leave the publish dialog without a release.
+   *
+   * What the server refused goes with it: the sentence was written for the dialog, and can point at the warnings
+   * listed there.
+   */
+  protected closePublish(): void {
+    this.publishDialogOpen.set(false);
+    this.facade.clearError();
   }
 
   /** Follow the successor a release opened. */
@@ -1090,9 +1236,46 @@ export class IssueDetail {
    */
   protected readonly actionErrorKey = computed(() => {
     const code = this.facade.lastActionError();
-    return code === undefined
-      ? undefined
-      : publicationErrorKey({ error: { code } }, 'admin.publications.issue.actionFailed');
+    return code === undefined ? undefined : this.refusalKey(code, isServerCode(code));
+  });
+
+  /** Whether the code is one somebody can look up, and so worth printing after the sentence. */
+  protected readonly isServerCode = isServerCode;
+
+  /** The same refusal for a dialog, where the server's own sentence may follow but the code does not. */
+  protected readonly dialogErrorKey = computed(() => {
+    const code = this.facade.lastActionError();
+    const followed = this.actionErrorDetail() !== undefined;
+    return code === undefined ? undefined : this.refusalKey(code, followed);
+  });
+
+  /** And for the tailoring drawer, which prints the sentence alone. */
+  protected readonly overridesErrorKey = computed(() => {
+    const code = this.facade.lastActionError();
+    return code === undefined ? undefined : this.refusalKey(code, false);
+  });
+
+  /** @param followed whether something is printed after the sentence that says only that it failed. */
+  private refusalKey(code: string, followed: boolean): string {
+    return publicationErrorKey(
+      { error: { ...this.facade.lastActionDetails(), code } },
+      followed ? ACTION_FAILED_KEY : ACTION_FAILED_PLAIN_KEY,
+    );
+  }
+
+  /**
+   * The server's own sentence, only where this page has none for the refusal.
+   *
+   * It is English on every screen and names messages by their internal id, so under a sentence that already says
+   * the same it is noise.
+   */
+  protected readonly actionErrorDetail = computed(() => {
+    const code = this.facade.lastActionError();
+    const known =
+      code === undefined ||
+      (code !== NOT_IN_DOMAIN && this.refusalKey(code, true) !== ACTION_FAILED_KEY);
+    const message = this.facade.lastActionMessage();
+    return known ? undefined : message;
   });
 
   /** Excluding one row, from the row itself. */
@@ -1630,7 +1813,7 @@ export class IssueDetail {
     if (!code || this.facade.unacknowledgedWarnings().length > 0) {
       return undefined;
     }
-    return publicationErrorKey({ error: { code } }, 'admin.publications.issue.actionFailed');
+    return this.refusalKey(code, false);
   });
 
   protected openAmend(): void {
@@ -1639,6 +1822,12 @@ export class IssueDetail {
     }
     this.facade.clearError();
     this.amendDialogOpen.set(true);
+  }
+
+  /** Leave the amend dialog without an amend. What was refused goes with it, as in {@link closePublish}. */
+  protected closeAmend(): void {
+    this.amendDialogOpen.set(false);
+    this.facade.clearError();
   }
 
   /**
@@ -1796,7 +1985,10 @@ export class IssueDetail {
    * interval re-resolves the member list -- so it is a deliberate act rather
    * than a form sitting open on a screen people come to in order to read.
    */
-  protected readonly editing = signal(false);
+  private readonly panelOpen = signal(false);
+
+  /** And only while there is something to edit: somebody else can publish the issue under an open panel. */
+  protected readonly editing = computed(() => this.panelOpen() && this.issueOpen());
 
   /**
    * The period every number on the screen answers for, while one is being typed.
@@ -1897,8 +2089,8 @@ export class IssueDetail {
    */
   private readonly editionDraft = signal('');
 
-  /** What the edition was when the panel opened, so a save can send only changes. */
-  private readonly seededEdition = signal('');
+  /** The edition the box was filled with, so a save can send only changes. */
+  private readonly seededEdition = computed(() => shownEdition(this.filledFrom()));
 
   /** The bound the column enforces, said in the box rather than after the save. */
   protected readonly editionMaxLength = EDITION_MAX_LENGTH;
@@ -2060,18 +2252,61 @@ export class IssueDetail {
     from: null,
     to: null,
   });
-  protected readonly intervalForm = form(this.intervalModel);
+  protected readonly intervalForm = form(this.intervalModel, (path) => {
+    // The panel closes on the answer to its save, and a date typed since would go with it.
+    disabled(path, { when: () => this.facade.working() });
+  });
 
   /**
-   * What the interval was when the panel opened, so a save can send only changes.
+   * The issue the panel's fields were filled from.
    *
-   * A signal rather than a field: {@link editDirty} compares against it, and a
-   * plain field would leave that comparison stuck on the first issue the panel
-   * was ever opened for.
+   * What a save compares with, so it sends only changes, and whose revision it
+   * is sent under: a change stored since is then refused instead of replaced.
    */
-  private readonly seededInterval = signal<{ from: number | undefined; to: number | undefined }>({
-    from: undefined,
-    to: undefined,
+  private readonly filledFrom = signal<PublicationIssue | undefined>(undefined);
+
+  /** The interval the boxes were filled with. */
+  private readonly seededInterval = computed(() => {
+    const issue = this.filledFrom();
+    return { from: issue?.intervalFrom, to: issue?.intervalTo };
+  });
+
+  /** Whether the server has just refused a write because the issue had moved on. */
+  private readonly refusedAsStale = computed(() => this.facade.lastActionError() === STALE_VERSION);
+
+  /** The fields somebody else changed as well, whose typed value was kept. */
+  private readonly changedByBoth = signal<ReadonlySet<PanelField>>(new Set());
+
+  /** Which fields hold something else than they were filled with. */
+  private readonly changedFields = computed<ReadonlySet<PanelField>>(() => {
+    const changed = new Set<PanelField>();
+    if (this.editionDraft().trim() !== this.seededEdition()) {
+      changed.add('edition');
+    }
+    const interval = this.intervalModel();
+    const seeded = this.seededInterval();
+    if (interval.from?.getTime() !== seeded.from) {
+      changed.add('intervalFrom');
+    }
+    if (interval.to?.getTime() !== seeded.to) {
+      changed.add('intervalTo');
+    }
+    const draft = this.criteriaDraft();
+    if (draft && JSON.stringify(draft.value) !== storedCriteria(this.filledFrom())) {
+      changed.add('criteria');
+    }
+    return changed;
+  });
+
+  /** Those fields by name, for as long as a save would replace the other change. */
+  protected readonly bothChanged = computed(() => {
+    // Read so a language switch names them again: the lookup is not itself a signal.
+    this.language.selectedLanguage();
+    const changed = this.changedFields();
+    return [...this.changedByBoth()]
+      .filter((field) => changed.has(field))
+      .map((field) => this.transloco.translate(`admin.publications.issue.${field}`))
+      .join(', ');
   });
 
   /** An issue's name and interval are settled once it is published — or from another domain. */
@@ -2088,26 +2323,7 @@ export class IssueDetail {
    * teaches people to dismiss the prompt without reading it.
    */
   protected readonly editDirty = computed(() => {
-    if (!this.editing()) {
-      return false;
-    }
-    if (this.editionDraft().trim() !== this.seededEdition()) {
-      return true;
-    }
-    const interval = this.intervalModel();
-    const seeded = this.seededInterval();
-    if ((interval.from?.getTime() ?? undefined) !== seeded.from) {
-      return true;
-    }
-    if ((interval.to?.getTime() ?? undefined) !== seeded.to) {
-      return true;
-    }
-    const draft = this.criteriaDraft();
-    if (!draft) {
-      return false;
-    }
-    const stored = this.facade.issue()?.criteriaOverride ?? this.seriesCriteria();
-    return JSON.stringify(draft.value) !== JSON.stringify(stored);
+    return this.editing() && this.changedFields().size > 0;
   });
 
   /** Open on request, close through the unsaved-changes gate. */
@@ -2121,7 +2337,7 @@ export class IssueDetail {
 
   private openEditing(): void {
     this.resetDrafts();
-    this.editing.set(true);
+    this.panelOpen.set(true);
   }
 
   /**
@@ -2139,7 +2355,7 @@ export class IssueDetail {
   }
 
   private closeEditing(): void {
-    this.editing.set(false);
+    this.panelOpen.set(false);
     this.resetDrafts();
   }
 
@@ -2147,17 +2363,72 @@ export class IssueDetail {
     this.criteriaDraft.set(undefined);
     this.editingCriteria.set(false);
 
+    this.changedByBoth.set(new Set());
+
     const issue = this.facade.issue();
-    // `1` where the issue carries none: an issue always has a first edition, and
-    // an empty box invites an empty value the server refuses.
-    const edition = issue?.edition?.trim() || DEFAULT_EDITION;
-    this.seededEdition.set(edition);
-    this.editionDraft.set(edition);
-    this.seededInterval.set({ from: issue?.intervalFrom, to: issue?.intervalTo });
+    this.filledFrom.set(issue);
+    this.editionDraft.set(shownEdition(issue));
     this.intervalModel.set({
-      from: issue?.intervalFrom ? new Date(issue.intervalFrom) : null,
-      to: issue?.intervalTo ? new Date(issue.intervalTo) : null,
+      from: dateOrNull(issue?.intervalFrom),
+      to: dateOrNull(issue?.intervalTo),
     });
+  }
+
+  /**
+   * Bring the open panel on to the issue as it was read last.
+   *
+   * Without a word where there is nothing to say: while nothing has been typed,
+   * and where the change touched none of the panel's fields (a decision about one
+   * message, a preview). Otherwise the panel stays as it was filled, and its save
+   * is refused. The page then says that somebody else changed the issue, and the
+   * fields take the new values: all but those that were typed in.
+   */
+  private followIssue(issue: PublicationIssue, refused: boolean): void {
+    const before = this.filledFrom();
+    if (!this.panelOpen() || !before || issue === before) {
+      return;
+    }
+    if (issue.publicId !== before.publicId) {
+      // The page went on to another issue, which what was typed is not about.
+      this.closeEditing();
+      return;
+    }
+    if (issue.status !== 'OPEN') {
+      return;
+    }
+    const moved = new Set<PanelField>();
+    if (shownEdition(issue) !== shownEdition(before)) {
+      moved.add('edition');
+    }
+    if (issue.intervalFrom !== before.intervalFrom) {
+      moved.add('intervalFrom');
+    }
+    if (issue.intervalTo !== before.intervalTo) {
+      moved.add('intervalTo');
+    }
+    if (storedCriteria(issue) !== storedCriteria(before)) {
+      moved.add('criteria');
+    }
+    const typed = this.changedFields();
+    if (!refused && typed.size > 0 && moved.size > 0) {
+      return;
+    }
+
+    this.filledFrom.set(issue);
+    this.changedByBoth.update(
+      (both) => new Set([...both, ...[...moved].filter((field) => typed.has(field))]),
+    );
+    if (!typed.has('edition')) {
+      this.editionDraft.set(shownEdition(issue));
+    }
+    this.intervalModel.update((interval) => ({
+      from: typed.has('intervalFrom') ? interval.from : dateOrNull(issue.intervalFrom),
+      to: typed.has('intervalTo') ? interval.to : dateOrNull(issue.intervalTo),
+    }));
+    if (!typed.has('criteria')) {
+      // Untouched criteria are not held here: the panel shows the issue's own.
+      this.criteriaDraft.set(undefined);
+    }
   }
 
   /**
@@ -2218,14 +2489,14 @@ export class IssueDetail {
       }
     }
 
-    // Closed directly rather than through the gate: a save is not a discard, and
-    // there is nothing left to lose once what was typed has been sent.
+    // Closed directly rather than through the gate: a save is not a discard. And
+    // only once it is saved: a refused period has to be corrected, and what was
+    // typed is what gets corrected.
     if (Object.keys(edit).length === 0) {
       this.closeEditing();
       return;
     }
-    this.facade.edit(edit);
-    this.closeEditing();
+    this.facade.edit(edit, () => this.closeEditing(), this.filledFrom()?.version);
   }
 
   // ------------------------------------------------------- tailoring the issue
@@ -2301,10 +2572,15 @@ export class IssueDetail {
    */
   protected readonly overridesMounted = signal(false);
 
+  /** Tells the opening a save was pressed in from one made since. */
+  private overridesOpening = 0;
+
   protected openOverrides(): void {
     if (!this.canTailor()) {
       return;
     }
+    this.overridesOpening++;
+    this.ownSaveStored.set(false);
     // A refusal from the previous attempt would otherwise be sitting inside the
     // drawer, describing a save nobody has asked for yet.
     this.facade.clearError();
@@ -2312,14 +2588,36 @@ export class IssueDetail {
     this.overridesOpen.set(true);
   }
 
-  protected saveOverrides(patch: IssueOverridesPatch): void {
+  /** Whether a save made before this opening of the drawer has been stored during it. */
+  private readonly ownSaveStored = signal(false);
+
+  /**
+   * Whether the drawer takes the values stored since it was filled, under what is typed in it.
+   *
+   * The page has said why: the save was refused, or the change was the reader's own.
+   */
+  protected readonly refillOverrides = computed(
+    () => this.refusedAsStale() || this.ownSaveStored(),
+  );
+
+  protected saveOverrides({ patch, version }: IssueOverridesSave): void {
     if (!this.canTailor()) {
       return;
     }
-    this.facade.edit(patch, () => {
-      this.overridesOpen.set(false);
-      this.notifications.success('admin.publications.toast.overridesSaved');
-    });
+    const opening = this.overridesOpening;
+    this.facade.edit(
+      patch,
+      () => {
+        // One opened since stays, with what is typed in it.
+        if (opening === this.overridesOpening) {
+          this.overridesOpen.set(false);
+        } else {
+          this.ownSaveStored.set(true);
+        }
+        this.notifications.success('admin.publications.toast.overridesSaved');
+      },
+      version,
+    );
   }
 
   /**
@@ -2367,24 +2665,64 @@ export class IssueDetail {
   protected readonly documentRows = computed(() => {
     const issue = this.facade.issue();
     const descs = issue?.descs ?? [];
+    const places = this.places();
+    const saysOneFile = this.oneFile() && this.oneFileForAll();
     return this.language.modelLanguages.map((lang) => {
       const desc = descs.find((d) => d.lang === lang.value);
+      const linked = desc?.servedBy === 'LINK';
+      const place = places.find(({ langs }) => langs.includes(lang.value));
+      const source =
+        descs.find((d) => d.lang === place?.holder)?.fileSource ??
+        // A language that may leave a shared file is filed under itself, without a source.
+        descs.find((d) => !!desc?.href && d.href === desc.href && d.fileSource)?.fileSource;
       return {
         lang: lang.value,
         flagPath: lang.flagPath,
         name: desc?.name,
         fileName: desc?.fileName,
+        // A link is served before a file, so where there is one the row shows it
+        // and not the file behind it.
+        shownAs: linked ? desc?.link : place?.fileName,
         href: desc?.href === undefined ? undefined : this.apiUrls.absoluteApiUrl(desc.href),
         ticketed: opensWithTicket(issue?.status, desc?.href),
-        link: desc?.link,
-        uploaded: desc?.fileSource === 'UPLOADED',
+        link: linked ? desc?.link : undefined,
+        uploaded: place?.holder !== undefined && source === 'UPLOADED',
+        originKey: documentOriginKey(source, linked),
         sticky: desc?.fileSourceSticky === true,
         // A desc that does not exist cannot receive a file: the server refuses,
         // because the series is not configured for that language.
         editable: !!desc,
+        // A file that several languages share has one place to be replaced in, and
+        // so has the one file for every language before it is there.
+        takesFile: place?.uploadLang === lang.value,
+        // The languages that upload is for, where the row's own does not say it.
+        sharedBy:
+          place && place.langs.length > 1 && !saysOneFile ? languageTag(place.langs) : undefined,
       };
     });
   });
+
+  /** Whether the series is one uploaded file for every language. */
+  private readonly oneFile = computed(() => {
+    const series = this.series();
+    return series?.contentMode === 'UPLOADED_FILE' && series.languageSpecific === false;
+  });
+
+  /** Where the issue's files are, over the languages the card shows. */
+  private readonly places = computed(() => {
+    const descs = this.facade.issue()?.descs ?? [];
+    return filePlaces(
+      this.language.modelLanguages.flatMap(
+        ({ value }) => descs.find((desc) => desc.lang === value) ?? [],
+      ),
+      this.oneFile(),
+    );
+  });
+
+  /** Whether one file serves every language, which is what the card then says. */
+  protected readonly oneFileForAll = computed(
+    () => fileCount(this.places(), this.oneFile()) === 'one',
+  );
 
   /** Open the document of an issue that is not released: in a new tab, as this user. */
   protected openUnreleased(address: string): void {
@@ -2403,8 +2741,14 @@ export class IssueDetail {
    * The publish half is gated on the status because that is the only shape the
    * sentence is true of: a release writes documents for an issue that has none
    * yet, and the card belongs to the issue on screen rather than to the release.
+   *
+   * And both are gated on a document being generated at all: an uploaded file and
+   * a link are left as they are, so there is nothing to wait for.
    */
   protected readonly documentsPendingKey = computed<string | undefined>(() => {
+    if (!generatesAny(this.releaseDocument())) {
+      return undefined;
+    }
     if (this.facade.amending()) {
       return 'admin.publications.issue.documentsRegenerating';
     }
@@ -2424,6 +2768,16 @@ export class IssueDetail {
   protected readonly generatesDocument = computed(
     () => (this.series()?.contentMode ?? 'GENERATED_FROM_QUERY') === 'GENERATED_FROM_QUERY',
   );
+
+  /** What a release or an amend of this issue makes its document from. */
+  protected readonly releaseDocument = computed(() =>
+    releaseDocument(this.facade.issue(), this.series()),
+  );
+  /** Which document readers are given: a link is served before what the release makes. */
+  protected readonly servedDocument = computed(() =>
+    servedDocument(this.facade.issue(), this.series()),
+  );
+  protected readonly releaseDocumentKey = computed(() => releaseDocumentKey(this.servedDocument()));
 
   /**
    * A series whose document is uploaded by hand puts that card first, open.
@@ -2462,20 +2816,18 @@ export class IssueDetail {
   private readonly linkDrafts = signal<Readonly<Record<string, string>>>({});
 
   /**
-   * The link box's value — never the repository address of a generated file.
+   * The link box's value — never the address of the issue's own file.
    *
-   * The box sets an EXTERNAL link, and a repository path typed back into it
-   * would store the app's own file location as if somebody else were hosting the
-   * document. The resolved address lives on the row above and is copied from
-   * there.
+   * That address typed back into the box would store the file's own location as
+   * if somebody else were hosting the document. It lives on the row above and is
+   * copied from there.
    */
   protected linkDraft(lang: string): string {
     const drafts = this.linkDrafts();
     if (lang in drafts) {
       return drafts[lang];
     }
-    const stored = this.documentRows().find((r) => r.lang === lang)?.link ?? '';
-    return stored.includes('/repo/') ? '' : stored;
+    return this.documentRows().find((r) => r.lang === lang)?.link ?? '';
   }
 
   protected onLinkInput(lang: string, value: string): void {
@@ -2509,27 +2861,22 @@ export class IssueDetail {
   }
 
   /**
-   * Upload a language's document, refusing a name another language already holds.
+   * Upload a language's document, refusing a name that belongs to another file.
    *
-   * The issue's languages share one folder, so two languages carrying the same
-   * file name is one file: whichever is written second is the document BOTH
-   * languages then serve. The server refuses it — and writes the bytes before it
-   * does, so by the time the refusal arrives the other language's document has
-   * already been overwritten. Checked here first, where every language's current
-   * file name is already on screen and nothing has been sent yet.
+   * The issue's languages share one folder, so a new file under the name of
+   * another language's file would be written over it. The server refuses that
+   * too; here every name is already on screen and nothing has been sent yet.
+   *
+   * Languages that share the file are left out: the upload replaces it for all of
+   * them. Nothing is asked where the upload replaces a released file in place,
+   * which keeps its address whatever the other languages' files are called: a
+   * wrong name is then the server's to answer, which names the right one.
    */
   protected onFileChosen(lang: string, event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (file && this.writable()) {
-      // Case-insensitively: the repository folder is served from a case-folding
-      // filesystem on at least one deployment, so two names differing only in
-      // case are the same file there and distinct here.
-      const chosen = file.name.toLowerCase();
-      const clash = this.documentRows().some(
-        (row) => row.lang !== lang && row.fileName?.toLowerCase() === chosen,
-      );
-      if (clash) {
+      if (this.takesAnothersName(lang, file.name)) {
         this.fileNameConflicts.update((names) => ({ ...names, [lang]: file.name }));
       } else {
         this.dismissFileNameConflict(lang);
@@ -2540,6 +2887,34 @@ export class IssueDetail {
     // the obvious next action is to retry with the identical file, and a file
     // input that still holds it raises no change event.
     input.value = '';
+  }
+
+  private takesAnothersName(lang: string, name: string): boolean {
+    const place = this.places().find(({ langs }) => langs.includes(lang));
+    const issue = this.facade.issue();
+    const href = issue?.descs?.find((desc) => desc.lang === lang)?.href;
+    // A withdrawn issue's file is replaced in place under its own name alone, and
+    // only where no other language keeps it.
+    const kept = issue?.descs?.some(
+      (desc) => !place?.langs.includes(desc.lang) && !!href && desc.href === href,
+    );
+    const inPlace =
+      place?.holder !== undefined &&
+      (issue?.status === 'PUBLISHED' ||
+        (issue?.status === 'RETIRED' && name === place.fileName && !kept));
+    if (inPlace) {
+      return false;
+    }
+    // Case-insensitively: the repository folder is served from a case-folding
+    // filesystem on at least one deployment, so two names differing only in
+    // case are the same file there and distinct here.
+    const chosen = name.toLowerCase();
+    return this.documentRows().some(
+      (row) =>
+        row.lang !== lang &&
+        !place?.langs.includes(row.lang) &&
+        row.fileName?.toLowerCase() === chosen,
+    );
   }
 
   private dismissFileNameConflict(lang: string): void {
@@ -2567,10 +2942,11 @@ export class IssueDetail {
     const messageKey = this.generatesDocument()
       ? 'admin.publications.issue.clearFileMessage'
       : 'admin.publications.issue.clearUploadedFileMessage';
+    const place = this.places().find(({ langs }) => langs.includes(lang));
     this.confirm.confirmDestructive({
       header: this.transloco.translate('admin.publications.issue.clearFileTitle'),
       message: this.transloco.translate(messageKey, {
-        lang: lang.toUpperCase(),
+        lang: languageTag(place?.langs ?? [lang]),
       }),
       accept: () => this.facade.clearFile(lang),
     });
@@ -2588,8 +2964,20 @@ export class IssueDetail {
     return this.dateTime(issue.intervalFrom);
   }
 
+  /**
+   * The planned end while the issue is open, the stamped cut-off once it is not.
+   *
+   * Publishing leaves the planned end as it was and stamps the instant the
+   * period really closed at, which is what the member list was taken at and
+   * where the next issue starts. An issue with no stamp keeps its planned end.
+   */
   protected intervalTo(issue: PublicationIssue): string {
-    return this.dateTime(issue.intervalTo);
+    return this.dateTime(this.closedAtCutoff(issue) ? issue.cutoffStampedAt : issue.intervalTo);
+  }
+
+  /** Whether the content period is shown ending at the stamped cut-off. */
+  private closedAtCutoff(issue: PublicationIssue): boolean {
+    return issue.status !== 'OPEN' && issue.cutoffStampedAt != null;
   }
 
   /**
@@ -2632,12 +3020,16 @@ export class IssueDetail {
    * An end that is still expected contributes nothing: it has not happened, so
    * it has no provenance yet — the clock beside it has already said so, and a
    * word about where a date that does not exist came from is a claim about
-   * nothing.
+   * nothing. Nor does an end that is the stamped cut-off: the planned end's
+   * provenance is about a date no longer shown, and the cut-off fact beside the
+   * period says where the stamp came from.
    */
   protected intervalSourceKeys(issue: PublicationIssue): readonly string[] {
     const sources = [
       issue.intervalFromSource,
-      this.expectedIntervalTo(issue) ? undefined : issue.intervalToSource,
+      this.expectedIntervalTo(issue) || this.closedAtCutoff(issue)
+        ? undefined
+        : issue.intervalToSource,
     ];
     const keys = sources
       .filter((source) => isMarkedBound(source))
@@ -2701,6 +3093,33 @@ export class IssueDetail {
   protected publishedApart(issue: PublicationIssue): boolean {
     return publishedApartFromCutoff(issue);
   }
+
+  private readonly now = nowTick();
+
+  /**
+   * The public period while nothing has ended it, and nothing otherwise.
+   *
+   * The rule the series list and the one-offs read theirs by. A start printed alone reads as a period of one
+   * day.
+   */
+  protected readonly publicSince = computed(() => {
+    const issue = this.facade.issue();
+    const now = this.now();
+    if (!issue) {
+      return undefined;
+    }
+    const line = publicationVisibility(
+      {
+        issueStatus: issue.status,
+        publicFrom: issue.publicFrom,
+        publicTo: issue.publicTo,
+        publishedAt: issue.publishedAt,
+        now,
+      },
+      (value) => this.date(value),
+    );
+    return line.state === 'SINCE' ? line : undefined;
+  });
 
   protected publicFrom(issue: PublicationIssue): string {
     return issue.publicFrom ? this.localeFormat.formatDate(issue.publicFrom) : '—';

@@ -110,7 +110,7 @@
 
   <app-setting-editor
     [model]="editorModel()"
-    (saved)="onEditorSaved()"
+    (saved)="onEditorSaved($event)"
     (closed)="onEditorClosed()"
   />
 
@@ -118,6 +118,7 @@
     titleKey="admin.settings.import.title"
     [uploadUrl]="api.uploadUrl()"
     entityKey="admin.sections.settings.label"
+    jobLink="/sysadmin/batch/settings-import"
     (closed)="onImportClosed()"
   />
 </app-admin-section-page>

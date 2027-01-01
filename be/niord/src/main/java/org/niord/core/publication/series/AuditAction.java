@@ -143,6 +143,15 @@ public enum AuditAction {
      */
     VISIBILITY_WINDOW_CHANGED,
 
+    /**
+     * The settings of a one-off, saved with its editor.
+     *
+     * One entry for the save, whose detail names each setting it changed with what it was and what it became. A
+     * one-off is one publication to the reader of its history, so the entry hangs on its issue, where everything else
+     * about it is; the links have actions of their own.
+     */
+    SETTINGS_CHANGED,
+
     IMPORTED,
     SERIES_ACTIVATED,
     SERIES_RETIRED,

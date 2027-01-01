@@ -43,8 +43,9 @@ A new deployment gets three print reports from its bootstrap, offered in every d
 
 | Standard (`standard`)
 | Prints the details of each message of the list in the language chosen. Its front page shows the search criteria
-  of the list and a table of contents. The criteria are in the language chosen too: the names of the message
-  filter's fields, the statuses, types and kinds in words, and the areas, categories, tags and publications by
+  of the list and a table of contents. A list sorted by area has a heading for each area and the heading
+  _General Messages_ for the messages without an area, and the table of contents names these headings. The
+  criteria are in the language chosen too: the names of the message filter's fields, the statuses, types and kinds in words, and the areas, categories, tags and publications by
   their names; the words are texts of the "web", "message" and "pdf" dictionaries (see <<dictionaries>>). Niord
   also uses it when a print names no report.
 
@@ -78,6 +79,12 @@ formatting, with a warning in the log that names the message and the field. The 
 are printed as plain text. The stored message is not changed, and a template needs no
 code for this.
 
+The `@line` directive, which prints the details text in Niord's own templates, writes the text's HTML on one
+line. A code block (`pre`) in it keeps its line breaks and its spaces, in a PDF as in a mail. Only with
+`format="navtex"` or a `maxLength` does it flow with the rest, since the text then gets lines of its own. In a PDF,
+the letters of a code block are not of equal width, so columns made with spaces line up only roughly. Use a table
+where the columns matter.
+
 While Niord makes a PDF, each title, subject and details text of the messages carries a short mark in front, which
 Niord removes before it lays out the pages, so a template prints these texts and does not compare, sort, measure or
 cut them from the start. The debug HTML, which a signed-in user gets with `debug=true` on the PDF's address, does not
@@ -96,6 +103,14 @@ _CSS Paged Media_. If you write or change report templates, read about it first,
 
 * https://www.w3.org/TR/css-page-3/ - the CSS Paged Media specification.
 * https://www.smashingmagazine.com/2015/01/designing-for-print-with-css/ - an introduction to paged media.
+
+A template that sets a font should name `"Liberation Sans"` first: Niord embeds it in the PDF, and it has the signs
+that messages use, such as ≥, ≤, the minus sign and →. The style sheet `/css/templates/pdf.css`, which Niord's own
+report templates link to, already does so, also for text marked as code. A template that does not link to it must name
+the font for `pre` and `code` too, which are otherwise set in _Courier_. _Helvetica_, _Times_ and _Courier_ also work,
+but have only the Western European characters. A character that the font lacks is left out of the PDF, also when a
+later font in the list has it, and a warning in the log names the characters left out and the font. A non-breaking
+hyphen (U+2011) is printed as an ordinary hyphen, and the line does not break at it.
 
 On a test system (see <<test-system,A Test System>>), Niord adds two marks to every PDF it makes, whatever the
 template says: _TEST DATA - NOT FOR NAVIGATION_ in large red letters at the top of the first page, and a large
@@ -130,7 +145,8 @@ The attributes of a print report:
 | Template Path
 | The Freemarker template that writes the report's HTML: the path of a template (".ftl") on the
   <<script-resources,Script Resources>> page. The magnifying glass opens a list of the templates to choose from, and
-  the pencil opens the template on the <<script-resources,Script Resources>> page.
+  the pencil opens the template on the <<script-resources,Script Resources>> page. A path that no script resource has
+  is marked _No template or script has this path._, but can be saved.
 
 | Domains
 | The domains the report is offered in. Leave it empty to offer the report in every domain.
@@ -151,12 +167,15 @@ The attributes of a print report:
 
 |===
 
-Niord refuses to save while a JSON field is not valid JSON, and says so under the field ("Invalid JSON").
+Niord refuses to save while a JSON field is not valid JSON, and says so under the field ("Invalid JSON"), or while
+it holds other JSON than an object, such as a list or a number ("The JSON must be an object, in curly brackets"). An
+empty field is allowed.
 
 Under the attributes, _Test Report_ lets you try the report. Optionally choose a _Message tag_, and click *Test*:
 the _Print_ dialog opens with this report and the parameters as they are in the editor, and *Print* prints the
 messages that carry the tag. Without a tag, *Print* prints the published messages of the message series of your
-current domain, at most 1,000 of them, so choose a tag that holds a few messages to keep the test short. The PDF is
+current domain, at most 1,000 of them, so choose a tag that holds a few messages to keep the test short. The
+list of tags holds at most 1,000 and says so when there may be more; search by name to find the others. The PDF is
 made with the report's template as it is saved, so save a change to the template before you test it.
 
 [#deleting-a-print-report]

@@ -502,6 +502,7 @@ export function untouchedBackend({ work, version, base = BE, h }) {
         'niord',
         'install',
         '-DskipTests',
+        '-DskipITs',
       ]);
       const folder = path.join(h.m2, 'org', 'niord', 'base', 'niord-base', version);
       const missing = [`niord-base-${version}.jar`, `niord-base-${version}-tests.jar`].filter(

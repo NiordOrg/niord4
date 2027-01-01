@@ -3,6 +3,12 @@ import { Observable, of } from 'rxjs';
 
 import type { MessageTag, MessageTagType } from '../../models/message-tag.model';
 
+/**
+ * The most tags one search answers, kept equal to the backend's own maximum. The tag lists ask for
+ * this many, since the backend answers 100 when no limit is given and does not say that it cut the list.
+ */
+export const TAG_SEARCH_LIMIT = 1000;
+
 /** Scope-aware tag search params (empty `name` returns ALL matching tags). */
 export interface MessageTagsSearchParams {
   readonly name?: string;
@@ -14,7 +20,7 @@ export interface MessageTagsDataSource {
   search(query: string): Observable<readonly MessageTag[]>;
   /**
    * Full scope-aware search backing the single-tag picker panel: an empty
-   * `name` returns ALL tags (so the popover shows the catalog on open), and
+   * `name` returns ALL tags, up to `TAG_SEARCH_LIMIT` (so the popover shows the catalog on open), and
    * `types` narrows by scope (private/domain/public).
    */
   searchScoped(params: MessageTagsSearchParams): Observable<readonly MessageTag[]>;

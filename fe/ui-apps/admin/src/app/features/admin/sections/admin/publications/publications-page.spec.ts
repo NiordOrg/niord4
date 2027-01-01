@@ -16,8 +16,10 @@ import { LocaleFormatService } from '../../../../../core/main-shell/services/loc
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { ExpectedDate } from '../../../../../shared/components/expected-date/expected-date';
 import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
+import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
+import { provideFakeAuthFacade } from '../../../../../shared/testing/fake-auth';
 import { fakeRowLinkRouter } from '../../../../../shared/testing/fake-row-link-router';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import type { OneOffPublication } from '../../../services/api/one-off-api.service';
@@ -57,6 +59,7 @@ interface OneOffOverrides {
   readonly series?: Partial<PublicationSeries>;
   readonly links?: readonly { lang: string; value: string | null }[];
   readonly fileNames?: readonly { lang: string; value: string | null }[];
+  readonly documents?: OneOffPublication['documents'];
   /** The first of the three facts: `OPEN`, `PUBLISHED`, `RETIRED`. */
   readonly issueStatus?: string;
   /** The issue the status transitions address. Explicitly `undefined` for one with none. */
@@ -64,6 +67,8 @@ interface OneOffOverrides {
   readonly issueVersion?: number;
   readonly publicFrom?: number | null;
   readonly publicTo?: number | null;
+  /** When it was released, by the clock of the server. */
+  readonly publishedAt?: number | null;
   readonly categoryPublish?: boolean;
 }
 
@@ -87,6 +92,11 @@ function oneOff(published: boolean, over: OneOffOverrides = {}): OneOffPublicati
     issueVersion: 4,
     links: [],
     fileNames: [{ lang: 'en', value: 'fyrliste-2026.pdf' }],
+    documents: [
+      seriesOver?.contentMode === 'EXTERNAL_LINK'
+        ? { lang: 'en', servedBy: 'LINK', fileHeldBy: null }
+        : { lang: 'en', servedBy: 'FILE', fileHeldBy: 'en' },
+    ],
     ...rest,
     series: {
       seriesId: 'fyrliste-2026',
@@ -188,7 +198,7 @@ interface PageInternals {
   copySeries: (seriesId: string) => void;
   editorModel: () => { mode: string; series: PublicationSeries } | undefined;
   seriesRefreshTick: () => number;
-  onSeriesSaved: (series: PublicationSeries) => void;
+  onSeriesSaved: (saved: { opened: unknown; series: PublicationSeries }) => void;
   oneOffModel: () => { mode: string } | undefined;
   cogItems: () => readonly MenuRow[];
   newItems: () => readonly MenuRow[];
@@ -203,7 +213,9 @@ interface PageInternals {
   submitDraft: (decision: { recovered: boolean }) => void;
   transferDialogOpen: () => boolean;
   submitTransfer: (decision: { domainId: string; reason: string }) => void;
+  transferErrorKey: () => string | undefined;
   withdrawDialogOpen: () => boolean;
+  withdrawErrorKey: () => string | undefined;
   submitWithdraw: (reason: string) => void;
 }
 
@@ -229,6 +241,8 @@ interface SetupOptions {
   readonly transferTargets?: readonly string[];
   /** The row the click carried in navigation state, as opening a series does. */
   readonly navigatedSeries?: PublicationSeries;
+  /** The reader is a system administrator too; an administrator otherwise. */
+  readonly sysadmin?: boolean;
 }
 
 async function setup(options: SetupOptions = {}) {
@@ -274,6 +288,7 @@ async function setup(options: SetupOptions = {}) {
       provideHttpClientTesting(),
       provideTestTransloco(),
       provideNiordIcons(),
+      provideFakeAuthFacade({ isAuthenticated: true, admin: true, sysadmin: options.sysadmin }),
       // The detail panel and the settings drawer both read the current domain to
       // decide what they may offer. Stubbed so the live facade's AuthFacade →
       // Keycloak chain is not pulled into a spec about a list screen.
@@ -322,6 +337,7 @@ async function setup(options: SetupOptions = {}) {
         useValue: {
           formatDate: (v: number) => String(v),
           formatDateTime: (v: number) => String(v),
+          formatTime: (v: number) => String(v),
           formatWeekdayDateTime: (v: number) => String(v),
           uses12HourClock: () => false,
           sessionTimeZone: () => 'UTC',
@@ -641,7 +657,8 @@ describe('PublicationsPage — the detail branch', () => {
     const { fixture, httpTesting, page } = await setup(OPEN);
     expect(page.seriesRefreshTick()).toBe(0);
 
-    page.onSeriesSaved(series({ seriesId: 'weekly-ntm' }));
+    const saved = series({ seriesId: 'weekly-ntm' });
+    page.onSeriesSaved({ opened: { mode: 'edit', series: saved }, series: saved });
     fixture.detectChanges();
 
     expect(page.seriesRefreshTick()).toBe(1);
@@ -842,6 +859,35 @@ describe('PublicationsPage — the one-off list', () => {
     );
     expect(cells).toEqual([
       'admin.publications.visibility.compact.draft',
+      'admin.publications.visibility.compact.scheduled',
+    ]);
+  });
+
+  /**
+   * Released a moment ago is public now, not scheduled.
+   *
+   * The release stamps the start of the period with the server's clock, and the
+   * table's own moves once a minute and may trail it. A start later than the
+   * release was chosen by hand and is still to come.
+   */
+  it('reads a one-off released a moment ago as public, not scheduled', async () => {
+    const released = Date.now() + 30_000;
+    const { element } = await setup({
+      oneOffs: [
+        oneOff(true, { publicFrom: released, publishedAt: released }),
+        oneOff(true, {
+          series: { seriesId: 'next-week' },
+          publicFrom: released + 7 * 24 * 60 * 60 * 1000,
+          publishedAt: released,
+        }),
+      ],
+    });
+
+    const cells = [...element.querySelectorAll('[data-testid="one-off-public"]')].map((cell) =>
+      (cell.textContent ?? '').trim(),
+    );
+    expect(cells).toEqual([
+      'admin.publications.visibility.compact.since',
       'admin.publications.visibility.compact.scheduled',
     ]);
   });
@@ -1085,6 +1131,110 @@ describe('PublicationsPage — importing', () => {
     expect(pending?.message).toContain('admin.publications.import.confirm.message');
     confirmService.dismiss();
   });
+
+  // The page of the batch job is in Sysadmin, which refuses everybody else.
+  it.each([
+    { role: 'an administrator', sysadmin: false, link: undefined },
+    {
+      role: 'a system administrator',
+      sysadmin: true,
+      link: '/sysadmin/batch/publication-series-import',
+    },
+  ])('hands the import dialog the link to the batch job for $role: $link', async (row) => {
+    const { fixture } = await setup({ sysadmin: row.sysadmin });
+
+    const dialog = fixture.debugElement.query(By.directive(JsonImportDialog))
+      .componentInstance as JsonImportDialog;
+    expect(dialog.jobLink()).toBe(row.link);
+  });
+});
+
+describe('PublicationsPage — an answer about the entry open before', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  const TWO = [
+    oneOff(true),
+    oneOff(true, { issuePublicId: 'tide-1', series: { seriesId: 'tide-tables' } }),
+  ];
+
+  it('a series saved while another was opened keeps the open one, and goes nowhere', async () => {
+    const { fixture, httpTesting, page } = await setup();
+    const internals = page as unknown as {
+      showSeriesEditor: (model: { mode: string; series: PublicationSeries }) => void;
+      editorModel: { set: (model: undefined) => void };
+    };
+    const first = { mode: 'add', series: series({ seriesId: 'weekly-ntm' }) };
+    const second = { mode: 'add', series: series({ seriesId: 'annual-list' }) };
+    internals.showSeriesEditor(first);
+    internals.editorModel.set(undefined);
+    internals.showSeriesEditor(second);
+    fixture.detectChanges();
+    const editor = fixture.debugElement.query(By.directive(PublicationSeriesEditor));
+
+    editor.triggerEventHandler('saved', { opened: first, series: first.series });
+    expect(page.editorModel()).toBe(second);
+    expect(facade.refresh).toHaveBeenCalledTimes(1);
+    expect(router.navigate).not.toHaveBeenCalled();
+
+    editor.triggerEventHandler('saved', { opened: second, series: second.series });
+    expect(page.editorModel()).toBeUndefined();
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+    for (const pending of httpTesting.match(() => true)) {
+      if (!pending.cancelled) pending.flush([]);
+    }
+  });
+
+  it('a withdrawal answered late leaves the dialog of the next publication open', async () => {
+    const { fixture, httpTesting, page, notifications } = await setup({ oneOffs: TWO });
+    const withdraw = (seriesId: string) => page.oneOffMenus().get(seriesId)?.at(-1)?.command?.();
+    const retire = (r: { url: string }) => r.url.endsWith('/retire');
+    withdraw('fyrliste-2026');
+    page.submitWithdraw('replaced');
+    withdraw('tide-tables');
+    httpTesting.expectOne(retire).flush({});
+    expect(page.withdrawDialogOpen()).toBe(true);
+    expect(notifications.success).toHaveBeenCalledTimes(1);
+
+    // A late refusal is told, but not as the refusal of the next publication.
+    withdraw('fyrliste-2026');
+    page.submitWithdraw('replaced');
+    withdraw('tide-tables');
+    httpTesting
+      .expectOne(retire)
+      .flush({ code: 'ISSUE_NOT_OPEN' }, { status: 409, statusText: 'Conflict' });
+    expect(page.withdrawErrorKey()).toBeUndefined();
+    expect(notifications.error).toHaveBeenCalledTimes(1);
+    fixture.detectChanges();
+    flushAll(httpTesting);
+  });
+
+  it('a move answered late leaves the dialog of the next publication open', async () => {
+    const { fixture, httpTesting, page, notifications } = await setup({
+      oneOffs: TWO,
+      transferTargets: ['niord-nm'],
+    });
+    const decision = { domainId: 'niord-nm', reason: 'ruled at the desk review' };
+    const move = (seriesId: string) => page.oneOffMenus().get(seriesId)?.[1].command?.();
+    const owner = (r: { url: string }) => r.url.endsWith('/fyrliste-2026/owner');
+    move('fyrliste-2026');
+    page.submitTransfer(decision);
+    move('tide-tables');
+    httpTesting.expectOne(owner).flush({});
+    expect(page.transferDialogOpen()).toBe(true);
+    expect(notifications.success).toHaveBeenCalledTimes(1);
+
+    move('fyrliste-2026');
+    page.submitTransfer(decision);
+    move('tide-tables');
+    httpTesting.expectOne(owner).flush({}, { status: 500, statusText: 'Server Error' });
+    expect(page.transferErrorKey()).toBeUndefined();
+    expect(notifications.error).toHaveBeenCalledTimes(1);
+    fixture.detectChanges();
+    flushAll(httpTesting);
+  });
 });
 
 describe('PublicationsPage — copying a series', () => {
@@ -1119,6 +1269,53 @@ describe('PublicationsPage — copying a series', () => {
     for (const pending of httpTesting.match(() => true)) {
       pending.flush([]);
     }
+  });
+
+  it('opens the copy asked for last, whichever answer comes last', async () => {
+    const { httpTesting, page } = await setup({ selected: 'weekly-ntm' });
+    const url = (id: string) => `/rest/publication-series/copy-series-template/${id}`;
+    page.copySeries('weekly-ntm');
+    const late = httpTesting.expectOne(url('weekly-ntm'));
+    page.copySeries('annual-list');
+    httpTesting
+      .expectOne(url('annual-list'))
+      .flush(series({ seriesId: '', status: 'DRAFT', cadence: 'YEARLY' }));
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush(series({ seriesId: '', status: 'DRAFT', cadence: 'WEEKLY' }));
+    expect(page.editorModel()?.series.cadence).toBe('YEARLY');
+    for (const pending of httpTesting.match(() => true)) {
+      if (!pending.cancelled) pending.flush([]);
+    }
+  });
+
+  /** The next press on the page is about the series it shows, so it has to be the one just made. */
+  it('lands on the copy once it is saved', async () => {
+    const { httpTesting, page } = await setup({ selected: 'weekly-ntm' });
+    page.copySeries('weekly-ntm');
+    httpTesting
+      .expectOne('/rest/publication-series/copy-series-template/weekly-ntm')
+      .flush(series({ seriesId: '', status: 'DRAFT' }));
+
+    const copy = series({ seriesId: 'weekly-ntm-copy', status: 'DRAFT' });
+    page.onSeriesSaved({ opened: page.editorModel(), series: copy });
+
+    expect(page.selectedSeriesId()).toBe('weekly-ntm-copy');
+    expect(router.navigate).toHaveBeenCalledWith(['..', 'weekly-ntm-copy'], expect.anything());
+    expect(page.editorModel()).toBeUndefined();
+    flushAll(httpTesting);
+  });
+
+  it('stays where the reader is when the drawer of the copy was closed before its save', async () => {
+    const { httpTesting, page } = await setup({ selected: 'weekly-ntm' });
+    page.onSeriesSaved({
+      opened: { mode: 'add', series: series({ seriesId: '' }) },
+      series: series({ seriesId: 'weekly-ntm-copy' }),
+    });
+
+    expect(page.selectedSeriesId()).toBe('weekly-ntm');
+    expect(router.navigate).not.toHaveBeenCalled();
+    flushAll(httpTesting);
   });
 
   it('names the failure rather than opening an empty drawer', async () => {
@@ -1204,6 +1401,8 @@ describe('PublicationsPage - the title filter', () => {
     expect(element.textContent).toContain('List of lights 2026');
     expect(disclosure(element, 'group.retired')).toBeUndefined();
     expect(element.textContent).not.toContain('Weekly NtM');
+    // And nothing says that no publication matched, over the one that did.
+    expect(element.textContent).not.toContain('admin.publications.filter.noMatches');
   });
 
   /** An empty one-off table under a filter says why it is empty. */
@@ -2029,6 +2228,60 @@ describe('PublicationsPage — the one-off row', () => {
     );
   });
 
+  /** A link is served before a file, whatever the type says, so it is the link the row names. */
+  it('names the address where a link is served before the file', async () => {
+    const { element } = await setup({
+      oneOffs: [
+        oneOff(true, {
+          links: [{ lang: 'en', value: 'https://example.test/havnelods' }],
+          documents: [{ lang: 'en', servedBy: 'LINK', fileHeldBy: 'en' }],
+        }),
+      ],
+    });
+
+    const link = element.querySelector<HTMLAnchorElement>('tbody a[href]');
+    expect(link?.textContent?.trim()).toBe('example.test/havnelods');
+    expect(element.textContent).not.toContain('fyrliste-2026.pdf');
+  });
+
+  it('names the file of a link publication that is served by one', async () => {
+    const { element } = await setup({
+      oneOffs: [
+        oneOff(true, {
+          series: { contentMode: 'EXTERNAL_LINK' },
+          links: [{ lang: 'en', value: '/rest/repo/file/a/fyrliste-2026.pdf' }],
+          documents: [{ lang: 'en', servedBy: 'FILE', fileHeldBy: 'en' }],
+        }),
+      ],
+    });
+
+    const link = element.querySelector<HTMLAnchorElement>('tbody a[href]');
+    expect(link?.textContent?.trim()).toBe('fyrliste-2026.pdf');
+  });
+
+  /** Name and address are one language's: the reader's own, with the name of the file it shares. */
+  it('names the one file for a reader of a language it is not filed under', async () => {
+    const { element } = await setup({
+      oneOffs: [
+        oneOff(true, {
+          fileNames: [{ lang: 'da', value: 'liste.pdf' }],
+          links: [
+            { lang: 'da', value: 'https://example.test/da' },
+            { lang: 'en', value: '/rest/repo/file/a/liste.pdf' },
+          ],
+          documents: [
+            { lang: 'da', servedBy: 'LINK', fileHeldBy: 'da' },
+            { lang: 'en', servedBy: 'FILE', fileHeldBy: 'da' },
+          ],
+        }),
+      ],
+    });
+
+    const link = element.querySelector<HTMLAnchorElement>('tbody a[href]');
+    expect(link?.textContent?.trim()).toBe('liste.pdf');
+    expect(link?.getAttribute('href')).toContain('/rest/repo/file/a/liste.pdf');
+  });
+
   /** The name opens the publication's own screen, a sibling of the series one. */
   it('opens the publication own screen from its name', async () => {
     const { element, fixture } = await setup({ oneOffs: [oneOff(true)] });
@@ -2180,6 +2433,95 @@ describe('PublicationsPage — the one-off row', () => {
     }
   });
 
+  /**
+   * The refusal says the publication was read again, so the table is.
+   *
+   * The dialog stays open with its sentence, and pressing again sends the
+   * revision that was just read rather than the one the server has refused.
+   */
+  for (const code of ['STALE_VERSION', 'ISSUE_BUSY']) {
+    it(`reads the table again when a withdrawal is refused with ${code}`, async () => {
+      const { fixture, page, httpTesting } = await setup({ oneOffs: [oneOff(true)] });
+      const isRetire = (r: { url: string }) =>
+        r.url === '/rest/publication-issues/issue/fyrliste-2026-1/retire';
+
+      page.oneOffMenus().get('fyrliste-2026')?.at(-1)?.command?.();
+      fixture.detectChanges();
+      page.submitWithdraw('replaced by the 2027 edition');
+      httpTesting
+        .expectOne(isRetire)
+        .flush({ code, message: code }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+
+      httpTesting
+        .expectOne((r) => r.url.endsWith('/one-off-publications/'))
+        .flush([oneOff(true, { issueVersion: 5 })]);
+      fixture.detectChanges();
+      expect(page.withdrawDialogOpen()).toBe(true);
+      expect(page.withdrawErrorKey()).toBe(
+        code === 'STALE_VERSION'
+          ? 'admin.publications.error.staleVersion'
+          : 'admin.publications.error.issueBusy',
+      );
+
+      page.submitWithdraw('replaced by the 2027 edition');
+      const second = httpTesting.expectOne(isRetire);
+      expect(second.request.params.get('version')).toBe('5');
+      second.flush({});
+      fixture.detectChanges();
+      expect(page.withdrawDialogOpen()).toBe(false);
+      flushAll(httpTesting);
+    });
+  }
+
+  it('reads the table again when a move is refused as out of date', async () => {
+    const { fixture, page, httpTesting } = await setup({
+      oneOffs: [oneOff(true, { series: { version: 3 } })],
+      transferTargets: ['niord-nm'],
+    });
+    const owner = '/rest/publication-series/series/fyrliste-2026/owner';
+    const decision = { domainId: 'niord-nm', reason: 'ruled at the desk review' };
+
+    (page.oneOffMenus().get('fyrliste-2026') ?? [])[1].command?.();
+    fixture.detectChanges();
+    page.submitTransfer(decision);
+    const first = httpTesting.expectOne(owner);
+    expect(first.request.body).toMatchObject({ version: 3 });
+    first.flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    httpTesting
+      .expectOne((r) => r.url.endsWith('/one-off-publications/'))
+      .flush([oneOff(true, { series: { version: 4 } })]);
+    fixture.detectChanges();
+    expect(page.transferDialogOpen()).toBe(true);
+    expect(page.transferErrorKey()).toBe('admin.publications.error.staleVersion');
+
+    page.submitTransfer(decision);
+    const second = httpTesting.expectOne(owner);
+    expect(second.request.body).toMatchObject({ version: 4 });
+    second.flush({});
+    fixture.detectChanges();
+    expect(page.transferDialogOpen()).toBe(false);
+    flushAll(httpTesting);
+  });
+
+  /** Any other refusal is about the request, and the table is still right. */
+  it('reads nothing again when a withdrawal is refused for another reason', async () => {
+    const { fixture, page, httpTesting } = await setup({ oneOffs: [oneOff(true)] });
+
+    page.oneOffMenus().get('fyrliste-2026')?.at(-1)?.command?.();
+    fixture.detectChanges();
+    page.submitWithdraw('replaced by the 2027 edition');
+    httpTesting
+      .expectOne((r) => r.url.endsWith('/retire'))
+      .flush({ code: 'ISSUE_NOT_OPEN' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+
+    expect(httpTesting.match(() => true)).toEqual([]);
+    expect(page.withdrawDialogOpen()).toBe(true);
+  });
+
   /** A publication whose issue this payload does not name has nothing to withdraw. */
   it('offers no withdrawal where the payload names no issue', async () => {
     const { page } = await setup({
@@ -2261,6 +2603,19 @@ describe('PublicationsPage — the editors’ own lists', () => {
     expect(flushAll(httpTesting)).toEqual(expect.arrayContaining(PICKER_LISTS));
   });
 
+  it('reads the one-off table again when the drawer says it is out of date', async () => {
+    const { fixture, page, httpTesting } = await setup();
+    page.newItems()[1].command?.();
+    fixture.detectChanges();
+    flushAll(httpTesting);
+
+    fixture.debugElement
+      .query(By.directive(OneOffEditor))
+      .triggerEventHandler('outdated', undefined);
+    fixture.detectChanges();
+    expect(flushAll(httpTesting)).toContain('/rest/one-off-publications/');
+  });
+
   it('builds the series editor, and its lists, when the settings drawer is opened', async () => {
     const { fixture, page, httpTesting } = await setup(OPEN);
 
@@ -2306,5 +2661,52 @@ describe('PublicationsPage — the editors’ own lists', () => {
 
     expect(seriesEditor(fixture)).not.toBeNull();
     expect(flushAll(httpTesting)).toEqual(expect.arrayContaining(PICKER_LISTS));
+  });
+
+  /** The drawer can be closed over a save that takes its time, and the page still shows what was saved. */
+  it('reads the series again when a save is answered after its drawer was closed', async () => {
+    const { fixture, page, httpTesting } = await setup({ ...OPEN, sessionDomain: 'niord-nm' });
+    const opened = series({
+      seriesId: 'weekly-ntm',
+      kind: 'SCHEDULED',
+      status: 'DRAFT',
+      categoryId: 'c-1',
+      domainId: 'niord-nm',
+      cadence: 'WEEKLY',
+      contentMode: 'UPLOADED_FILE',
+      nominalCutoffDay: 'WEDNESDAY',
+      nominalCutoffTime: '12:00',
+      languages: ['en'],
+    });
+    seriesDetail(fixture).settings.emit(opened);
+    fixture.detectChanges();
+    flushAll(httpTesting);
+    const editor = seriesEditor(fixture)!.componentInstance as unknown as {
+      setDescField: (lang: string, field: string, value: string) => void;
+      saveDisabled: () => boolean;
+      save: () => void;
+    };
+    editor.setDescField('en', 'name', 'Weekly notices');
+    expect(editor.saveDisabled()).toBe(false);
+    editor.save();
+    const save = httpTesting.expectOne((r) => r.method === 'PUT');
+
+    const panel = document.querySelector<HTMLElement>('.niord-drawer-panel')!;
+    (page as unknown as { editorModel: { set: (model: undefined) => void } }).editorModel.set(
+      undefined,
+    );
+    fixture.detectChanges();
+    const slideOut = new Event('transitionend');
+    Object.defineProperty(slideOut, 'propertyName', { value: 'transform' });
+    panel.dispatchEvent(slideOut);
+    fixture.detectChanges();
+    expect(document.querySelector('.niord-drawer-panel')).toBeNull();
+
+    save.flush({ ...opened, version: 2 });
+    fixture.detectChanges();
+    expect(page.seriesRefreshTick()).toBe(1);
+    expect(facade.refresh).toHaveBeenCalledTimes(1);
+    expect(seriesEditor(fixture)).toBeNull();
+    await drainDetail(fixture, httpTesting, OPEN);
   });
 });

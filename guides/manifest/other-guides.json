@@ -270,7 +270,7 @@
     "steps": "Open /messages/details; turn Notices to Mariners off; click Print, catching the address it opens (/rest/message-reports/report.pdf?lang=en&report=public&mainType=NW&messageSeries=...): a PDF in a tab of its own is a download in headless Chromium; fetch it and draw its first page (openPdfFirstPage)",
     "crop": "the first page from its top to the last grey rule between two messages in the page's upper half (pdfBody): it leaves out the footer, and stops short of the copy's firing-exercise warnings (EK D 396 and EK D 395, right after Local Warning-218-26), which the server writes again every hour from its schedule with the real day's dates and day of publication",
     "needsData": "the 'public' report in FmReport (present in niord_test) and published NWs",
-    "note": "Rendered by the backend, not the browser. The print button in a message window opens the one-message PDF; the text names it, no own shot. The header's \"Generated\" stamp is redrawn with the rig's fixed instant (support/pdf.ts), so the header is in the picture, as the text says the list states when it was made. The footer (the copy's report template: a Danish authority's postal address, phone, fax and mailbox) is cut away, and the guard reads e-mail addresses inside the crop only; the base product's own footer is a logo only. Warnings, not notices: the first page of the notices gives two mailboxes outside example.org (NM-245-25, NM-088-26)."
+    "note": "Rendered by the backend, not the browser. The print button in a message window opens the one-message PDF; the text names it, no own shot. The header's \"Generated\" stamp is redrawn with the rig's fixed instant (support/pdf.ts), so the header is in the picture, as the text says the list states when it was made. The footer (the copy's report template: a Danish authority's postal address, phone, fax and mailbox) is cut away, and the guard reads e-mail addresses inside the crop only; the base product's own footer is a logo only. Warnings, not notices: the first page of the notices gives two mailboxes outside example.org (NM-245-25, NM-088-26). To be taken again: the PDF is set in Liberation Sans, not in the PDF reader's Helvetica."
   },
   {
     "manual": "public-site",
@@ -321,10 +321,10 @@
     "app": "info",
     "route": "/messages/map",
     "role": "anonymous",
-    "steps": "Open /messages/map; Minimize the Additional Messages panel; click Notices to Mariners in the filter bar to switch it off, and wait until the map draws warnings only (showWarningsOnly; the map around the warning shows no notice's symbol); move the map to the point of NW-319-26 (or the first published message with a point and an English title of 40 characters or fewer), at zoom 10, in the middle of the map; move the pointer there; check that the tooltip names that message and that its number stands on one line",
+    "steps": "Open /messages/map; Minimize the Additional Messages panel; click Notices to Mariners in the filter bar to switch it off, and wait until the map draws warnings only (showWarningsOnly; the map around the warning shows no notice's symbol); move the map to the point of NW-319-26 (or the first published message with a point and a short English title), at zoom 10, in the middle of the map; move the pointer there; check that the tooltip names that message and that its number stands on one line",
     "crop": "the tooltip with 48 px of the map around it",
-    "needsData": "a published message, English throughout, with a point and a title short enough to stand beside its number on one line (NW-319-26 in niord_guides, 37 characters)",
-    "note": "Hover is resolved at a bounded rate: move the pointer, then wait before the shot. Clicking a feature opens the message dialog (same as PublicSiteMessageDialog.png). The tooltip is at most 20rem wide, and a title longer than its line squeezes the number badge beside it, which then breaks at its hyphens onto two or three lines (NM- / 776- / 24): every tooltip over several messages in niord_guides does that, so the picture names one message whose title is short; the text describes the 'and N more messages' line in words. Reported for the backlog: the badge in app-message-map-tooltip needs white-space: nowrap or flex-shrink: 0."
+    "needsData": "a published message, English throughout, with a point and a short title (NW-319-26 in niord_guides, 37 characters)",
+    "note": "Hover is resolved at a bounded rate: move the pointer, then wait before the shot. Clicking a feature opens the message dialog (same as PublicSiteMessageDialog.png). The tooltip is at most 20rem wide; a title longer than its line wraps beside the number, which stays on one line. The picture names one message whose title is short; the text describes the 'and N more messages' line in words."
   },
   {
     "manual": "public-site",
@@ -450,6 +450,6 @@
     "steps": "Set the viewport to 390x844; open /messages/details/message/<uid of the NW used in PublicSiteMessageDialog.png>",
     "crop": "viewport",
     "needsData": "the NW used for PublicSiteMessageDialog.png",
-    "note": "Phone width."
+    "note": "Phone width. To be taken again: the box with the names of the map's layers now stands above the credits at the bottom of the map instead of over them, and the message is placed clear of both."
   }
 ]

@@ -221,7 +221,7 @@ class RestExceptionStatusAdviceTest {
 
     @Test
     void anyOtherDatabaseFailureIsLeftToTheContainer() {
-        // A unique key (CONTACT3) and a foreign key (PROM8): their own entries, their present 500
+        // A unique key, and a foreign key: their present 500
         assertLeftAlone(new DataIntegrityViolationException("could not execute statement",
                 new ConstraintViolationException("duplicate key",
                         sql("ERROR: duplicate key value violates unique constraint", "23505"), "uk")));

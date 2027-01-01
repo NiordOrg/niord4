@@ -14,6 +14,7 @@ import {
   tap,
   throwError,
   timer,
+  type Subscription,
 } from 'rxjs';
 
 import {
@@ -28,7 +29,6 @@ import {
   MessageSinceRelease,
   PreviewMiss,
   PublicationIssue,
-  PublicationIssueDesc,
   PublicationSeries,
   PublicationSeriesApiService,
   PublishChecklist,
@@ -40,10 +40,20 @@ import {
 import {
   ISSUE_BUSY,
   ISSUE_CITED,
+  ISSUE_NOT_OPEN,
+  NO_CODE,
+  AMEND_UNANSWERED,
+  AMEND_UNANSWERED_NOT_READ,
+  RELEASE_UNANSWERED,
+  RELEASE_UNANSWERED_NOT_READ,
   STALE_VERSION,
+  UPLOAD_FAILED,
+  gotNoAnswer,
   issueCitationsOf,
   unacknowledgedWarningsOf,
   type CitingMessage,
+  publicationErrorParams,
+  refusalCode,
 } from './publication-errors';
 
 /**
@@ -67,20 +77,6 @@ export const ISSUE_IN_FLIGHT_POLL_MS = new InjectionToken<number>('issue in-flig
   providedIn: 'root',
   factory: () => DEFAULT_IN_FLIGHT_POLL_MS,
 });
-
-/**
- * Which period the screen wants the name of, and what it comes after.
- *
- * Asked only where a release actually opens a successor. On a series whose next
- * issue is created by hand there is no period to name, and a sentence promising
- * one would describe work the publish is not going to do.
- */
-export interface SuccessorProbe {
-  readonly seriesId: string;
-  readonly afterPublicId: string;
-}
-
-const NO_SUCCESSOR: readonly PublicationIssueDesc[] = [];
 
 /**
  * Which instant the screen is reading the issue at.
@@ -167,6 +163,14 @@ function sourceGroupKey(publicId: string): string {
 const NO_GROUPS: readonly MemberGroup[] = [];
 
 interface IssueDetailState {
+  /** Which read this state belongs to, as {@link IssueDetailFacade.requestKey} words it. */
+  readonly request?: string;
+  /**
+   * The period the answer held here was read over, which outlives a read that failed.
+   *
+   * Absent where the issue has been read again since and the rest of the answer has not.
+   */
+  readonly period?: string;
   readonly issue?: PublicationIssue;
   readonly members: readonly IssueMember[];
   /**
@@ -220,6 +224,33 @@ interface IssueDetailState {
   readonly viewedFrom?: number;
   readonly loading: boolean;
   readonly error: boolean;
+}
+
+/** One period as a value two reads can be compared by. An absent end is "now". */
+function periodKey(at: number | null | undefined, from: number | null | undefined): string {
+  return `${from ?? ''}/${at ?? ''}`;
+}
+
+/**
+ * The answer held, moved on to the issue as it was just read.
+ *
+ * What the issue is, its history and the work running on it are the new ones. Everything resolved over a
+ * period stays as it was, for a screen whose boxes name a period that cannot be read. It then belongs to an
+ * earlier revision than the issue beside it, so it answers for no period until the next whole read.
+ *
+ * The decisions about single messages stay with it: the screen draws them and the members as one table, and
+ * new decisions beside the old members would name a message twice, or not at all.
+ */
+function withIssueOf(held: IssueDetailState, answer: IssueDetailState): IssueDetailState {
+  return {
+    ...held,
+    period: undefined,
+    issue: answer.issue,
+    audit: answer.audit,
+    inFlight: answer.inFlight,
+    loading: false,
+    error: false,
+  };
 }
 
 const INITIAL: IssueDetailState = {
@@ -319,6 +350,22 @@ export class IssueDetailFacade {
    */
   private readonly action = signal<IssueAction | undefined>(undefined);
 
+  /**
+   * The last release or amend sent from here that got no answer, until something says what became of it.
+   *
+   * The server may have carried it out all the same, and only a read tells. `asked` is true while the next read has
+   * to: until then the work counts as running. `refusal` is the code of a later write the server refused because the
+   * issue had moved on, which that very work can be the reason for.
+   */
+  private unanswered:
+    | {
+        readonly work: 'publish' | 'amend';
+        asked: boolean;
+        refusal?: string;
+        readonly onPublished?: () => void;
+      }
+    | undefined;
+
   /** The last mutation that failed, for the screen to name rather than swallow. */
   private readonly actionError = signal<string | undefined>(undefined);
 
@@ -331,6 +378,7 @@ export class IssueDetailFacade {
    * bisecting their own selection.
    */
   private readonly actionMessage = signal<string | undefined>(undefined);
+  private readonly actionDetails = signal<Readonly<Record<string, unknown>>>({});
 
   /**
    * The warning codes the server refused the last publish over.
@@ -365,6 +413,8 @@ export class IssueDetailFacade {
    */
   private readonly previews = signal<readonly IssuePreview[]>([]);
   private readonly previewing = signal(false);
+  /** The preview being made or fetched, for the issue that is loaded. */
+  private previewRead: Subscription | undefined;
   private readonly previewError = signal<unknown>(undefined);
 
   // ------------------------------------------------------- which instant
@@ -503,7 +553,8 @@ export class IssueDetailFacade {
    *
    * So the question is not asked. The screen keeps the answer it has, says which
    * of the two states the boxes are in, and starts reading again the moment they
-   * describe a period that can be read.
+   * describe a period that can be read. Only a refresh still asks, for the issue
+   * itself: its version is what the next write is sent under.
    */
   readonly periodProblem = computed<PeriodProblem | undefined>(() => {
     const preview = this.previewPeriod();
@@ -558,16 +609,40 @@ export class IssueDetailFacade {
    */
   private lastAnswer: IssueDetailState = INITIAL;
 
+  /** The refresh that answer was read for. A later one is still owed a read, whatever the boxes hold. */
+  private lastAnsweredTick = 0;
+
+  /** Whether the read the screen asks for now has been answered, or has failed. */
+  readonly readSettled = computed(() => {
+    const { loading, request } = this.state();
+    return request === this.requestKey() && !loading;
+  });
+
+  /**
+   * Whether the numbers on the screen are those of the period it asks about now.
+   *
+   * They are not for as long as a read is under way after the edit panel has closed, or when that read
+   * failed: the answer on screen is then the one for the period that was typed.
+   */
+  readonly answersThisPeriod = computed(
+    () => this.state().period === periodKey(this.readAt(), this.readFrom()),
+  );
+
   private readonly state = toSignal(
     toObservable(this.requestKey).pipe(
       distinctUntilChanged(),
       switchMap((key) => {
-        const { publicId, at, from, unreadable } = JSON.parse(key) as {
+        const asked = JSON.parse(key) as {
           publicId?: string;
+          tick: number;
           at: number | null;
           from: number | null;
           unreadable: boolean;
         };
+        const { publicId, tick, unreadable } = asked;
+        // A period that cannot be read is never sent: the issue is then read over the one on file.
+        const at = unreadable ? null : asked.at;
+        const from = unreadable ? null : asked.from;
         if (!publicId) {
           this.lastAnswer = IDLE;
           return of(IDLE);
@@ -577,10 +652,10 @@ export class IssueDetailFacade {
         // over to another, and the predecessor's members under the successor's
         // address would be a screen that looks loaded and is wrong.
         const held = this.lastAnswer.issue?.publicId === publicId ? this.lastAnswer : INITIAL;
-        if (unreadable) {
+        if (unreadable && held.issue && tick === this.lastAnsweredTick) {
           // Nothing is asked and nothing is lost: the numbers stand as they were,
           // and the screen says why they are not moving.
-          return of({ ...held, loading: false, error: false });
+          return of({ ...held, request: key, loading: false, error: false });
         }
         // The language titles the member rows and nothing else — membership,
         // history, standing decisions and the rail are the same in every one.
@@ -618,6 +693,7 @@ export class IssueDetailFacade {
             }),
             map(
               (workbench): IssueDetailState => ({
+                period: periodKey(at, from),
                 issue: workbench.issue,
                 members: workbench.members,
                 late: workbench.afterPlannedCutoff ?? [],
@@ -667,7 +743,16 @@ export class IssueDetailFacade {
                 error: false,
               }),
             ),
-            tap((answer) => (this.lastAnswer = answer)),
+            // An issue that is no longer open has no panel left, and is shown as it was printed.
+            map((answer) =>
+              unreadable && held.issue && answer.issue?.status === 'OPEN'
+                ? withIssueOf(held, answer)
+                : answer,
+            ),
+            tap((answer) => {
+              this.lastAnswer = answer;
+              this.lastAnsweredTick = tick;
+            }),
             // A REFUSED RE-READ IS NOT AN EMPTY ISSUE. Emptying the screen was
             // the same all-or-nothing rule applied to the wrong thing: what it
             // exists to prevent is HALF an answer, and the answer already on
@@ -678,6 +763,7 @@ export class IssueDetailFacade {
             // says the numbers are not current; the panel stays where it is.
             catchError(() => of({ ...held, loading: false, error: true })),
             startWith({ ...held, loading: true, error: false }),
+            map((state): IssueDetailState => ({ ...state, request: key })),
           );
       }),
     ),
@@ -687,7 +773,8 @@ export class IssueDetailFacade {
   readonly issue = computed(() => this.state().issue);
 
   /**
-   * The revision this screen is holding, which every write echoes back.
+   * The revision this screen is holding, which every write echoes back but {@link edit}: its values can have been
+   * filled in from an earlier one.
    *
    * Read from the loaded issue rather than kept in a signal of its own, so there
    * is exactly one answer to "which revision is on screen" — a second copy is a
@@ -919,7 +1006,7 @@ export class IssueDetailFacade {
   }
 
   readonly audit = computed(() => this.state().audit);
-  /** The curation decisions in force, as the server holds them. */
+  /** The curation decisions in force when the list of members was read, as the server held them. */
   readonly overrides = computed(() => this.state().overrides);
   readonly checklist = computed(() => this.state().checklist);
   readonly loading = computed(() => this.state().loading);
@@ -992,11 +1079,22 @@ export class IssueDetailFacade {
         takeUntilDestroyed(),
       )
       .subscribe(() => this.refreshTick.update((tick) => tick + 1));
+
+    toObservable(computed(() => (this.readSettled() ? this.state() : undefined)))
+      .pipe(takeUntilDestroyed())
+      .subscribe((state) => {
+        if (state) {
+          this.tellUnanswered(state);
+        }
+      });
   }
 
   readonly lastActionError = computed(() => this.actionError());
   /** The refusal's own text, where a dialog wants to show the ids it names. */
   readonly lastActionMessage = computed(() => this.actionMessage());
+
+  /** What the refusal carried beside its code: the values its sentence is written with. */
+  readonly lastActionDetails = computed(() => this.actionDetails());
 
   /** Warnings the last publish attempt was refused over. Empty until one is. */
   readonly unacknowledgedWarnings = computed(() => this.unacknowledged());
@@ -1014,7 +1112,7 @@ export class IssueDetailFacade {
     this.actionError() === ISSUE_CITED ? this.citations() : undefined,
   );
 
-  /** The messages a refused removal named — a sample, capped server-side. */
+  /** The messages a refused removal named: those the reader may read, capped server-side. */
   readonly citingMessages = computed(() => this.activeCitations()?.messages ?? []);
 
   /** How many cite it in all. Read this rather than the list's own length. */
@@ -1054,53 +1152,6 @@ export class IssueDetailFacade {
    */
   readonly publishedSinceRelease = computed(() => this.state().publishedSinceRelease);
 
-  // ------------------------------------------------ the period that comes next
-
-  private readonly successorProbe = signal<SuccessorProbe | undefined>(undefined);
-
-  /**
-   * What the period after this one would be called.
-   *
-   * Its OWN fetch, outside the all-or-nothing chain, for the same reason the
-   * omissions probe is: it decorates a sentence and is never worth failing the
-   * workbench over. A refusal answers with no names, and every sentence that
-   * would have used one falls back to wording that names no period rather than
-   * to an empty gap where a name should be.
-   *
-   * The draft endpoint writes nothing, which is what makes it safe to ask from a
-   * screen somebody is only reading.
-   */
-  private readonly successorState = toSignal(
-    toObservable(computed(() => JSON.stringify(this.successorProbe() ?? null))).pipe(
-      distinctUntilChanged(),
-      switchMap((key) => {
-        const probe = JSON.parse(key) as SuccessorProbe | null;
-        if (!probe) {
-          return of(NO_SUCCESSOR);
-        }
-        return this.api
-          .issueDraft(probe.seriesId, {
-            afterPublicId: probe.afterPublicId,
-            lang: this.transloco.getActiveLang(),
-          })
-          .pipe(
-            map((draft) => draft.descs ?? NO_SUCCESSOR),
-            catchError(() => of(NO_SUCCESSOR)),
-            startWith(NO_SUCCESSOR),
-          );
-      }),
-    ),
-    { initialValue: NO_SUCCESSOR },
-  );
-
-  /** What the next period is called, per language. Empty where nothing was asked. */
-  readonly successorDescs = computed(() => this.successorState());
-
-  /** Ask what the next period is called, or stop asking. Idempotent by content. */
-  probeSuccessor(probe: SuccessorProbe | undefined): void {
-    this.successorProbe.set(probe);
-  }
-
   readonly previewRows = computed(() => this.previews());
   readonly previewWorking = computed(() => this.previewing());
   /** The raw refusal, so the screen can name REPORT_NOT_CONFIGURED as itself. */
@@ -1109,9 +1160,19 @@ export class IssueDetailFacade {
   /** OPEN is the only status whose membership can still be curated. */
   readonly curatable = computed(() => this.issue()?.status === 'OPEN');
 
+  /**
+   * The failing rows of the checks that concern this issue.
+   *
+   * A row the server marks as not applicable was never asked, and is sent as
+   * failed: a series of uploads has no messages to resolve. It warns of nothing.
+   */
+  private readonly failingRows = computed(() =>
+    (this.checklist()?.rows ?? []).filter((r) => !r.passed && r.applicable !== false),
+  );
+
   /** Warnings an admin may accept; a BLOCKER is never in here. */
   readonly acknowledgeableWarnings = computed(() =>
-    (this.checklist()?.rows ?? []).filter((r) => !r.passed && r.acknowledgeable),
+    this.failingRows().filter((r) => r.acknowledgeable),
   );
 
   /**
@@ -1125,9 +1186,7 @@ export class IssueDetailFacade {
    * rail said.
    */
   readonly informationalWarnings = computed(() =>
-    (this.checklist()?.rows ?? []).filter(
-      (r) => !r.passed && r.severity === 'WARN' && !r.acknowledgeable,
-    ),
+    this.failingRows().filter((r) => r.severity === 'WARN' && !r.acknowledgeable),
   );
 
   /**
@@ -1143,6 +1202,12 @@ export class IssueDetailFacade {
   );
 
   load(publicId: string): void {
+    if (publicId !== this.publicId()) {
+      if (this.unanswered?.asked) {
+        this.action.set(undefined);
+      }
+      this.unanswered = undefined;
+    }
     this.publicId.set(publicId);
     // The instant belongs to ONE issue as much as the previews below do: a
     // planned cut-off carried across would key the first read of the next issue
@@ -1155,6 +1220,8 @@ export class IssueDetailFacade {
     this.previewPeriod.set(undefined);
     // Previews belong to ONE issue. Carrying them across would offer a link to
     // last issue's document from the screen of the next one.
+    this.previewRead?.unsubscribe();
+    this.previewing.set(false);
     this.previews.set([]);
     this.previewError.set(undefined);
     this.unacknowledged.set([]);
@@ -1176,6 +1243,7 @@ export class IssueDetailFacade {
    */
   clearError(): void {
     this.actionError.set(undefined);
+    this.actionDetails.set({});
     this.actionMessage.set(undefined);
     this.unacknowledged.set([]);
     this.citations.set(undefined);
@@ -1195,9 +1263,10 @@ export class IssueDetailFacade {
    *   click. A refusal leaves both alone and the dialog holds what was typed.
    *   The result carries the two facts the screen cannot see from the refetch
    *   alone: the instant membership was frozen, and the successor the release
-   *   opened.
+   *   opened. It is absent where the answer was lost and the issue, read again,
+   *   turned out to be published.
    */
-  publish(request: PublishRequest, onPublished?: (result: PublishResult) => void): void {
+  publish(request: PublishRequest, onPublished?: (result?: PublishResult) => void): void {
     const publicId = this.publicId();
     if (!publicId || this.working()) {
       return;
@@ -1209,15 +1278,24 @@ export class IssueDetailFacade {
 
     this.api.publishIssue(publicId, { ...request, version: this.heldVersion() }).subscribe({
       next: (result) => {
+        this.unanswered = undefined;
         this.action.set(undefined);
         this.refreshTick.update((tick) => tick + 1);
         onPublished?.(result);
       },
       error: (response: { error?: { code?: string; message?: string }; status?: number }) => {
+        if (gotNoAnswer(response) && this.publicId() === publicId) {
+          this.unanswered = {
+            work: 'publish',
+            asked: false,
+            onPublished: () => onPublished?.(),
+          };
+          this.askWhatBecameOfIt();
+          return;
+        }
         this.action.set(undefined);
-        this.actionError.set(
-          response?.error?.code ?? (response?.status === 403 ? 'FORBIDDEN' : 'UNKNOWN'),
-        );
+        this.actionError.set(refusalCode(response));
+        this.actionDetails.set(publicationErrorParams(response));
         this.actionMessage.set(response?.error?.message);
         // A 409 over warnings is not a failure to record and forget: it is the
         // server naming what it is still waiting for, and the dialog re-lists it.
@@ -1257,7 +1335,7 @@ export class IssueDetailFacade {
     this.previewError.set(undefined);
 
     const at = this.viewInstant() === 'planned' ? this.plannedCutoff() : Date.now();
-    this.api.previewIssue(publicId, at).subscribe({
+    this.previewRead = this.api.previewIssue(publicId, at).subscribe({
       next: (rows) => {
         this.previewing.set(false);
         this.previews.set(rows);
@@ -1290,7 +1368,7 @@ export class IssueDetailFacade {
     this.previewing.set(true);
     this.previewError.set(undefined);
 
-    this.api.previewFile(publicId, lang).subscribe({
+    this.previewRead = this.api.previewFile(publicId, lang).subscribe({
       next: (file) => {
         this.previewing.set(false);
         onFile(file);
@@ -1339,7 +1417,11 @@ export class IssueDetailFacade {
       this.previewError.set(response);
       return;
     }
+    const publicId = this.publicId();
     void body.text().then((text) => {
+      if (this.publicId() !== publicId) {
+        return;
+      }
       try {
         this.previewError.set({ error: JSON.parse(text) as unknown });
       } catch {
@@ -1389,9 +1471,8 @@ export class IssueDetailFacade {
         },
         error: (response: { error?: { code?: string; message?: string }; status?: number }) => {
           this.action.set(undefined);
-          this.actionError.set(
-            response?.error?.code ?? (response?.status === 403 ? 'FORBIDDEN' : 'UNKNOWN'),
-          );
+          this.actionError.set(refusalCode(response));
+          this.actionDetails.set(publicationErrorParams(response));
           this.actionMessage.set(response?.error?.message);
           this.citations.set(issueCitationsOf(response));
           this.rereadIfBehind(response);
@@ -1464,15 +1545,20 @@ export class IssueDetailFacade {
 
     this.api.amendIssue(publicId, { ...request, version: this.heldVersion() }).subscribe({
       next: (result) => {
+        this.unanswered = undefined;
         this.action.set(undefined);
         this.refreshTick.update((tick) => tick + 1);
         onAmended?.(result);
       },
       error: (response: { error?: { code?: string; message?: string }; status?: number }) => {
+        if (gotNoAnswer(response) && this.publicId() === publicId) {
+          this.unanswered = { work: 'amend', asked: false };
+          this.askWhatBecameOfIt();
+          return;
+        }
         this.action.set(undefined);
-        this.actionError.set(
-          response?.error?.code ?? (response?.status === 403 ? 'FORBIDDEN' : 'UNKNOWN'),
-        );
+        this.actionError.set(refusalCode(response));
+        this.actionDetails.set(publicationErrorParams(response));
         this.actionMessage.set(response?.error?.message);
         this.unacknowledged.set(unacknowledgedWarningsOf(response));
         this.rereadIfBehind(response);
@@ -1507,9 +1593,8 @@ export class IssueDetailFacade {
       },
       error: (response: { error?: { code?: string; message?: string }; status?: number }) => {
         this.action.set(undefined);
-        this.actionError.set(
-          response?.error?.code ?? (response?.status === 403 ? 'FORBIDDEN' : 'UNKNOWN'),
-        );
+        this.actionError.set(refusalCode(response));
+        this.actionDetails.set(publicationErrorParams(response));
         this.actionMessage.set(response?.error?.message);
         this.rereadIfBehind(response);
       },
@@ -1534,6 +1619,9 @@ export class IssueDetailFacade {
    * @param onSaved runs only when the write actually landed, so a drawer closes
    *   on the transaction rather than on the click — a refusal leaves it open
    *   with what was typed still in it. Same arrangement every dialog here uses.
+   * @param version the revision the values were edited from. A read taken since
+   *   can have moved {@link heldVersion} on to a change the editor never showed,
+   *   and a save under that revision would replace it without a word.
    */
   edit(
     edit: {
@@ -1550,11 +1638,9 @@ export class IssueDetailFacade {
       clearCriteriaOverride?: boolean;
     },
     onSaved?: () => void,
+    version: number | undefined = this.heldVersion(),
   ): void {
-    this.mutate(
-      (publicId) => this.api.updateIssue(publicId, { ...edit, version: this.heldVersion() }),
-      onSaved,
-    );
+    this.mutate((publicId) => this.api.updateIssue(publicId, { ...edit, version }), onSaved);
   }
 
   /**
@@ -1566,7 +1652,11 @@ export class IssueDetailFacade {
    * shows, none of them reconstructable from the request.
    */
   uploadFile(lang: string, file: File): void {
-    this.mutate((publicId) => this.api.uploadIssueFile(publicId, lang, file, this.heldVersion()));
+    this.mutate(
+      (publicId) => this.api.uploadIssueFile(publicId, lang, file, this.heldVersion()),
+      undefined,
+      UPLOAD_FAILED,
+    );
   }
 
   clearFile(lang: string): void {
@@ -1589,15 +1679,93 @@ export class IssueDetailFacade {
    * sentence saying it is not. Every other refusal leaves the screen alone:
    * re-reading after a rule refusal would replace the state the admin is
    * looking at with the same state they were already looking at.
+   *
+   * After work that got no answer, the refusal can be about that very work. So
+   * it is not said before the read has told.
    */
   private rereadIfBehind(response: { error?: { code?: string } }): void {
     const code = response?.error?.code;
-    if (code === STALE_VERSION || code === ISSUE_BUSY) {
+    const behind = code === STALE_VERSION || code === ISSUE_BUSY;
+    if (this.unanswered && (behind || code === ISSUE_NOT_OPEN)) {
+      this.askWhatBecameOfIt(code);
+    } else if (behind) {
       this.refreshTick.update((tick) => tick + 1);
     }
   }
 
-  private mutate(call: (publicId: string) => Observable<unknown>, onDone?: () => void): void {
+  /** Read the issue to learn what became of the unanswered work, which counts as running until then. */
+  private askWhatBecameOfIt(refusal?: string): void {
+    if (!this.unanswered) {
+      return;
+    }
+    this.unanswered.asked = true;
+    this.unanswered.refusal = refusal;
+    this.actionError.set(undefined);
+    this.actionDetails.set({});
+    this.actionMessage.set(undefined);
+    this.action.set(this.unanswered.work);
+    this.refreshTick.update((tick) => tick + 1);
+  }
+
+  /**
+   * Say what a finished read tells about the unanswered release or amend.
+   *
+   * Published is published, whichever read shows it. While the server is still at work the answer is yet to come,
+   * and the screen goes on asking. An issue that is open leaves it unknown: the request may never have arrived.
+   * So does every read after an amend, which leaves the issue published as it was.
+   */
+  private tellUnanswered(state: IssueDetailState): void {
+    const sent = this.unanswered;
+    if (!sent || !state.issue) {
+      return;
+    }
+    if (sent.work === 'publish' && state.issue.status !== 'OPEN') {
+      this.unanswered = undefined;
+      if (sent.asked) {
+        this.action.set(undefined);
+      }
+      this.clearError();
+      if (state.issue.status === 'PUBLISHED') {
+        sent.onPublished?.();
+      }
+      return;
+    }
+    if (!sent.asked) {
+      return;
+    }
+    this.action.set(undefined);
+    if (state.inFlight) {
+      return;
+    }
+    if (state.error) {
+      // Still to be told: by the next read that is answered.
+      this.actionError.set(
+        sent.work === 'amend' ? AMEND_UNANSWERED_NOT_READ : RELEASE_UNANSWERED_NOT_READ,
+      );
+      return;
+    }
+    if (sent.work === 'amend') {
+      // Nothing more is to be learnt: the page now holds the issue as it is, whoever moved it on.
+      this.unanswered = undefined;
+      this.actionError.set(AMEND_UNANSWERED);
+      return;
+    }
+    if (sent.refusal === STALE_VERSION) {
+      // Open, and moved on all the same: that was somebody else, and the release can no longer succeed.
+      this.unanswered = undefined;
+      this.actionError.set(STALE_VERSION);
+      return;
+    }
+    sent.asked = false;
+    this.actionError.set(RELEASE_UNANSWERED);
+  }
+
+  /** @param noCode the code to keep for a refusal that names none. */
+  private mutate(
+    call: (publicId: string) => Observable<unknown>,
+    onDone?: () => void,
+    noCode: string = NO_CODE,
+  ): void {
     const publicId = this.publicId();
     if (!publicId || this.working()) {
       return;
@@ -1608,6 +1776,8 @@ export class IssueDetailFacade {
 
     call(publicId).subscribe({
       next: () => {
+        // Accepted under the revision held here, so the unanswered release did not happen and no longer can.
+        this.unanswered = undefined;
         this.action.set(undefined);
         this.refreshTick.update((tick) => tick + 1);
         onDone?.();
@@ -1617,7 +1787,9 @@ export class IssueDetailFacade {
         // The backend's own code where it sent one: it distinguishes a state
         // conflict an admin can resolve from a permission they simply lack, and
         // "something went wrong" hides which.
-        this.actionError.set(err?.error?.code ?? (err?.status === 403 ? 'FORBIDDEN' : 'UNKNOWN'));
+        const code = refusalCode(err);
+        this.actionError.set(code === NO_CODE ? noCode : code);
+        this.actionDetails.set(publicationErrorParams(err));
         this.actionMessage.set(err?.error?.message);
         this.rereadIfBehind(err);
       },

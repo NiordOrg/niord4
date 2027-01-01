@@ -3,15 +3,18 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import type { PublicationRef } from '../../models/messages-filter-params.model';
 import { PublicationsApiService, type PublicationSearchPage } from './publications-api.service';
 
-function setup() {
+/** @param domainUserRole whether the caller holds the `user` role where the session sits. */
+function setup(domainUserRole = true) {
   TestBed.configureTestingModule({
     providers: [
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest', appName: 'Niord', helpUrls: {} } },
+      { provide: AuthFacade, useValue: { hasDomainUserRole: () => domainUserRole } },
       provideHttpClient(),
       provideHttpClientTesting(),
       provideTestTransloco(),
@@ -245,6 +248,7 @@ describe('PublicationsApiService.search', () => {
           type: 'LINK',
           status: 'RETIRED',
           languageSpecific: false,
+          edition: '2',
           descs: [
             {
               lang: 'da',
@@ -272,6 +276,7 @@ describe('PublicationsApiService.search', () => {
       messagePublication: 'EXTERNAL',
       publicFrom: 1_700_000_000_000,
       languageSpecific: false,
+      edition: '2',
       descs: [
         {
           lang: 'da',
@@ -371,6 +376,50 @@ describe('PublicationsApiService.search', () => {
 
     picker.flush({ data: [], total: 0 });
     legacy.flush({ data: [], total: 0 });
+  });
+});
+
+/**
+ * A guest, or a signed-in user with no role in the session domain.
+ *
+ * The issue picker requires the `user` role and would refuse them; the public
+ * search is open to all and holds the published issues as well, so it is the
+ * whole answer for them.
+ */
+describe('PublicationsApiService.search without the user role', () => {
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('asks the public search alone, and shows its rows and its total', () => {
+    const { service, httpTesting } = setup(false);
+    let page: PublicationSearchPage | undefined;
+    service.search('efs').subscribe((p) => (page = p));
+
+    httpTesting.expectNone(isPicker);
+    httpTesting.expectOne(isLegacySearch).flush({
+      data: [{ publicationId: 'l1', descs: [{ lang: 'en', title: 'Week 36' }] }],
+      total: 7,
+    });
+
+    expect(page?.items.map((p) => p.publicationId)).toEqual(['l1']);
+    expect(page?.total).toBe(7);
+  });
+
+  it('reports a failure of the one search it made rather than an empty catalogue', () => {
+    const { service, httpTesting } = setup(false);
+    let page: PublicationSearchPage | undefined;
+    let failure: { status?: number } | undefined;
+    service.search('efs').subscribe({
+      next: (p) => (page = p),
+      error: (error: { status?: number }) => (failure = error),
+    });
+
+    httpTesting.expectNone(isPicker);
+    httpTesting
+      .expectOne(isLegacySearch)
+      .flush('nope', { status: 503, statusText: 'Service Unavailable' });
+
+    expect(page).toBeUndefined();
+    expect(failure?.status).toBe(503);
   });
 });
 

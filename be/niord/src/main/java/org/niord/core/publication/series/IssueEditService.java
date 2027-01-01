@@ -451,7 +451,7 @@ public class IssueEditService extends BaseService {
         // check before its first write, because the pattern can change after this.
         PublicationSeries series = issue.getSeries();
         Date cutoff = IssuePublishService.defaultCutoff(issue, series, new Date());
-        Map<String, String> byName = new LinkedHashMap<>();
+        Map<String, PublicationIssueDesc> byName = new LinkedHashMap<>();
         for (PublicationIssueDesc desc : issue.getDescs()) {
             String lang = desc.getLang();
             String override = resolved.containsKey(lang) ? resolved.get(lang)
@@ -460,10 +460,13 @@ public class IssueEditService extends BaseService {
             if (name == null) {
                 continue;
             }
-            String previous = byName.put(name.toLowerCase(), lang);
-            if (previous != null && !previous.equals(lang)) {
+            PublicationIssueDesc previous = byName.put(name.toLowerCase(), desc);
+            // Languages that share an uploaded file share its name as well, and nothing is written over it
+            boolean shared = previous != null && IssueDocuments.sameFile(previous, desc)
+                    && !IssueDocuments.isGenerated(previous) && !IssueDocuments.isGenerated(desc);
+            if (previous != null && !shared) {
                 throw new IssueLifecycleService.TransitionRefusedException("FILE_NAME_NOT_DISTINCT",
-                        "'" + name + "' would be the file name for both '" + previous + "' and '"
+                        "'" + name + "' would be the file name for both '" + previous.getLang() + "' and '"
                                 + lang + "'. Both languages write into the same folder, so sharing a "
                                 + "name means one silently overwrites the other.");
             }
@@ -738,7 +741,8 @@ public class IssueEditService extends BaseService {
         // reason: an edited interval that reaches back inside a released issue's
         // period would republish that week's messages under a second name. The
         // issue being edited is excluded from the test -- it is allowed to overlap
-        // where it already was.
+        // where it already was -- and so is the issue a new edition replaces, whose
+        // period is the edition's own.
         if (fromChanged) {
             lifecycle.assertNoOverlap(issue.getSeries(), from, issue);
         }

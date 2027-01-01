@@ -723,6 +723,9 @@ export const MEMBERSHIP_PROVENANCES = [
 ] as const;
 export type MembershipProvenance = (typeof MEMBERSHIP_PROVENANCES)[number];
 
+/** What a language's readers are given: a link, or a file of the issue. */
+export type DocumentKind = 'LINK' | 'FILE';
+
 export interface PublicationIssueDesc {
   readonly lang: string;
   readonly name: string;
@@ -738,7 +741,26 @@ export interface PublicationIssueDesc {
    * Editor shape only; the public issue endpoint does not carry it.
    */
   readonly href?: string;
-  /** Editor shape only. Whether the file was generated or uploaded by hand. */
+  /**
+   * Editor shape only. What readers of this language get: a link that was given
+   * for it, a file of the issue, or `null` where it has no document.
+   *
+   * A stored link to the language's own file, as carried-over issues have, is
+   * `FILE`: it is no link somebody gave.
+   */
+  readonly servedBy?: DocumentKind | null;
+  /**
+   * Editor shape only. The language the file of this language is filed under, or
+   * `null` where it has no file.
+   *
+   * Languages with the same answer are replaced together, by one upload. Also
+   * answered for a language served by a link: it is then the file behind it.
+   */
+  readonly fileHeldBy?: string | null;
+  /**
+   * Editor shape only. Whether the file was generated or uploaded by hand. Only
+   * the language the file is filed under says it.
+   */
   readonly fileSource?: IssueFileSource;
   /**
    * Whether this language's file name was set by hand for THIS issue.
@@ -1266,6 +1288,7 @@ export const ISSUE_AUDIT_ACTIONS = [
   'SERIES_ACTIVATED',
   'SERIES_RETIRED',
   'OWNER_TRANSFERRED',
+  'SETTINGS_CHANGED',
 ] as const;
 export type IssueAuditAction = (typeof ISSUE_AUDIT_ACTIONS)[number];
 
@@ -1324,6 +1347,12 @@ export interface IssueAuditEntry {
    * `ownerTransfer` in `publication-status`.
    */
   readonly detail?: string | Readonly<Record<string, unknown>>;
+  /** The message a curation line is about. Absent on every other line, and where the message is gone. */
+  readonly message?: {
+    readonly messageUid: string;
+    readonly messageId?: string;
+    readonly title?: string;
+  };
 }
 
 /**
@@ -1401,6 +1430,20 @@ export interface PublishCheck {
 }
 
 /**
+ * What a release at the checklist's own instant does to the issue's name and to the one after it.
+ *
+ * The server's answer, from the rules the release itself runs: week, year and number are stamped from the
+ * cut-off, and whether a next issue opens depends on issues this screen has never read.
+ */
+export interface IssueRelease {
+  /** What the issue is called once released, by language. */
+  readonly names: Readonly<Record<string, string>>;
+  readonly opensNext: boolean;
+  /** What the next issue is called, by language. Empty where none opens or it has no name yet. */
+  readonly nextNames: Readonly<Record<string, string>>;
+}
+
+/**
  * Whether this issue can be released, and what stands in the way.
  *
  * `canPublish` is the server’s answer and the only one that counts — the UI
@@ -1423,6 +1466,8 @@ export interface PublishChecklist {
    * count it already had rather than showing none.
    */
   readonly memberCount?: number;
+  /** Absent for an issue that is not open, where nothing is left to release. */
+  readonly release?: IssueRelease;
 }
 
 /**
@@ -2473,15 +2518,21 @@ export class PublicationSeriesApiService {
    * choosing that moment was, until this parameter existed, shown warnings about
    * the one they had just declined. Omitted means now, as it does on the release
    * itself.
+   *
+   * `lang` is the language the messages and issues in the rows are named in.
    */
   publishChecklist(
     publicId: string,
     allowFuture = false,
     cutoff?: number,
+    lang?: string,
   ): Observable<PublishChecklist> {
     const params: Record<string, string | boolean> = { allowFuture };
     if (cutoff !== undefined) {
       params['cutoff'] = String(cutoff);
+    }
+    if (lang) {
+      params['lang'] = lang;
     }
     return this.http
       .get<PublishChecklist>(

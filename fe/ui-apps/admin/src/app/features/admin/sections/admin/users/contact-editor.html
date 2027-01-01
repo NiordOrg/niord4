@@ -4,6 +4,7 @@
   [visible]="model() !== undefined"
   [header]="headerKey()"
   [dirty]="changed()"
+  [saving]="saving()"
   (closed)="closed.emit()"
 >
   @if (model(); as m) {
@@ -57,6 +58,7 @@
               <app-mailing-list-membership-panel
                 [lists]="facade.mailingLists()"
                 [memberIds]="memberIds()"
+                [busyIds]="busyLists()"
                 (toggled)="onMembershipToggle($event)"
               />
             </div>

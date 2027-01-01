@@ -26,6 +26,7 @@ import {
   DictionaryEntryDesc,
 } from '../../../services/api/dictionaries-api.service';
 import { padAndOrderDescs } from '../../../utils/localized-descs';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 
 export interface DictionaryEntryEditorModel {
   readonly mode: 'add' | 'edit';
@@ -74,9 +75,11 @@ export class DictionaryEntryEditor {
   private readonly languageSettings = inject(LanguageService);
   private readonly api = inject(DictionariesApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
 
   readonly model = input.required<DictionaryEntryEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<DictionaryEntryEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -200,11 +203,17 @@ export class DictionaryEntryEditor {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.dictionaries.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
-      error: () => {
-        this.saving.set(false);
-        this.notifications.error('admin.dictionaries.toast.saveError');
+      error: (error: unknown) => {
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
+        this.refusals.tell(
+          error,
+          'admin.dictionaries.toast.saveRefused',
+          'admin.dictionaries.toast.saveError',
+          this.model() === model ? undefined : entry.key,
+        );
       },
     });
   }

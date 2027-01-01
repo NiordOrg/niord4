@@ -11,6 +11,8 @@ export interface ConfirmOptions {
    * affects. Omitted or empty, no list renders.
    */
   readonly details?: readonly string[];
+  /** A warning shown under the message (already translated); omit for none. */
+  readonly warning?: string;
   /** Accept button label (already translated); omit for the shared default. */
   readonly acceptLabel?: string;
   /** Reject button label (already translated); omit for the shared default. */

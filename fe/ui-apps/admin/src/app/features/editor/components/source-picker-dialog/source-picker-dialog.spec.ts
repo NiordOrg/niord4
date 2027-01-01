@@ -1,12 +1,13 @@
-import { Component, signal } from '@angular/core';
+import { Component, type EnvironmentProviders, type Provider, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslocoService } from '@jsverse/transloco';
-import { of, throwError } from 'rxjs';
+import { type Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { provideNiordIcons } from '../../../../shared/icons/niord-icons';
+import { provideContentLanguageBuild } from '../../../../shared/testing/content-language-testing';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { provideTestSessionZone } from '../../../../shared/testing/zone-testing';
 import { SourcesApiService, type Source } from '../../../messages/services/api/sources-api.service';
@@ -38,6 +39,7 @@ const detailById: Record<number, Source> = {
     descs: [
       { lang: 'en', name: 'Danish Met Office', abbreviation: 'DMI-EN' },
       { lang: 'da', name: 'Dansk Met', abbreviation: 'DMI-DA' },
+      { lang: 'fr', name: 'Météo danoise', abbreviation: 'DMI-FR' },
     ],
   },
   3: {
@@ -46,6 +48,7 @@ const detailById: Record<number, Source> = {
     descs: [
       { lang: 'en', name: 'Coast Guard', abbreviation: 'CG-EN' },
       { lang: 'da', name: 'Kystvagt', abbreviation: 'CG-DA' },
+      { lang: 'fr', name: 'Garde côtière', abbreviation: 'CG-FR' },
     ],
   },
 };
@@ -64,19 +67,21 @@ interface Options {
   timeZone?: string;
   /** No session domain at all, so there is no zone to read a source date in. */
   noSessionDomain?: boolean;
+  /** The languages and the translations; English and Danish without texts when left out. */
+  translations?: (Provider | EnvironmentProviders)[];
 }
 
 function setup(options: Options = {}) {
   const notifyError = vi.fn();
   const getAll = vi.fn(() => of([activeSource, inactiveSource, otherActive]));
-  const getSource = vi.fn((id: number) =>
-    options.getSourceError ? throwError(() => new Error('boom')) : of(detailById[id]),
+  const getSource = vi.fn(
+    (id: number): Observable<Source> =>
+      options.getSourceError ? throwError(() => new Error('boom')) : of(detailById[id]),
   );
 
   TestBed.configureTestingModule({
     providers: [
-      provideTestLanguages(),
-      provideTestTransloco(),
+      options.translations ?? [provideTestLanguages(), provideTestTransloco()],
       provideNiordIcons(),
       provideTestSessionZone(options.noSessionDomain ? undefined : (options.timeZone ?? 'UTC')),
       { provide: SourcesApiService, useValue: { getAll, getSource } },
@@ -194,6 +199,19 @@ describe('SourcePickerDialog', () => {
     expect(fixture.componentInstance.visible()).toBe(false);
   });
 
+  it('writes a source without a Danish name into the Danish text as the default language names it', async () => {
+    const { fixture, sourcesAdded, getSource } = setup();
+    getSource.mockReturnValue(of(activeSource));
+    await open(fixture);
+
+    listCheckboxes()[0].click();
+    await fixture.whenStable();
+    addButton().click();
+    await fixture.whenStable();
+
+    expect(sourcesAdded).toHaveBeenCalledWith({ en: 'DMI', da: 'DMI' });
+  });
+
   it('flows the picked date into the composed text', async () => {
     const { fixture, sourcesAdded, dialog } = setup();
     await open(fixture);
@@ -273,5 +291,52 @@ describe('SourcePickerDialog', () => {
     expect(notifyError).toHaveBeenCalledWith('editor.dialog.source.addError');
     expect(fixture.componentInstance.visible()).toBe(true);
     expect(q('.dialog-panel')).not.toBeNull();
+  });
+
+  it('adds nothing when the dialog was closed before the sources came', async () => {
+    const { fixture, getSource, sourcesAdded } = setup();
+    const answer = new Subject<Source>();
+    getSource.mockReturnValue(answer);
+    await open(fixture);
+    listCheckboxes()[0].click();
+    await fixture.whenStable();
+    addButton().click();
+    await fixture.whenStable();
+
+    fixture.componentInstance.visible.set(false);
+    await fixture.whenStable();
+    await open(fixture);
+    answer.next(detailById[1]);
+    answer.complete();
+    await fixture.whenStable();
+
+    expect(sourcesAdded).not.toHaveBeenCalled();
+    expect(fixture.componentInstance.visible()).toBe(true);
+  });
+
+  it('joins two sources with the "and" of each language, one without a screen bundle included', async () => {
+    const { fixture, sourcesAdded } = setup({
+      translations: provideContentLanguageBuild(
+        { en: { 'term.and': 'and' }, da: { 'term.and': 'og' } },
+        {
+          web: [{ key: 'term.and', values: { en: 'and (old)', da: 'og (old)' } }],
+          // Only the texts of the message templates hold the word in the content language.
+          template: [{ key: 'term.and', values: { en: 'and (old)', da: 'og (old)', fr: 'et' } }],
+        },
+      ),
+    });
+    await open(fixture);
+
+    listCheckboxes()[0].click();
+    listCheckboxes()[1].click();
+    await fixture.whenStable();
+    addButton().click();
+    await fixture.whenStable();
+
+    expect(sourcesAdded).toHaveBeenCalledWith({
+      en: 'DMI-EN and CG-EN',
+      da: 'DMI-DA og CG-DA',
+      fr: 'DMI-FR et CG-FR',
+    });
   });
 });

@@ -10,8 +10,10 @@ import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import { FiringSchedule } from '../../../services/api/firing-schedules-api.service';
 import { FiringSchedulesPage } from './firing-schedules-page';
+import { FiringScheduleEditor } from './firing-schedule-editor';
 
 interface PageInternals {
   search: () => string;
@@ -147,7 +149,12 @@ describe('FiringSchedulesPage', () => {
 
     const req = httpTesting.expectOne('/rest/firing-schedules/update-firing-exercises');
     expect(req.request.method).toBe('PUT');
-    req.flush({ failedSchedules: 0, failedAreas: 0, failedCancellations: 0 });
+    req.flush({
+      failedSchedules: 0,
+      failedAreas: 0,
+      failedCancellations: 0,
+      periodsWithoutMessage: 0,
+    });
     expect(notifications.success).toHaveBeenCalledWith('admin.schedules.toast.exercisesStarted');
     expect(notifications.warn).not.toHaveBeenCalled();
     expect(notifications.info).not.toHaveBeenCalled();
@@ -163,15 +170,39 @@ describe('FiringSchedulesPage', () => {
 
     cogItems(fixture)[0].command();
 
-    httpTesting
-      .expectOne('/rest/firing-schedules/update-firing-exercises')
-      .flush({ failedSchedules: 0, failedAreas: 2, failedCancellations: 1 });
+    httpTesting.expectOne('/rest/firing-schedules/update-firing-exercises').flush({
+      failedSchedules: 0,
+      failedAreas: 2,
+      failedCancellations: 1,
+      periodsWithoutMessage: 0,
+    });
     expect(notifications.warn).toHaveBeenCalledWith('schedule.toast.exercisesPartlyFailed', {
       count: 3,
     });
     expect(notifications.success).not.toHaveBeenCalled();
     expect(notifications.info).not.toHaveBeenCalled();
     expect(notifications.error).not.toHaveBeenCalled();
+  });
+
+  it('the cog action tells failed changes and a period without a firing area message, each by itself', () => {
+    const notifications = { success: vi.fn(), error: vi.fn(), info: vi.fn(), warn: vi.fn() };
+    const { fixture, httpTesting } = setup(notifications);
+    httpTesting.expectOne('/rest/firing-schedules/all?lang=en').flush([]);
+    fixture.detectChanges();
+
+    cogItems(fixture)[0].command();
+
+    httpTesting.expectOne('/rest/firing-schedules/update-firing-exercises').flush({
+      failedSchedules: 0,
+      failedAreas: 2,
+      failedCancellations: 0,
+      periodsWithoutMessage: 1,
+    });
+    expect(notifications.warn.mock.calls).toEqual([
+      ['schedule.toast.exercisesPartlyFailed', { count: 2 }],
+      ['schedule.toast.periodsWithoutMessageOne', { count: 1 }],
+    ]);
+    expect(notifications.success).not.toHaveBeenCalled();
   });
 
   it('the cog action is disabled while its request runs, and a second press sends nothing', () => {
@@ -188,7 +219,12 @@ describe('FiringSchedulesPage', () => {
     cogItems(fixture)[0].command();
     const req = httpTesting.expectOne('/rest/firing-schedules/update-firing-exercises');
 
-    req.flush({ failedSchedules: 0, failedAreas: 0, failedCancellations: 0 });
+    req.flush({
+      failedSchedules: 0,
+      failedAreas: 0,
+      failedCancellations: 0,
+      periodsWithoutMessage: 0,
+    });
     expect(cogItems(fixture)[0].disabled).toBe(false);
     expect(notifications.success).toHaveBeenCalledTimes(1);
   });
@@ -250,5 +286,11 @@ describe('FiringSchedulesPage', () => {
       .flush('boom', { status: 500, statusText: 'Server Error' });
     expect(notifications.error).toHaveBeenCalledWith('admin.schedules.toast.deleteError');
     expect(notifications.success).not.toHaveBeenCalled();
+  });
+
+  it('a save of an entry opened before keeps the open one', () => {
+    const { fixture, httpTesting } = setup();
+    httpTesting.expectOne('/rest/firing-schedules/all?lang=en').flush([]);
+    expectPageKeepsTheOpenEntry(fixture, FiringScheduleEditor);
   });
 });

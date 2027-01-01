@@ -2,7 +2,6 @@ import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { translateSignal, TranslocoPipe } from '@jsverse/transloco';
 
 import { AuthFacade } from '../../../core/auth/facades/auth.facade';
-import { Confirm } from '../../../shared/components/confirm/confirm';
 import { Icon } from '../../../shared/icons/icon';
 import { Menu } from '../../../shared/components/menu/menu';
 import { MenuItemDef } from '../../../shared/components/menu/menu-item-def.directive';
@@ -19,7 +18,7 @@ interface NamedFilterMenuItem extends MenuItem {
 
 @Component({
   selector: 'app-messages-filter-dropdown',
-  imports: [Confirm, Icon, Menu, MenuItemDef, MenuTrigger, SaveNamedFilterDialog, TranslocoPipe],
+  imports: [Icon, Menu, MenuItemDef, MenuTrigger, SaveNamedFilterDialog, TranslocoPipe],
   templateUrl: './messages-filter-dropdown.html',
 })
 export class MessagesFilterDropdown {

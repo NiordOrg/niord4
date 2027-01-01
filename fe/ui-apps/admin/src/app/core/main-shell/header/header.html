@@ -24,13 +24,19 @@
       @if (showTestBadge) {
         <!-- Decorative: `pointer-events-none` so it never intercepts a tap on the
              content it overhangs; sits 1px under the logo so the logo's drop stays
-             uncovered; crosses the brand bar so it reads as attached to the logo. -->
-        <span
-          class="pointer-events-none absolute left-1/2 top-full z-40 mt-px -translate-x-1/2 rounded-md bg-gradient-to-b from-red-500 to-red-700 px-2 py-0.5 text-xs font-bold lg:px-3 lg:py-1 lg:text-sm leading-none tracking-wider text-white shadow-md ring-1 ring-red-900/60 select-none ring-inset [text-shadow:0_-1px_0_rgba(0,0,0,0.35)]"
-          [attr.aria-label]="'main.header.testBadge.ariaLabel' | transloco"
+             uncovered; crosses the brand bar so it reads as attached to the logo.
+             The row is as wide as the logo and centres SAFELY: a label wider than the
+             logo starts at its left edge instead of running off the page. -->
+        <div
+          class="pointer-events-none absolute inset-x-0 top-full z-40 mt-px flex justify-center-safe"
         >
-          {{ testBadgeLabel ?? ('main.header.testBadge.label' | transloco) }}
-        </span>
+          <span
+            class="shrink-0 rounded-md bg-gradient-to-b from-red-500 to-red-700 px-2 py-0.5 text-xs font-bold lg:px-3 lg:py-1 lg:text-sm leading-none tracking-wider text-white shadow-md ring-1 ring-red-900/60 select-none ring-inset [text-shadow:0_-1px_0_rgba(0,0,0,0.35)]"
+            [attr.aria-label]="'main.header.testBadge.ariaLabel' | transloco"
+          >
+            {{ testBadgeLabel ?? ('main.header.testBadge.label' | transloco) }}
+          </span>
+        </div>
       }
     </div>
 

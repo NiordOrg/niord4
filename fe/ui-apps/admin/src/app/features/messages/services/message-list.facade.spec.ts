@@ -155,6 +155,34 @@ describe('MessageListFacade', () => {
     expect(facade.loading()).toBe(false);
   });
 
+  it('has found nothing only once a search was answered without a message', () => {
+    const { facade, filter, shell, emitNext, emitError } = setup();
+    expect(facade.foundNothing()).toBe(false);
+    filter.requestParams.set('a=1');
+    TestBed.tick();
+    flushDebounce();
+    expect(facade.foundNothing()).toBe(false);
+    emitNext({ data: [], total: 0 });
+    expect(facade.foundNothing()).toBe(true);
+
+    filter.requestParams.set('a=2');
+    TestBed.tick();
+    flushDebounce();
+    expect(facade.foundNothing()).toBe(false);
+    emitError(new Error('down'));
+    expect(facade.foundNothing()).toBe(false);
+
+    facade.retry();
+    emitNext({ data: [{ id: 'a' } as Message], total: 1 });
+    expect(facade.foundNothing()).toBe(false);
+
+    // A switch to the map clears the list, whose next search is still to come.
+    shell.isMap.set(true);
+    TestBed.tick();
+    expect(facade.total()).toBe(0);
+    expect(facade.foundNothing()).toBe(false);
+  });
+
   it('gates: no search fires when requiresSearch is false', () => {
     const { filter, api } = setup({ requiresSearch: false });
 
@@ -363,6 +391,24 @@ describe('MessageListFacade', () => {
     });
   });
 
+  it('refresh during a running read replaces it, so a change made meanwhile is not missed', () => {
+    const { facade, filter, api, currentSubjects, emitNext } = setup();
+    filter.requestParams.set('tag=x');
+    TestBed.tick();
+    flushDebounce();
+    expect(facade.loading()).toBe(true);
+
+    facade.refresh();
+    expect(api.searchMessages).toHaveBeenCalledTimes(2);
+    // The answer of the read before the change no longer counts.
+    currentSubjects[0].next({ data: makeMessages(['m-1', 'm-2']), total: 2 });
+    expect(facade.messages()).toEqual([]);
+
+    emitNext({ data: makeMessages(['m-2']), total: 1 });
+    expect(facade.messages().map((m) => m.id)).toEqual(['m-2']);
+    expect(facade.loading()).toBe(false);
+  });
+
   it('calls refreshSnapshotsFromSearchResults once per successful search', () => {
     const { filter, selection, emitNext } = setup();
 
@@ -509,6 +555,29 @@ describe('MessageListFacade', () => {
     expect(facade.page()).toBe(2);
   });
 
+  it('tells a failed further page from a failed first page', () => {
+    const { facade, filter, emitNext, emitError } = setup();
+    flushDebounce();
+    emitNext({ data: makeMessages(['m1']), total: 3, page: 0, size: 1 } as MessageSearchResult);
+    expect(facade.moreFailed()).toBe(false);
+
+    facade.loadMore();
+    emitError(new Error('boom'));
+    expect(facade.moreFailed()).toBe(true);
+
+    facade.retry();
+    expect(facade.moreFailed()).toBe(false);
+    emitError(new Error('boom'));
+    expect(facade.moreFailed()).toBe(true);
+
+    filter.requestParams.set('status=DRAFT');
+    TestBed.tick();
+    flushDebounce();
+    emitError(new Error('boom'));
+    expect(facade.error()).not.toBeNull();
+    expect(facade.moreFailed()).toBe(false);
+  });
+
   it('does not fire loadMore after a failed page-0 search (error gate applies universally)', () => {
     const { facade, filter, api, emitNext, emitError } = setup();
 
@@ -637,7 +706,9 @@ describe('MessageListFacade', () => {
       error: { code: 'PUBLICATION_UNRESOLVABLE', message: 'no resolvable message set' },
     });
 
-    expect(facade.publicationFilterError()).toBe('no resolvable message set');
+    expect(facade.publicationFilterError()).toEqual({
+      key: 'messages.filter.publicationUnresolvable',
+    });
     // Still a list error as well: the rows left on screen are not an answer either.
     expect(facade.error()).not.toBeNull();
   });
@@ -709,6 +780,29 @@ describe('MessageListFacade.groupedMessages', () => {
     expect(entries[0].areaHeading?.id).toBe(10);
     expect(entries[1].areaHeading).toBeUndefined();
     expect(entries[2].areaHeading).toBeUndefined();
+  });
+
+  it('sortBy=AREA: a heading names the message series of every message under it, once each', () => {
+    const env = setup();
+    env.filter.sortBy.set('AREA');
+    const of = (id: string, areaId: number, seriesId: string): Message => ({
+      ...messageWithArea(id, area(areaId)),
+      messageSeries: { seriesId },
+    });
+    fillMessages(env, [
+      of('m1', 10, 'nw'),
+      of('m2', 10, 'nm'),
+      of('m3', 10, 'nw'),
+      of('m4', 20, 'nm'),
+    ]);
+
+    const entries = env.facade.groupedMessages();
+    expect(entries.map((e) => e.headingSeriesIds)).toEqual([
+      ['nw', 'nm'],
+      undefined,
+      undefined,
+      ['nm'],
+    ]);
   });
 
   it('sortBy=AREA, three areas alternating -> three headings interleaved', () => {

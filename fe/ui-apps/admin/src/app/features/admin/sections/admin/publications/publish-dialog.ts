@@ -21,12 +21,14 @@ import { DateTimeField } from '../../../../../shared/forms/date-picker/date-time
 import { Icon } from '../../../../../shared/icons/icon';
 import {
   PublicationSeriesApiService,
+  type IssueRelease,
   type PublicationIssue,
   type PublishCheck,
   type PublishRequest,
 } from '../../../services/api/publication-series-api.service';
 import { warningKey } from './publication-errors';
 import { checkDetailKey, checkDetailText } from './publication-status';
+import { nameFor, releaseDocumentKey, type ReleaseDocument } from './release-document';
 
 /** Which of the two cut-offs the release will carry. */
 type CutoffMode = 'PLANNED' | 'NOW';
@@ -41,6 +43,7 @@ interface CutoffRail {
    * the count the screen already had rather than showing none at all.
    */
   readonly memberCount?: number;
+  readonly release?: IssueRelease;
   readonly loading: boolean;
   readonly failed: boolean;
 }
@@ -133,16 +136,27 @@ export class PublishDialog {
   readonly memberCount = input(0);
 
   /**
-   * Whether this release opens the next issue at all. Not what it is called.
+   * Whether the series selects messages at all.
    *
-   * The fact is a property of the SERIES — a cadence opens its own next issue —
-   * so it is certain before the release and belongs in the sentence. The NAME is
-   * not: it can only be predicted from the issue's plan, and this dialog is
-   * where the cut-off the successor is chained from is still being chosen, so a
-   * period named here is named from an instant the admin may be about to
-   * decline. The one sentence that cannot be taken back promises what it knows.
+   * A series of uploads, links or references does not, and "with 0 messages" said
+   * of it reads as something missing. Messages added to such an issue by hand are
+   * counted all the same.
    */
-  readonly opensSuccessor = input(false);
+  readonly selectsMessages = input(true);
+
+  /** Where the document comes from. `undefined` for a release without one. */
+  readonly document = input<ReleaseDocument | undefined>(undefined);
+
+  protected readonly documentKey = computed(() => releaseDocumentKey(this.document()));
+
+  /**
+   * What the release does to the names, at {@link viewInstant}: what the issue goes out as, and whether a next
+   * issue opens and what it is called.
+   *
+   * The server's answer for ONE instant, like the count: the cut-off decides the week an issue is numbered
+   * with, and so what both issues are called. The other instant is answered by its own rail.
+   */
+  readonly release = input<IssueRelease | undefined>(undefined);
 
   /**
    * The page's checklist rows, taken at {@link viewInstant}.
@@ -196,9 +210,16 @@ export class PublishDialog {
    * read, the first one otherwise, and the public id for an issue that has no
    * name at all — a header saying only "Publish issue" is one that would read
    * the same over any of them.
+   *
+   * The name it goes out under, where the server has said it for the cut-off on
+   * offer: a cut-off in another week numbers the issue with that week.
    */
   protected readonly issueName = computed(() => {
     const issue = this.issue();
+    const released = nameFor(this.activeRelease()?.names, this.language.selectedLanguage());
+    if (released !== undefined) {
+      return released;
+    }
     const descs = issue.descs ?? [];
     const lang = this.language.selectedLanguage();
     return (descs.find((desc) => desc.lang === lang) ?? descs[0])?.name ?? issue.publicId;
@@ -425,35 +446,50 @@ export class PublishDialog {
   }
 
   /**
-   * What pressing Publish will actually do, in one sentence.
+   * What pressing Publish will do to the issue: what goes out, at which cut-off
+   * and what opens next. Where the document comes from is a sentence of its own,
+   * {@link documentKey}.
    *
    * Whole wordings rather than one assembled from fragments: which instant the
    * content closes at, whether a successor opens and how many messages go out
    * are different facts about the same act, and a sentence stitched together
    * from translated pieces reads like one in every language but the one it was
    * written in. The count decides the shape as much as the other two do —
-   * "1 message(s)" is nobody's sentence.
+   * "1 message(s)" is nobody's sentence, and a series that selects no messages
+   * goes out without a count.
    */
   protected readonly summaryKey = computed(() => {
     const planned = this.mode() === 'PLANNED';
-    const next = this.opensSuccessor();
+    const next = this.activeRelease()?.opensNext === true;
     // Read before the branch: without a number the two count-less wordings are
     // told apart by this alone, and a `count` that stays `undefined` across a
     // failure arriving would otherwise leave the sentence saying "counting".
     const failed = this.railFailed();
     const count = this.headlineCount();
+    const withoutMessages = !this.selectsMessages() && this.memberCount() === 0;
     const base = planned
-      ? 'admin.publications.publish.summaryPlanned'
-      : 'admin.publications.publish.summaryNow';
+      ? 'admin.publications.publish.releasePlanned'
+      : 'admin.publications.publish.releaseNow';
+    if (withoutMessages) {
+      return `${base}NoMessages${next ? 'Next' : ''}`;
+    }
     // A sentence with no number in it while the number is not known. The count
     // belongs to ONE instant, and quoting the screen's while the server is
     // working out this instant's states a figure this release will not produce.
     // Which of the two reasons it is stays visible: a count still on its way and
     // a count that could not be worked out ask different things of the reader.
+    // Whether a next issue opens comes with the same answer, so neither says so.
     if (count === undefined) {
-      return `${base}${failed ? 'Unknown' : 'Counting'}${next ? 'Next' : ''}`;
+      return `${base}${failed ? 'Unknown' : 'Counting'}`;
     }
     return `${base}${next ? 'Next' : ''}${count === 1 ? 'One' : ''}`;
+  });
+
+  /** The next issue's name, for a sentence of its own. `undefined` where none opens, or none is named. */
+  protected readonly nextIssueName = computed(() => {
+    const release = this.activeRelease();
+    const lang = this.language.selectedLanguage();
+    return release?.opensNext ? nameFor(release.nextNames, lang) : undefined;
   });
 
   /** The instant the sentence quotes: the planned one, or this dialog's own clock. */
@@ -522,8 +558,12 @@ export class PublishDialog {
    * Every signal is read before the branch, so none goes untracked on the pass
    * that takes the first one.
    */
-  private readonly railCutoff = computed<{ publicId: string; cutoff?: number } | undefined>(() => {
+  private readonly railCutoff = computed<
+    { publicId: string; lang: string; cutoff?: number } | undefined
+  >(() => {
     const open = this.visible();
+    // The rail names messages and issues, in the language it is asked in.
+    const lang = this.language.selectedLanguage();
     const publicId = this.issue().publicId;
     const planned = this.plannedCutoff();
     const plannedMode = this.mode() === 'PLANNED';
@@ -535,9 +575,11 @@ export class PublishDialog {
     if (plannedMode) {
       // Nothing to ask when the screen is already read there: the rows and the
       // count handed in were taken at this very instant.
-      return readAtPlanned || planned === undefined ? undefined : { publicId, cutoff: planned };
+      return readAtPlanned || planned === undefined
+        ? undefined
+        : { publicId, lang, cutoff: planned };
     }
-    return readAtPlanned ? { publicId } : undefined;
+    return readAtPlanned ? { publicId, lang } : undefined;
   });
 
   /**
@@ -550,30 +592,49 @@ export class PublishDialog {
    */
   private readonly railState = toSignal(
     toObservable(this.railCutoff).pipe(
-      distinctUntilChanged((a, b) => a?.publicId === b?.publicId && a?.cutoff === b?.cutoff),
+      distinctUntilChanged(
+        (a, b) => a?.publicId === b?.publicId && a?.cutoff === b?.cutoff && a?.lang === b?.lang,
+      ),
       switchMap((request) => {
         if (!request) {
           return of(NO_RAIL);
         }
-        return this.api.publishChecklist(request.publicId, false, request.cutoff).pipe(
-          map(
-            (checklist): CutoffRail => ({
-              rows: checklist.rows.filter((row) => !row.passed && row.acknowledgeable),
-              // The count the rail was computed over: same resolution, same
-              // instant, so the sentence above the boxes and the boxes
-              // themselves describe one release.
-              memberCount: checklist.memberCount,
-              loading: false,
-              failed: false,
-            }),
-          ),
-          catchError(() => of<CutoffRail>({ loading: false, failed: true })),
-          startWith<CutoffRail>({ loading: true, failed: false }),
-        );
+        return this.api
+          .publishChecklist(request.publicId, false, request.cutoff, request.lang)
+          .pipe(
+            map(
+              (checklist): CutoffRail => ({
+                rows: checklist.rows.filter(
+                  (row) => !row.passed && row.acknowledgeable && row.applicable !== false,
+                ),
+                // The count the rail was computed over: same resolution, same
+                // instant, so the sentence above the boxes and the boxes
+                // themselves describe one release.
+                memberCount: checklist.memberCount,
+                release: checklist.release,
+                loading: false,
+                failed: false,
+              }),
+            ),
+            catchError(() => of<CutoffRail>({ loading: false, failed: true })),
+            startWith<CutoffRail>({ loading: true, failed: false }),
+          );
       }),
     ),
     { initialValue: NO_RAIL },
   );
+
+  /**
+   * The release facts for the cut-off on offer, or `undefined` until the server has answered for it.
+   *
+   * Never the other instant's: a next issue that opens after one cut-off need not open after the other.
+   */
+  private readonly activeRelease = computed(() => {
+    const viewed = this.release();
+    const asked = this.railCutoff() !== undefined;
+    const rail = this.railState();
+    return asked ? rail.release : viewed;
+  });
 
   /** True while the rail for the offered instant is still being fetched. */
   protected readonly railLoading = computed(() => this.railState().loading);

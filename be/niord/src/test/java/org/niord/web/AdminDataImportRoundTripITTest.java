@@ -125,7 +125,10 @@ class AdminDataImportRoundTripITTest extends ImportRoundTripSupport {
     // Mailing lists
     // ------------------------------------------------------------------------------------------- //
 
-    /** Every job of an uploaded batch set names the person who uploaded the set, and so do the changes it makes */
+    /**
+     * Every job of an uploaded batch set names the person who uploaded the set and the domain that person worked in,
+     * and so do the changes it makes
+     */
     @Test
     void theJobsOfABatchSetNameThePersonWhoUploadedIt() throws IOException {
         Map<String, String> listOfFile = new LinkedHashMap<>();
@@ -157,8 +160,8 @@ class AdminDataImportRoundTripITTest extends ImportRoundTripSupport {
                     + " JOIN public.\"User\" u ON u.id = b.user_id WHERE b.\"dataFileName\" = ?1", file),
                     "the job names the person who uploaded the set");
             assertEquals(List.of("CREATED IMPORT sysadmin"), changeRecords(ChangeKind.MAILING_LIST, listId));
-            assertEquals(List.of("none"), strings("SELECT coalesce(\"domainId\", 'none') FROM public.\"ChangeRecord\""
-                    + " WHERE \"objectKey\" = ?1", listId), "the sysadmin manual: the record holds no domain");
+            assertEquals(List.of("niord-nw"), strings("SELECT coalesce(\"domainId\", 'none') FROM public.\"ChangeRecord\""
+                    + " WHERE \"objectKey\" = ?1", listId), "the domain the person who uploaded the set worked in");
         });
     }
 

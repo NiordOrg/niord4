@@ -18,6 +18,7 @@ package org.niord.web.publication;
 
 import org.niord.core.publication.PublicationResolver;
 import org.niord.core.publication.series.IssueDeleteService;
+import org.niord.core.publication.series.IssueFileService;
 import org.niord.core.publication.series.IssuePublishService;
 import org.niord.core.publication.series.PublicationException;
 import org.niord.core.publication.series.SeriesValidator;
@@ -101,6 +102,11 @@ public class PublicationExceptionAdvice {
                 && closed.publicTo() != null) {
             body.put("publicTo", closed.publicTo().getTime());
         }
+        // The name the replacement has to have, so the refusal can say which
+        // rather than that some name is wrong.
+        if (e instanceof IssueFileService.FileNameImmutableException immutable) {
+            body.put("requiredFileName", immutable.requiredFileName());
+        }
         // Both revisions, so the client can say "you are three saves behind"
         // rather than "somebody changed something" -- and so it knows which
         // revision to re-read against without guessing.
@@ -117,7 +123,8 @@ public class PublicationExceptionAdvice {
         // there are. The sentence carries the same names, but a dialog has to be
         // able to render each one as a row somebody can open -- and a client
         // parsing them back out of the message would break the first time the
-        // wording improved. The count is the true total; the list is bounded.
+        // wording improved. The count is the true total; the list is bounded, and
+        // holds only messages the caller may read.
         if (e instanceof IssueDeleteService.IssueCitedException cited) {
             List<Map<String, Object>> messages = new ArrayList<>();
             for (PublicationResolver.CitingMessage m : cited.citingMessages()) {

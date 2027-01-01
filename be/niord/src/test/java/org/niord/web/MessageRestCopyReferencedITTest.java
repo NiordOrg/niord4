@@ -244,6 +244,18 @@ class MessageRestCopyReferencedITTest extends ITTest {
     }
 
     @Test
+    void copyPublishedHasTheNavtexHeadingOfItsSeriesNotFilledIn() {
+        String sourceUid = createCommittedPublished("IT copy NAVTEX heading source");
+
+        given().auth().oauth2(accessToken("editor"))
+                .header("NiordDomain", "niord-nw")
+                .when().get("/rest/messages/copy-message-template/" + sourceUid)
+                .then().statusCode(200)
+                .body("promulgations.find { it.type.typeId == 'navtex' }.preamble",
+                        is("${publish-date}\nDANISH NAV WARN ${number-year-id}"));
+    }
+
+    @Test
     void copyDraftWithoutReferenceTypeReturnsDraftTemplateWithNoReference() {
         String sourceUid = createCommittedDraft("IT copy no-ref source");
 
@@ -259,6 +271,28 @@ class MessageRestCopyReferencedITTest extends ITTest {
                 .body("number", nullValue())
                 // no referenceType query param => no back-reference is added
                 .body("references", nullValue());
+    }
+
+    @Test
+    void copyKeepsNoFollowUpDate() {
+        String sourceUid = Tx.requiringNew().call(() -> {
+            Message draft = newDraft(Type.COASTAL_WARNING, "IT copy follow-up source");
+            draft.setFollowUpDate(pastPublishDate());
+            return messageService.createMessage(draft).getUid();
+        });
+        createdUids.add(sourceUid);
+
+        given().auth().oauth2(accessToken("editor"))
+                .header("NiordDomain", "niord-nw")
+                .when().get("/rest/messages/editable-message/" + sourceUid)
+                .then().statusCode(200)
+                .body("followUpDate", notNullValue());
+        given().auth().oauth2(accessToken("editor"))
+                .header("NiordDomain", "niord-nw")
+                .when().get("/rest/messages/copy-message-template/" + sourceUid)
+                .then().statusCode(200)
+                .body("status", is("DRAFT"))
+                .body("followUpDate", nullValue());
     }
 
     @Test

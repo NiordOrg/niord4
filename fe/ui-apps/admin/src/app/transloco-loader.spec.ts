@@ -21,12 +21,13 @@ function setup(
   { bundles = ['da', 'en'], branded = [], defaultLanguage = 'da' }: Build = {},
 ) {
   const fetch = vi.fn(() => overrides$);
+  const fetchForContentLanguage = vi.fn(() => overrides$);
   const setTranslation = vi.fn();
   TestBed.configureTestingModule({
     providers: [
       provideHttpClient(),
       provideHttpClientTesting(),
-      { provide: DictionaryOverridesService, useValue: { fetch } },
+      { provide: DictionaryOverridesService, useValue: { fetch, fetchForContentLanguage } },
       { provide: TranslocoService, useValue: { setTranslation } },
       {
         provide: LanguageSettingsService,
@@ -43,6 +44,7 @@ function setup(
     loader: TestBed.inject(TranslocoHttpLoader),
     http: TestBed.inject(HttpTestingController),
     fetch,
+    fetchForContentLanguage,
     setTranslation,
   };
 }
@@ -86,7 +88,9 @@ describe('translation loading', () => {
     }
   });
   it('requests only the Danish bundle for Danish, with branding over it and overrides on top', () => {
-    const { loader, http } = setup(of({ 'menu.c': 'Ordbog' }), { branded: ['da', 'en'] });
+    const { loader, http, fetch, fetchForContentLanguage } = setup(of({ 'menu.c': 'Ordbog' }), {
+      branded: ['da', 'en'],
+    });
     let result: unknown;
     loader.getTranslation('da').subscribe((value) => (result = value));
     http.expectOne('assets/i18n/da.json').flush({ menu: { a: 'Dansk', b: '', c: 'Dansk c' } });
@@ -94,6 +98,8 @@ describe('translation loading', () => {
       .expectOne('assets/branding/da.json')
       .flush({ 'footer.copyright': '© Myndighed', menu: { d: 'Brand d' } });
     http.expectNone('assets/i18n/en.json');
+    expect(fetch).toHaveBeenCalledWith('da', 'da');
+    expect(fetchForContentLanguage).not.toHaveBeenCalled();
     expect(result).toEqual({
       // A blank text is left out, and nothing from another language takes its place.
       'menu.a': 'Dansk',
@@ -119,14 +125,15 @@ describe('translation loading', () => {
     branded.http.verify();
   });
   it('loads a content-only language from the default UI bundle alone', () => {
-    const { loader, http, fetch } = setup();
+    const { loader, http, fetch, fetchForContentLanguage } = setup();
     let result: unknown;
     loader.getTranslation('kl').subscribe((value) => (result = value));
     http.expectOne('assets/i18n/da.json').flush({ msg: { missing: 'Dansk' } });
     http.expectNone('assets/i18n/en.json');
     http.expectNone('assets/i18n/kl.json');
     expect(result).toEqual({ 'msg.missing': 'Dansk', 'msg.label': 'Kalaallisut' });
-    expect(fetch).toHaveBeenCalledWith('kl', 'da');
+    expect(fetchForContentLanguage).toHaveBeenCalledWith('kl', 'da');
+    expect(fetch).not.toHaveBeenCalled();
     http.verify();
   });
   it('loads a content-only language from the first UI bundle when the default has none', () => {

@@ -17,6 +17,7 @@
 package org.niord.core.category.vo;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.niord.core.bootstrap.Given;
 import org.niord.core.category.CategoryType;
 import org.niord.core.domain.vo.DomainVo;
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Extends the {@linkplain CategoryVo} model with system-specific fields and attributes.
@@ -43,6 +45,10 @@ public class SystemCategoryVo extends CategoryVo implements Comparable<SystemCat
     List<TemplateParamVo> templateParams = new ArrayList<>();
     List<String> scriptResourcePaths = new ArrayList<>();
     String messageId;
+
+    /** False for a category a domain's tree holds only because it offers one below it; not given otherwise */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    Boolean offered;
 
     /** Which fields the import file's item gives; only within the first bootstrap's rule ({@link Given}) */
     @JsonIgnore
@@ -78,6 +84,30 @@ public class SystemCategoryVo extends CategoryVo implements Comparable<SystemCat
             Collections.sort(children);
             children.forEach(SystemCategoryVo::sortChildren);
         }
+    }
+
+    /**
+     * Narrows a tree to what it offers: the nodes with one of the given IDs, and the way to them. A node that is there
+     * only for one below it is marked with {@link #getOffered()} false.
+     *
+     * @param tree the roots of the tree, with their children
+     * @param offeredIds the IDs of what the tree offers
+     * @return the roots of the narrowed tree
+     */
+    public static List<SystemCategoryVo> offeredTree(List<SystemCategoryVo> tree, Set<Integer> offeredIds) {
+        List<SystemCategoryVo> result = new ArrayList<>();
+        for (SystemCategoryVo node : tree) {
+            if (node.getChildren() != null) {
+                node.setChildren(offeredTree(node.getChildren(), offeredIds));
+            }
+            if (offeredIds.contains(node.getId())) {
+                result.add(node);
+            } else if (node.getChildren() != null && !node.getChildren().isEmpty()) {
+                node.setOffered(false);
+                result.add(node);
+            }
+        }
+        return result;
     }
 
     /*************************/
@@ -173,5 +203,13 @@ public class SystemCategoryVo extends CategoryVo implements Comparable<SystemCat
     @JsonIgnore
     public void setGiven(Given given) {
         this.given = given;
+    }
+
+    public Boolean getOffered() {
+        return offered;
+    }
+
+    public void setOffered(Boolean offered) {
+        this.offered = offered;
     }
 }

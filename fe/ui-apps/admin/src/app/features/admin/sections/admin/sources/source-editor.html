@@ -3,6 +3,7 @@
   [visible]="model() !== undefined"
   [header]="headerKey()"
   [dirty]="changed()"
+  [saving]="saving()"
   (closed)="closed.emit()"
 >
   @if (model()) {
@@ -28,6 +29,7 @@
             </div>
           }
         </div>
+        <app-required-name-hint [names]="form.descs().value()" [requiredLang]="defaultLanguage" />
       </fieldset>
 
       <fieldset class="flex flex-col gap-2">

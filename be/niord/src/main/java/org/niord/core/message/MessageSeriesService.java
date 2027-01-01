@@ -45,6 +45,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -52,6 +53,12 @@ import java.util.stream.Collectors;
  */
 @Service
 public class MessageSeriesService extends BaseService {
+
+    /**
+     * The characters of a message series ID. The ID stands in web addresses, on the public site among them, where any
+     * other character is lost or refused. The Message Series page of the administration application has the same rule.
+     */
+    public static final Pattern SERIES_ID = Pattern.compile("[A-Za-z0-9._-]+");
 
     public static final String NUMBER_SEQUENCE_TYPE_YEARLY = "MESSAGE_SERIES_NUMBER_%s_%d";
     public static final String NUMBER_SEQUENCE_TYPE_CONTINUOUS = "MESSAGE_SERIES_NUMBER_%s";
@@ -180,7 +187,8 @@ public class MessageSeriesService extends BaseService {
     }
 
     /**
-     * Creates a new message series from the given template
+     * Creates a new message series from the given template. Its ID may hold only the characters of {@link #SERIES_ID};
+     * a series from before that rule keeps its ID, and can still be updated.
      * @param series the new message series
      * @return the persisted message series
      */
@@ -189,6 +197,10 @@ public class MessageSeriesService extends BaseService {
         // The required fields are refused with a sentence (400), not left to the database's NOT NULL (500)
         if (StringUtils.isBlank(series.getSeriesId())) {
             throw new IllegalArgumentException("A message series needs a series id");
+        }
+        if (!SERIES_ID.matcher(series.getSeriesId()).matches()) {
+            throw new IllegalArgumentException("The message series ID '" + series.getSeriesId() + "' holds a character"
+                    + " it may not have: only A-Z, a-z, 0-9, dot, underscore and hyphen are allowed");
         }
         if (series.getMainType() == null) {
             throw new IllegalArgumentException("Message series " + series.getSeriesId()
@@ -200,7 +212,7 @@ public class MessageSeriesService extends BaseService {
         }
         MessageSeries original = findBySeriesId(series.getSeriesId());
         if (original != null) {
-            throw new IllegalArgumentException("Cannot create message series with duplicate message series IDs"
+            throw new IllegalArgumentException("Cannot create message series with duplicate message series IDs "
                     + series.getSeriesId());
         }
 
@@ -220,7 +232,7 @@ public class MessageSeriesService extends BaseService {
     public MessageSeries updateMessageSeries(MessageSeries series) {
         MessageSeries original = findBySeriesId(series.getSeriesId());
         if (original == null) {
-            throw new IllegalArgumentException("Cannot update message series non-existing message series IDs"
+            throw new IllegalArgumentException("Cannot update message series non-existing message series IDs "
                     + series.getSeriesId());
         }
 

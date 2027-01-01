@@ -278,6 +278,9 @@ const PDF_REFUSALS = {
   broken: [500, {}],
 };
 
+/** How the backend sends a report PDF: to be shown in the tab, with a name to save it under. */
+const REPORT_PDF_DISPOSITION = 'inline; filename="messages.pdf"';
+
 let seen = [];
 const stub = http.createServer((req, res) => {
   seen.push({ method: req.method, url: req.url, headers: { ...req.headers } });
@@ -289,12 +292,16 @@ const stub = http.createServer((req, res) => {
     return;
   }
   const isRepoFile = req.url.startsWith('/rest/repo/file/');
+  const isReportPdf = /^\/rest\/message-reports\/[^?]*\.pdf(?:\?|$)/.test(req.url);
   const extension = req.url.split('?')[0].split('.').pop();
   const [type, body] = isRepoFile
     ? (REPO_FILE_TYPES[extension] ?? ['image/png', PNG])
-    : ['application/json', JSON.stringify({ stub: true, url: req.url })];
+    : isReportPdf
+      ? REPO_FILE_TYPES.pdf
+      : ['application/json', JSON.stringify({ stub: true, url: req.url })];
   res.writeHead(200, {
     'content-type': type,
+    ...(isReportPdf ? { 'content-disposition': REPORT_PDF_DISPOSITION } : {}),
     // An upstream that sets a cookie is exactly what the public origin must swallow.
     'set-cookie': 'stub=1; Path=/',
     // The backend's web security sends this on every response, and the container sends its own.
@@ -703,6 +710,24 @@ async function run(port, stubPort) {
       lastSeen()?.url === '/rest/message-reports/message/Local%20Warning-120-26.pdf?lang=da',
     `got ${messagePdf.status}, stub saw ${lastSeen()?.url}`,
   );
+
+  // The PDF passes as the backend sent it, inline, so that the tab shows it, and carries the
+  // site's headers.
+  for (const [what, response] of [
+    ['the list PDF', listPdf],
+    ['one message PDF', messagePdf],
+  ]) {
+    const problems = securityHeaderProblems(response);
+    check(
+      `${what} is served to be shown in the tab, under the site's headers`,
+      response.headers['content-type'] === 'application/pdf' &&
+        response.headers['content-disposition'] === REPORT_PDF_DISPOSITION &&
+        problems.length === 0,
+      `content-type: ${response.headers['content-type']}, ` +
+        `content-disposition: ${response.headers['content-disposition']}` +
+        problems.map((problem) => `, ${problem}`).join(''),
+    );
+  }
 
   // A busy PDF: the backend answers a reader 503 at once while it makes as many PDFs as it makes at
   // once. The reader's tab gets the site's own page, still a 503 and with Retry-After, under the

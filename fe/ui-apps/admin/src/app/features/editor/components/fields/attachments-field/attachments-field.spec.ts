@@ -1,6 +1,6 @@
-import { signal } from '@angular/core';
+import { type Signal, signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TranslocoService } from '@jsverse/transloco';
@@ -23,6 +23,12 @@ import { AttachmentsField } from './attachments-field';
 class StubFacade {
   readonly editableNow = signal(true);
   readonly message = signal<Message>({ id: 'm', attachments: [] });
+  /** Whether the field says that an upload of it runs; undefined once it is gone. */
+  uploading: Signal<boolean> | undefined;
+  trackUploads = (_fieldId: string, running: Signal<boolean>) => {
+    this.uploading = running;
+    return () => (this.uploading = undefined);
+  };
   addAttachments = vi.fn();
   updateAttachment = vi.fn();
   removeAttachment = vi.fn();
@@ -312,5 +318,43 @@ describe('AttachmentsField', () => {
     expect(viewer.textContent).toContain('2');
     expect(viewer.textContent).toContain('a.png');
     expect(viewer.textContent).toContain('b.png');
+  });
+
+  it('says that it uploads while a file is on its way, and is forgotten with the field', async () => {
+    const { fixture, facade, el } = setup();
+    await fixture.whenStable();
+    expect(facade.uploading?.()).toBe(false);
+    const input = el.querySelector('input[type="file"]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'a.png')] });
+    input.dispatchEvent(new Event('change'));
+    expect(facade.uploading?.()).toBe(true);
+
+    TestBed.inject(HttpTestingController).expectOne('/rest/upload').flush([att()]);
+    expect(facade.uploading?.()).toBe(false);
+    fixture.destroy();
+    expect(facade.uploading).toBeUndefined();
+  });
+
+  it('an upload to the message open before attaches nothing to the one open now', async () => {
+    const { fixture, facade, el } = setup();
+    await fixture.whenStable();
+    const http = TestBed.inject(HttpTestingController);
+    const pick = (name: string) => {
+      const input = el.querySelector('input[type="file"]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', { value: [new File(['x'], name)], configurable: true });
+      input.dispatchEvent(new Event('change'));
+    };
+    pick('first.png');
+    const upload = http.expectOne('/rest/upload');
+
+    facade.message.set({ id: 'another', attachments: [] });
+    TestBed.tick();
+    // An ended upload is cancelled; one that is still listened to gives its late answer.
+    if (!upload.cancelled) upload.flush([att({ fileName: 'first.png' })]);
+    expect(facade.addAttachments).not.toHaveBeenCalled();
+
+    pick('second.png');
+    http.expectOne('/rest/upload').flush([att({ fileName: 'second.png' })]);
+    expect(facade.addAttachments).toHaveBeenCalledTimes(1);
   });
 });

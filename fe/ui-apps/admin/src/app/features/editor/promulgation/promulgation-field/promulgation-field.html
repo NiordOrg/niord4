@@ -14,7 +14,7 @@
         <div class="relative">
           <button
             type="button"
-            class="absolute right-0 top-0 z-10 inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs text-fg-muted hover:text-fg disabled:opacity-50"
+            class="absolute right-0 top-0 z-10 inline-flex max-md:static max-md:ml-auto max-md:mb-1 max-md:flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs text-fg-muted hover:text-fg disabled:opacity-50"
             [disabled]="!facade.editableNow()"
             (click)="generateAll()"
           >

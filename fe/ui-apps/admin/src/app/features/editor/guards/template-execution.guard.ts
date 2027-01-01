@@ -3,15 +3,16 @@ import { CanDeactivateFn } from '@angular/router';
 
 import { DiscardConfirmService } from '../../../shared/services/discard-confirm.service';
 import { EditorFacade } from '../services/editor-facade';
-import { confirmStartWithUnstoredMessage, replacesWorkingCopy } from './unsaved-changes.guard';
+import {
+  confirmStartWithUnstoredMessage,
+  replacesWorkingCopy,
+  STAYS_IN_EDITOR,
+} from './unsaved-changes.guard';
 
 /** The minimal surface the guard needs from the execution view (avoids a component import). */
 interface HasLocalDirtiness {
   isDirty(): boolean;
 }
-
-/** Whether a target URL stays inside the editor shell (so the parent `editorExitGuard` won't fire). */
-const STAYS_IN_EDITOR = /^\/editor(?:[/?;#]|$)/;
 
 /**
  * The bare template `edit` route (no id). From this page it is Back to the draft the page was
@@ -53,7 +54,7 @@ export const templateExecutionGuard: CanDeactivateFn<HasLocalDirtiness> = (
   if (facade.consumeGuardBypass()) {
     return true;
   }
-  const toStart = confirmStartWithUnstoredMessage(facade, nextState.url);
+  const toStart = confirmStartWithUnstoredMessage(facade, nextState.url, component.isDirty());
   if (toStart) {
     return toStart;
   }

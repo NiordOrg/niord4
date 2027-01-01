@@ -1,7 +1,7 @@
 import { afterNextRender, inject } from '@angular/core';
 import type { CanDeactivateFn } from '@angular/router';
 
-import { DiscardConfirmService } from '../../services/discard-confirm.service';
+import { DiscardConfirmService, discardMessageKey } from '../../services/discard-confirm.service';
 import { DrawerGateService } from './drawer-gate.service';
 
 /**
@@ -25,6 +25,10 @@ export const drawerUnsavedChangesGuard: CanDeactivateFn<unknown> = () => {
   }
   const discardConfirm = inject(DiscardConfirmService);
   return new Promise<boolean>((resolve) => {
-    afterNextRender(() => resolve(gate.anyDirty() ? discardConfirm.confirmDiscard() : true));
+    afterNextRender(() =>
+      resolve(
+        gate.anyDirty() ? discardConfirm.confirmDiscard(discardMessageKey(gate.allSaving())) : true,
+      ),
+    );
   });
 };

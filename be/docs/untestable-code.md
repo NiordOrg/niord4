@@ -325,15 +325,17 @@ Behaviour that was deliberately left out of the service/REST `*ITTest`s added fo
 - **Why it is hard to test:** these call the Keycloak **admin REST API** at a fixed `localhost:8080` (the
   realm/admin base URL is not the container's mapped port), which is unreachable from the test JVM — every call
   fails with `Connection refused`. The read methods catch the exception and return `Collections.emptyList()`,
-  and the mutators rethrow; the group join and leave answer 403 (Keycloak refused), 404 (no such user or
-  group) or 502 (Keycloak failed or could not be reached) with a sentence (KEYCLOAK2, 2026-11-14; before, they
-  logged the failure and answered 204). So with the IT setting alone the only observable behaviour is
-  **graceful degradation to an empty list** on a read's error; the create/update/delete/group happy paths need
-  a reachable admin interface, which the sweep below supplies with a stub.
+  and the delete rethrows; the group join and leave, the create and the update answer 403 (Keycloak refused), 404
+  (no such user or group) or 502 (Keycloak failed or could not be reached) with a sentence, and the create and the
+  update also 409 (a user name or an e-mail address in use) and 400 (a value Keycloak does not accept).
+  So with the IT setting alone the only observable behaviour is **graceful degradation to an empty list** on a read's
+  error; the create/update/delete/group happy paths need a reachable admin interface, which the sweep below supplies
+  with a stub.
   `UserRestServiceITTest` asserts the reachable parts — the authorization gate (401/403/200) and the
   `updateKeycloakUser` id/`keycloakId` path-vs-body mismatch (400, thrown before any Keycloak call) — that
   `/kc-users` / `/kc-groups` return `200` + an empty list (the swallowed-error path), and, against an `HttpStub`
-  that answers 403, 404 or 503 or a closed port, the group join's and leave's refusals. Niord's own refusal of a
+  that answers 403, 404 or 503 or a closed port, the group join's and leave's refusals. What Keycloak answers to a
+  create or an update it does not carry out is given there by a `KeycloakAdminStub`. Niord's own refusal of a
   change above the caller's roles (a group's or an account's) is asserted there against a `KeycloakAdminStub`, which
   received no write, and case by case in `UserServiceGroupAccessTest`.
 - **Covered over HTTP:** the happy paths of all eight wrapper methods. The system group of `EndpointSweepITTest`
@@ -500,8 +502,9 @@ directly (see the note on the processors). No production code was changed.
 - **Covered:** the archive import runs end to end: `MessageArchiveImportRoundTripITTest` exports messages
   (`GET /rest/message-io/export.zip`), imports the archive through the Messages page's upload
   (`POST /rest/message-io/import`, job `msg-archive-import`) and from a batch set, waits for the job and
-  asserts the imported messages field by field, with each of the import dialog's four choices. The parts are
-  also tested on their own: the readers by `BatchMessageImportReaderTest` (`open()` with a Mockito
+  asserts the imported messages field by field, with each of the import dialog's four choices and with a tag of
+  each kind chosen, and restarts a job that failed. It also runs the JSON `message-import` job, from a batch set, with
+  a tag. The parts are also tested on their own: the readers by `BatchMessageImportReaderTest` (`open()` with a Mockito
   `JobContext` and `BatchService` pointed at a JSON file), `BatchMessageImportReaderWriterITTest`,
   `BatchMsgArchiveImportReaderTest` and `BatchMsgArchiveImportReaderGapITTest`; the writers by
   `BatchMessageImportReaderWriterITTest` and `BatchMsgArchiveImportWriterGapITTest`; the processors by
@@ -511,8 +514,7 @@ directly (see the note on the processors). No production code was changed.
   `BatchMsgArchiveImportWriterGapITTest` gives its items a blank edit folder, so no test sees the archive
   writer copy an archive's attachments into the message's folder
   (`messageService.updateMessageFromTempRepoFolder`; the same method is covered for the REST save by
-  `MessageCreateUpdateHandshakeITTest`). The JSON `message-import` job is never started by the batch runtime
-  in a test; its reader, processor and writer are tested as above.
+  `MessageCreateUpdateHandshakeITTest`).
 - **What would make the rest testable:** a message with an attachment in the round trip's archive, and an
   assertion that the file arrives in the imported message's folder.
 
@@ -581,16 +583,17 @@ persistence / authorization behaviour by integration tests. Real jobs are now ru
 - **Why it is hard to test:** once a batch-set manifest contains items, each is dispatched after `delay` ms on a
   fresh `java.util.Timer`, which then calls `BatchService.startBatchJobWithDataFile` — i.e. launches a real job
   on a background thread, with no handle to await or assert. The synchronous paths are asserted in
-  `BatchSetServiceITTest`: the manifest parsing (empty / missing / invalid `batch-set.json`), the allow-list
+  `BatchSetServiceITTest`: the manifest parsing (empty / missing / invalid `batch-set.json`, and one that holds no list of jobs), the allow-list
   (`BATCH_SET_JOBS`: a manifest naming the script-resource, dictionary or settings import or `script-executor`
-  is refused whole and schedules nothing) and the scheduling line of an allowed item; `BatchRestActionITTest`
-  asserts the refusal through `/execute-batch-set`, and that no `dictionary-import` job starts.
-- **Covered:** the `Timer` dispatch of an allowed item. `MessageArchiveImportRoundTripITTest` posts a batch set
-  naming `msg-archive-import` with a `delay` of 0 to `/rest/batch/execute-batch-set`, asserts the answer names
-  the scheduled job, and waits for the job by its data file's name through `GET /rest/batch/{job}/instances`;
-  the imported messages are then compared field by field. `AdminDataImportRoundTripITTest` posts a set of two
-  mailing list imports with a `delay` above 0, and asserts that both jobs and the records of their changes name the
-  person who uploaded the set; `BatchSetServiceITTest` runs one with nobody signed in, whose records name nobody.
+  is refused whole and schedules nothing), the refusal of a set that names a file the archive does not hold and the
+  scheduling line of an allowed item; `BatchRestActionITTest` asserts the refusal through `/execute-batch-set`, and that no `dictionary-import` job starts.
+- **Covered:** the `Timer` dispatch of an allowed item. `MessageArchiveImportRoundTripITTest` posts a batch set naming
+  `msg-archive-import` with a `delay` of 0 to `/rest/batch/execute-batch-set`, asserts the answer names the scheduled
+  job, and waits for the job by its data file's name through `GET /rest/batch/{job}/instances`; the imported messages
+  are then compared field by field. `AdminDataImportRoundTripITTest` posts a set of two mailing list imports with a
+  `delay` above 0, and asserts that both jobs and the records of their changes name the person who uploaded the set
+  and that person's domain; `PublicationSeriesExportImportRoundTripITTest` posts one whose series import takes the
+  series of that domain only; `BatchSetServiceITTest` runs one with nobody signed in, whose records name nobody.
 - **What stays untested:** the order in which the items of a set start, which is the timers'.
 
 ## `BatchService.cleanUpExpiredBatchJobFiles` — `@Scheduled` cron job

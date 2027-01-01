@@ -104,7 +104,9 @@ The time text and the subject come from the "message" dictionary (the entries
 
 *Update firing exercises...* in the action menu of the Firing Schedules page runs the same pass at
 once, for every active firing schedule, without asking first. Editors have the same action on the
-_Schedule_ page; theirs runs the firing schedule of their own domain only.
+_Schedule_ page; theirs runs the firing schedule of their own domain only. When some firing periods are in
+areas without a published firing area message, no firing exercise message is made for them, and the notice
+after the update says how many periods that is.
 
 [#adding-or-editing-a-firing-schedule]
 === Adding or Editing a Firing Schedule
@@ -121,7 +123,7 @@ image::FiringScheduleEditPage.png[The Edit Firing Schedule drawer, 324]
 
 | Domain
 | The domain of the firing area messages. It gets the _Schedule_ page. A new schedule starts with
-  the current domain.
+  the current domain. A domain has one firing schedule at most.
 
 | Target Domain
 | The domain the firing exercise messages are written in.
@@ -139,7 +141,12 @@ image::FiringScheduleEditPage.png[The Edit Firing Schedule drawer, 324]
 |===
 
 The three domain and series fields are required, and their lists offer the domains in which you hold
-a role. Click *Save Firing Schedule* to save.
+a role. Click *Save Firing Schedule* to save. The fields cannot be changed while Niord saves them.
+Niord then says "Firing schedule saved".
+
+When the *Domain* you chose already has another firing schedule, nothing is saved, and Niord says "The
+firing schedule was not saved: The domain niord-fa already has a firing schedule", with the ID of that
+domain. Choose another domain, or edit the firing schedule the domain has.
 
 [#deleting-a-firing-schedule]
 === Deleting a Firing Schedule

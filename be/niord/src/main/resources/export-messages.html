@@ -255,7 +255,7 @@
             // Reference lines
             (msg.references || []).forEach((ref, index) => {
                 const value = appendRow(block, index === 0 ? 'References' : '');
-                value.appendChild(element('span', null, ref.messageId));
+                value.appendChild(element('span', null, ref.shortId || ref.messageId));
                 if (REFERENCE_TYPE_TEXTS[ref.type]) {
                     value.append(' ', element('span', null, REFERENCE_TYPE_TEXTS[ref.type]));
                 }

@@ -16,18 +16,22 @@
 package org.niord.core.message.batch;
 
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import org.niord.core.changes.ChangeActors;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageService;
-import org.niord.core.message.MessageTag;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Persists the NWs to the database
+ * Persists the messages to the database.
+ * <p>
+ * The messages of one chunk and their place on the tag are stored in one transaction, so a chunk that fails leaves
+ * nothing behind, and the job, restarted, goes on with that chunk.
  */
 @Component
 @org.springframework.context.annotation.Scope("prototype")
@@ -39,26 +43,24 @@ public class BatchMessageImportWriter extends AbstractMessageImportWriter {
 
     /** {@inheritDoc} **/
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public void writeItems(List<Object> items) throws Exception {
         long t0 = System.currentTimeMillis();
 
-        MessageTag tag = getMessageTag();
-
+        List<Message> messages = new ArrayList<>();
         for (Object i : items) {
             Message message = (Message)i;
 
             if (message.isNew()) {
                 ChangeActors.asImporter(job, () -> messageService.createMessage(message));
             } else {
-                messageService.saveMessage(message);
+                ChangeActors.asImporter(job, () -> messageService.saveMessage(message));
             }
 
-            // Add the message to the tag
-            tag = checkAddMessageToTag(message, tag);
+            messages.add(message);
         }
 
-        // Update and save the message tag
-        saveMessageTag(tag);
+        addMessagesToTag(messages);
 
         getLog().info(String.format("Persisted %d messages in %d ms", items.size(), System.currentTimeMillis() - t0));
     }

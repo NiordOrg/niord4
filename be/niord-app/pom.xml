@@ -35,13 +35,6 @@
              -Dspring-boot.run.profiles=... on the command line still wins over this. -->
         <spring-boot.run.profiles>local</spring-boot.run.profiles>
 
-        <!-- Override the Spring Boot 4.0.7 BOM's Artemis 2.43.0: that version's
-             AuditLogger.getCaller() calls the JDK-24-removed Subject.getSubject() while the
-             embedded broker initialises, so the broker fails to start on Java 25 (ARTEMIS-5374).
-             2.44.0 was the first release with that fix; 2.54.0 additionally carries the
-             CVE-2026-27446 (critical) fix from 2.52.0 while staying above the Java-25 floor.
-             Mirrors the identical override in niord-dk. -->
-        <artemis.version>2.54.0</artemis.version>
         <!-- A deployable ships as a container image, never as a jar in GitHub Packages
              (be/docs/cicd/design.md §2.1): keep it out of `mvn deploy`. -->
         <maven.deploy.skip>true</maven.deploy.skip>

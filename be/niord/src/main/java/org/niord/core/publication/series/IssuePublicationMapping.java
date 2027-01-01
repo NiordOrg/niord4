@@ -17,6 +17,7 @@
 package org.niord.core.publication.series;
 
 import org.niord.core.publication.series.resolve.IssueNaming;
+import org.niord.core.publication.series.vo.PublicPublicationVo;
 import org.niord.core.publication.vo.PublicationMainType;
 import org.niord.core.publication.vo.PublicationStatus;
 import org.niord.core.publication.vo.SystemPublicationVo;
@@ -32,6 +33,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Date;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -46,6 +48,8 @@ import java.util.List;
  * PublicationVo is a published XSD and no field may be added to it, so the
  * mapping is a projection rather than an extension: everything an issue knows
  * that a publication does not simply has nowhere to go, and that is correct.
+ * The one thing more the public API says of an issue, the edition where the name
+ * does not tell two editions apart, is in a class of its own, PublicPublicationVo.
  *
  * Pure and static. It reads an entity graph and returns value objects; there is
  * nothing here that needs a database, and keeping it that way is what lets the
@@ -61,6 +65,17 @@ public final class IssuePublicationMapping {
     /** The public shape: what an anonymous caller may see of an issue. */
     public static PublicationVo toPublicationVo(PublicationIssue issue, String lang) {
         return fill(issue, new PublicationVo(), lang);
+    }
+
+    /** The same for the public API, with the edition where another edition of the issue has the same name. */
+    public static PublicPublicationVo toPublicPublicationVo(PublicationIssue issue, String lang,
+                                                            IssueEditions.SharedNames sharedNames) {
+        PublicPublicationVo vo = fill(issue, new PublicPublicationVo(), lang);
+        if (vo != null) {
+            vo.setEdition(sharedNames.editionOf(issue,
+                    vo.getDescs().stream().map(PublicationDescVo::getLang).toList()));
+        }
+        return vo;
     }
 
     /**
@@ -239,14 +254,40 @@ public final class IssuePublicationMapping {
      * is a broken escape, and a raw semicolon starts a path parameter, which cuts
      * the name and which the request firewall refuses. The rest of the spelling is
      * the one every derived link has always had.
+     *
+     * Where the publication is one file for every language, a language with neither a link nor a file of its own
+     * answers with the address of the file that was uploaded, so every language names the same document.
      */
     public static String linkOf(PublicationIssueDesc desc) {
         if (notBlank(desc.getLink())) {
             return desc.getLink();
         }
-        return notBlank(desc.getFilePath())
-                ? REPO_FILE_PREFIX + desc.getFilePath().replace("%", "%25").replace(";", "%3B")
+        String path = documentHolder(desc).getFilePath();
+        return notBlank(path)
+                ? REPO_FILE_PREFIX + path.replace("%", "%25").replace(";", "%3B")
                 : null;
+    }
+
+    /**
+     * The desc whose file is the document of this one's language: this one, or, where the publication is one file for
+     * every language and this language has none, the one the file was uploaded in.
+     *
+     * A release names the file in every language (IssueDocuments.nameTheOneFileInEveryLanguage), so for an issue
+     * released here the settings of the day are no longer asked. The second case stays for open issues, and for
+     * issues that were released or imported without the file's name in each language.
+     */
+    static PublicationIssueDesc documentHolder(PublicationIssueDesc desc) {
+        PublicationIssue issue = desc.getEntity();
+        PublicationSeries series = issue == null ? null : issue.getSeries();
+        if (notBlank(desc.getFilePath()) || series == null || series.isLanguageSpecific()
+                || series.getContentMode() != ContentMode.UPLOADED_FILE) {
+            return desc;
+        }
+        // By language, so the answer does not depend on the order the rows were read in where two hold a file
+        return descsOf(issue).stream()
+                .filter(d -> notBlank(d.getFilePath()))
+                .min(Comparator.comparing(PublicationIssueDesc::getLang))
+                .orElse(desc);
     }
 
     /** What the repository serves its files under. */
@@ -301,7 +342,7 @@ public final class IssuePublicationMapping {
      * was published; re-deriving them would let a later change to the series
      * timezone silently renumber a citation that is already in print.
      */
-    private static IssueNaming.Numbers numbersOf(PublicationIssue issue) {
+    static IssueNaming.Numbers numbersOf(PublicationIssue issue) {
         Integer edition = editionNumber(issue);
         ZoneId zone = zoneOf(issue.getSeries());
 

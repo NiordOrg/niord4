@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
@@ -19,6 +20,7 @@ import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { MailingListsApiService } from '../../../services/api/mailing-lists-api.service';
 import { createClientPager } from '../../../utils/client-pager';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
+import { notifyRefusal } from '../../../utils/notify-refusal';
 import { MailingListEditor, type MailingListEditorModel } from './mailing-list-editor';
 import { MailingListRecipientsDrawer } from './mailing-list-recipients-drawer';
 import { MailingListsFacade } from './mailing-lists.facade';
@@ -89,6 +91,8 @@ export class MailingListsPage {
   protected readonly pager = createClientPager(this.filtered, ADMIN_PAGE_SIZE);
 
   protected readonly editorModel = signal<MailingListEditorModel | undefined>(undefined);
+  /** The details read in flight; a later New, edit or copy ends it, so a late answer opens nothing. */
+  private pendingDetails: Subscription | undefined;
   /** The list whose recipients drawer is open (`undefined` = closed). Open to plain admins. */
   protected readonly recipientsModel = signal<MailingList | undefined>(undefined);
 
@@ -109,6 +113,7 @@ export class MailingListsPage {
   }
 
   protected addMailingList(): void {
+    this.pendingDetails?.unsubscribe();
     this.editorModel.set({
       mode: 'add',
       mailingList: { mailingListId: '', active: true, descs: [], triggers: [] },
@@ -116,17 +121,24 @@ export class MailingListsPage {
   }
 
   protected editMailingList(list: MailingList): void {
-    this.api.getDetails(list.mailingListId).subscribe({
-      next: (details) => this.editorModel.set({ mode: 'edit', mailingList: details }),
-      error: () => this.notifications.error('admin.mailingLists.toast.loadError'),
-    });
+    this.openDetails(list, (details) => ({ mode: 'edit', mailingList: details }));
   }
 
   /** Copy = load the full details, then open in add mode with the id cleared (server POSTs create). */
   protected copyMailingList(list: MailingList): void {
-    this.api.getDetails(list.mailingListId).subscribe({
-      next: (details) =>
-        this.editorModel.set({ mode: 'add', mailingList: { ...details, mailingListId: '' } }),
+    this.openDetails(list, (details) => ({
+      mode: 'add',
+      mailingList: { ...details, mailingListId: '' },
+    }));
+  }
+
+  private openDetails(
+    list: MailingList,
+    toModel: (details: MailingList) => MailingListEditorModel,
+  ): void {
+    this.pendingDetails?.unsubscribe();
+    this.pendingDetails = this.api.getDetails(list.mailingListId).subscribe({
+      next: (details) => this.editorModel.set(toModel(details)),
       error: () => this.notifications.error('admin.mailingLists.toast.loadError'),
     });
   }
@@ -143,7 +155,13 @@ export class MailingListsPage {
             this.notifications.success('admin.mailingLists.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.mailingLists.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.mailingLists.toast.deleteRefused',
+              'admin.mailingLists.toast.deleteError',
+            ),
         });
       },
     });
@@ -158,8 +176,9 @@ export class MailingListsPage {
     this.facade.refresh();
   }
 
-  protected onEditorSaved(): void {
-    this.editorModel.set(undefined);
+  /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
+  protected onEditorSaved(saved: MailingListEditorModel): void {
+    this.editorModel.update((open) => (open === saved ? undefined : open));
     this.facade.refresh();
   }
 

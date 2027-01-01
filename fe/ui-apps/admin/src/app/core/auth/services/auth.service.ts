@@ -24,7 +24,7 @@ const asString = (value: unknown): string | undefined =>
 export class AuthService {
   private readonly keycloak = inject(KEYCLOAK);
 
-  // Single source of truth. Set on successful init() and cleared on logout().
+  // Single source of truth. Set on successful init() and cleared when the session is lost.
   private readonly session = signal<AuthSession | undefined>(undefined);
 
   // Why the app dropped to anonymous browsing, if it did: 'unreachable' = Keycloak couldn't be
@@ -85,11 +85,15 @@ export class AuthService {
       .catch((err: unknown) => console.error('[AuthService] Keycloak login redirect failed', err));
   }
 
+  /**
+   * Leaves for Keycloak's sign-out address. The session is NOT cleared here: when the page holds
+   * unsaved changes the browser asks first, and a person who stays must still be signed in to save
+   * them. Leaving needs no clearing either, since the application then starts anew without a session.
+   */
   logout(): void {
     this.keycloak
       .logout()
       .catch((err: unknown) => console.error('[AuthService] Keycloak logout failed', err));
-    this.session.set(undefined);
   }
 
   /**

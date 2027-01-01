@@ -335,7 +335,9 @@ made by itself is left out.
 
 The `references` of a message name only messages that are public (published, cancelled or expired),
 and messages Niord does not hold, such as those from before Niord. A reference to a message that is
-not published yet is given once that message is published. This goes for a single message too.
+not published yet is given once that message is published. This goes for a single message too. When
+a reference has a `shortId` beside its `messageId`, show the `shortId` and follow the `messageId` (see
+link:../model/model.html#reference[Reference]).
 
 The search takes no free text and does not use the server's text index, so its answer is complete
 in the minutes after a restart of the server too, when that index is being built again.
@@ -511,8 +513,11 @@ a period that overlaps the period it covers, and never in the answer without `fr
 |===
 
 The publications come ordered by category (the category's `priority`, lowest first), then with the
-newest first, as described in the link:../model/model.html#publication[publication model]. An
-example, taken from a test system and shortened to one publication:
+newest first. Publications of the same moment always come in the same order: by the sort order set
+in Niord, lowest first and those without one last, and then by name. Where two editions of an issue
+have the same title, each has the field `edition`, which tells them apart; no other publication has it. The answer is described in the
+link:../model/model.html#publication[publication model]. An example, taken from a test system and
+shortened to one publication:
 
 [source,bash]
 ----
@@ -689,7 +694,7 @@ other than the two allowed, a `from` or `to` that is not a number, or an XSD fil
 
 |400
 |A JSON object with a code and a text, for example
-pass:[<code>{"code":"PUBLICATION_UNRESOLVABLE",&#8203;"message":"Unresolvable publication id(s): &lt;id&gt;"}</code>]
+pass:[<code>{"code":"PUBLICATION_UNRESOLVABLE",&#8203;"message":"The publication does not exist, or it is not available to you: &lt;id&gt;"}</code>]
 |The `publication` parameter of <<messages,/messages>> names an id it does not accept: one that
 does not exist, or a publication that is not public (see the parameter). The text is the same
 whatever the reason. If one id of several is refused, the whole request is.

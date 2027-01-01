@@ -10,7 +10,8 @@ field.
 
 A publication series, such as the weekly Notices to Mariners, is published as one publication per
 issue. Each published issue appears in the public API as a publication of its own, with the same
-fields as any other publication.
+fields as any other publication, and with its edition where the title does not tell it from another
+edition.
 
 [#publication-model-uml]
 === Publication Model Class Diagram
@@ -34,6 +35,7 @@ class Publication {
   type : PublicationType [0..1]
   publishDateFrom : DateTime [0..1]
   publishDateTo : DateTime [0..1]
+  edition : String [0..1]
 }
 
 class PublicationDesc #LightYellow {
@@ -111,6 +113,10 @@ covers. When it is missing, the publication is still current.
 
 |descs|PublicationDesc[]|Optional|The localized title and document. See
 <<publicationdesc,PublicationDesc>>.
+
+|edition|String|Optional|The edition of an issue of a publication series: usually a number, such as
+`2`, but it can be any text. It is present only when another edition of the issue has the same title,
+so that a client can show the two apart.
 |===
 
 [#publicationdesc]
@@ -129,7 +135,8 @@ language.
 |titleFormat|String|Optional|The pattern the producing system made the title from. A client has no
 use for it.
 
-|link|String|Optional|The address of the document. When the public API rewrites links (its
+|link|String|Optional|The address of the document. A publication with one document for
+every language has the same address in each description. When the public API rewrites links (its
 `externalize` parameter, on by default), this is a full address. Otherwise a file the producing
 system keeps has an address relative to its host, starting with `/rest/repo/file/`.
 

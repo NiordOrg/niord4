@@ -43,7 +43,10 @@ contacts.
 
 The changes of a tab are saved with its own button, *Save User Selection* or *Save Contact
 Selection*. The drawer stays open after a save, so you can go on with the other tab; *Close* closes
-it, and Niord asks first when a tab has changes you have not saved.
+it, and Niord asks first when a tab has changes you have not saved. When somebody has deleted one of
+the chosen users or contacts in the meantime, the others are saved, and Niord names the one that no
+longer exists. A user Niord has no e-mail address for cannot be a recipient, and gets no mail if an
+older list still holds the user; the next save of the list's recipients takes such a user off.
 
 A user's or a contact's lists can also be changed from the other side, on the *Mailing lists* tab
 of the user or the contact (<<managing-user-mailing-lists>>).
@@ -74,7 +77,8 @@ image::MailingListEditPage.png[The Edit Mailing List drawer with two folded trig
 
 | Name
 | The name of the list, in each language the deployment writes its messages in. The name in the
-  first language is required.
+  first language is required. While only another language is filled, a line below the fields says which
+  language still needs a name.
 
 | Description
 | A description of the list, in each language.
@@ -129,7 +133,8 @@ What every trigger has:
 | The script resources that make the mail's text: usually one Freemarker template, sometimes with
   a JavaScript before it that looks up more data. *Add path* adds one; the magnifier, *Select script
   resource*, picks one from a list, the pencil, *Edit script resource*, opens it, and the arrows put
-  them in order. A trigger without a Freemarker template sends nothing. Script resources are
+  them in order. When no script resource has the path, the row says _No template or script has this
+  path._; the list can still be saved. A trigger without a Freemarker template sends nothing. Script resources are
   described in the
   link:../sysadmin-manual/manual.html#script-resources[Script Resources] chapter of the System
   Administrator Manual.
@@ -209,6 +214,10 @@ recipients are those of the saved list, so save a new list or a copy once before
 For a status change trigger, pick the message to test with in *Test Message*; the browser remembers
 it for the next test. Then click *Execute*. The trigger runs, but no mail is sent: the dialog lists
 the mails it made, with whom each is *To* and its *Subject*. Click a mail to see it under *Details*.
+A test with a message Niord does not have, or of a trigger whose template does not exist, makes no
+mail: the dialog says "The trigger was not tested:" with the reason, for example an error in the
+trigger's message filter. A list without recipients makes no mail either, and
+then a missing template is not noticed.
 The picture tests the status change trigger of a list with one published warning.
 
 image::MailingListTest.png[The Test Trigger Execution dialog with a mail shown, 560]
@@ -224,11 +233,12 @@ stop a list without losing it, make it inactive instead.
 
 The cog, _Mailing list actions_, beside *New Mailing List* holds the export and the import:
 
-* *Export...* opens every mailing list, with its triggers, as JSON in a new browser tab, where you
-  can save it as a file. The recipients are not part of it.
+* *Export...* downloads every mailing list, with its triggers, as a JSON file, `mailing-lists.json`.
+  The recipients are not part of it.
 * *Import...* opens _Upload Mailing-Lists File_: choose a JSON file, or drop it on the dialog. The
   file is imported by the batch job _mailing-list-import_ in the background; _Upload Result_ shows
-  the answer to the upload, and the job can be followed on the
+  the answer to the upload, or why the file was refused, and the link *View batch job* opens the job
+  on the
   link:../sysadmin-manual/manual.html#batch-jobs[Batch Jobs] page. A list in the file with the ID of
   an existing list updates it; any other is added.
 

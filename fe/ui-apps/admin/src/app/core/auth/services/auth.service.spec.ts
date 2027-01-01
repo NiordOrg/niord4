@@ -275,19 +275,50 @@ describe('AuthService', () => {
       expect(keycloak.login).toHaveBeenCalledWith(undefined);
     });
 
-    it('logout calls keycloak.logout and clears the session', async () => {
-      const keycloak = makeKeycloakStub({
-        init: vi.fn().mockResolvedValue(true),
-        tokenParsed: { sub: 's', realm_access: { roles: ['editor'] } },
-        idTokenParsed: { sub: 's' },
-      });
-      const auth = configure(keycloak);
-      await auth.init();
-      expect(auth.isAuthenticated()).toBe(true);
+    describe('logout', () => {
+      async function signedIn(keycloak: FakeKeycloak) {
+        const auth = configure(keycloak);
+        await auth.init();
+        expect(auth.isAuthenticated()).toBe(true);
+        return auth;
+      }
 
-      auth.logout();
-      expect(keycloak.logout).toHaveBeenCalledTimes(1);
-      expect(auth.isAuthenticated()).toBe(false);
+      const session = {
+        token: 'tkn',
+        tokenParsed: { sub: 's', resource_access: { 'niord-nw': { roles: ['editor'] } } },
+        idTokenParsed: { sub: 's', preferred_username: 'alice' },
+      };
+
+      it('leaves the person signed in while the page is still here, so staying on it changes nothing', async () => {
+        // The adapter only asks the browser to go to the sign-out address. When the page holds
+        // unsaved work the browser asks first, and on "stay" nothing more happens: no event, no
+        // rejection.
+        const keycloak = makeKeycloakStub({ init: vi.fn().mockResolvedValue(true), ...session });
+        const auth = await signedIn(keycloak);
+
+        auth.logout();
+        await Promise.resolve();
+
+        expect(keycloak.logout).toHaveBeenCalledTimes(1);
+        expect(auth.isAuthenticated()).toBe(true);
+        expect(auth.hasResourceRole('editor', 'niord-nw')).toBe(true);
+        expect(auth.authFallback()).toBeUndefined();
+        await expect(auth.ensureFreshToken()).resolves.toBe('tkn');
+      });
+
+      it('ends in a page without a session once the page is left', async () => {
+        const auth = await signedIn(
+          makeKeycloakStub({ init: vi.fn().mockResolvedValue(true), ...session }),
+        );
+        auth.logout();
+
+        // Leaving loads the application anew, and Keycloak then knows of no session.
+        TestBed.resetTestingModule();
+        const next = configure(makeKeycloakStub({ init: vi.fn().mockResolvedValue(false) }));
+        await next.init();
+        expect(next.isAuthenticated()).toBe(false);
+        expect(next.hasResourceRole('editor', 'niord-nw')).toBe(false);
+      });
     });
 
     it('accountManagement delegates to keycloak.accountManagement', () => {

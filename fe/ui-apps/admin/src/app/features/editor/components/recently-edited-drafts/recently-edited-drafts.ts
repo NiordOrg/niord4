@@ -3,6 +3,7 @@ import { httpResource } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 
+import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { Card } from '../../../../shared/components/card/card';
 import { ErrorBanner } from '../../../../shared/components/error-banner/error-banner';
@@ -35,20 +36,26 @@ import { MessageEditShortcutService } from '../../../messages/services/message-e
         <table class="niord-table">
           <tbody>
             @for (draft of drafts(); track draft.id) {
-              <tr class="row-interactive">
+              <!-- On a phone the title stands whole under the badge: titles begin with the same
+                   area, and cut off beside the badge they all read alike. -->
+              <tr
+                class="row-interactive max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:border-b max-md:border-surface-200 max-md:last:border-b-0 max-md:*:border-b-0"
+              >
                 <td class="w-px whitespace-nowrap">
                   <app-message-id-badge [message]="draft" />
                 </td>
-                <td class="max-w-0">
+                <td class="max-w-0 max-md:row-start-2 max-md:max-w-none max-md:pt-0">
                   <button
                     type="button"
-                    class="block w-full truncate text-left hover:underline"
+                    class="block w-full truncate text-left hover:underline max-md:whitespace-normal"
                     (click)="openDetails(draft.id)"
                   >
                     {{ titleOf(draft) || ('messages.common.untitled' | transloco) }}
                   </button>
                 </td>
-                <td class="w-px whitespace-nowrap">
+                <td
+                  class="w-px whitespace-nowrap max-md:row-span-2 max-md:w-auto max-md:self-center"
+                >
                   <button
                     type="button"
                     class="icon-button text-xs"
@@ -68,6 +75,7 @@ import { MessageEditShortcutService } from '../../../messages/services/message-e
   host: { class: 'contents' },
 })
 export class RecentlyEditedDrafts {
+  private readonly auth = inject(AuthFacade);
   private readonly language = inject(LanguageService);
   private readonly router = inject(Router);
   private readonly detailsDialog = inject(MessageDetailsDialogService);
@@ -78,12 +86,16 @@ export class RecentlyEditedDrafts {
   private readonly apiBaseUrl = inject(APP_CONFIG).apiBaseUrl;
 
   // A failed fetch leaves the resource in its error state (value() throws): the list is read via
-  // hasValue(), and the template shows the failure in its place.
+  // hasValue(), and the template shows the failure in its place. The endpoint asks for the user role
+  // in the session domain, while the start page opens for anyone signed in: no request without it.
   protected readonly resource = httpResource<readonly Message[]>(
-    () => ({
-      url: `${this.apiBaseUrl}/messages/recently-edited-drafts`,
-      params: { lang: this.language.selectedLanguage(), maxMessageNo: '20' },
-    }),
+    () =>
+      this.auth.hasDomainUserRole()
+        ? {
+            url: `${this.apiBaseUrl}/messages/recently-edited-drafts`,
+            params: { lang: this.language.selectedLanguage(), maxMessageNo: '20' },
+          }
+        : undefined,
     { defaultValue: [] },
   );
 

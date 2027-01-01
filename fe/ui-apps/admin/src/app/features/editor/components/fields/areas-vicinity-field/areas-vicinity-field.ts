@@ -1,4 +1,4 @@
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, viewChild } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import type { FieldTree } from '@angular/forms/signals';
 
@@ -14,6 +14,7 @@ import type { MessageArea } from '../../../../messages/models/message.model';
 import type { AreaRef } from '../../../../messages/models/messages-filter-params.model';
 import { EditorFacade } from '../../../services/editor-facade';
 import { EditorFieldsService } from '../../../services/editor-fields.service';
+import { MessageDescService } from '../../../services/message-desc.service';
 import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
 
 /** Prune a picker `AreaRef` to the `MessageArea` shape the message carries (drops search-only fields). */
@@ -107,6 +108,7 @@ export class AreasVicinityField {
   protected readonly facade = inject(EditorFacade);
   protected readonly fields = inject(EditorFieldsService);
   private readonly language = inject(LanguageService);
+  private readonly desc = inject(MessageDescService);
   private readonly domain = inject(DomainFacade);
 
   protected readonly vicinitiesControl = computed(() => this.vicinitiesField()());
@@ -121,22 +123,17 @@ export class AreasVicinityField {
     () => this.domain.sessionDomain()?.domainId ?? null,
   );
 
-  // The collapsed summaries split by content kind: area NAMES are catalog entity names, shown in the
-  // current UI language (the app-wide convention); the vicinity text is message-authored content, so
-  // it reads the PRIMARY desc (`descs[0]`).
-  protected readonly areaSummary = computed<string>(() => {
-    const lang = this.language.selectedLanguage();
-    return (this.facade.message()?.areas ?? [])
-      .map((area) => {
-        const descs = area.descs ?? [];
-        return (descs.find((entry) => entry.lang === lang) ?? descs[0])?.name ?? '';
-      })
-      .filter((name) => name.length > 0)
-      .join(', ');
-  });
+  // The closed row is in the interface language: the areas' names and the message's own vicinity.
+  // The picker is there while the row is closed too, and knows the names in each language.
+  private readonly picker = viewChild.required(AreasField);
+  protected readonly areaSummary = computed(() => this.picker().namesOf(this.areaRefs()));
 
-  protected readonly primaryVicinity = computed<string>(
-    () => this.facade.message()?.descs?.[0]?.vicinity ?? '',
+  protected readonly primaryVicinity = computed<string>(() =>
+    this.desc.textForLangOrDefault(
+      this.facade.message()?.descs,
+      this.language.selectedLanguage(),
+      'vicinity',
+    ),
   );
 
   protected readonly hasAreas = computed<boolean>(

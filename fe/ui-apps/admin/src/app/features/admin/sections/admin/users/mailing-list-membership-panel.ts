@@ -39,7 +39,9 @@ interface MembershipRow {
             <tr>
               <th class="w-20">{{ 'admin.users.membership.column.member' | transloco }}</th>
               <th>{{ 'admin.users.membership.column.name' | transloco }}</th>
-              <th>{{ 'admin.users.membership.column.description' | transloco }}</th>
+              <th class="max-md:hidden">
+                {{ 'admin.users.membership.column.description' | transloco }}
+              </th>
               <th class="w-28">
                 <span class="sr-only">{{
                   'admin.users.membership.column.actions' | transloco
@@ -64,13 +66,18 @@ interface MembershipRow {
                     role="img"
                   ></span>
                 </td>
-                <td>{{ row.list.name }}</td>
-                <td class="text-fg-muted">{{ row.list.description }}</td>
+                <td class="wrap-anywhere">
+                  {{ row.list.name }}
+                  <!-- On a phone the description stands here, so the button stays on the screen. -->
+                  <div class="text-fg-muted md:hidden">{{ row.list.description }}</div>
+                </td>
+                <td class="text-fg-muted max-md:hidden">{{ row.list.description }}</td>
                 <td class="text-right whitespace-nowrap">
                   <button
                     type="button"
-                    class="btn-secondary"
-                    (click)="toggled.emit({ list: row.list, recipient: !row.selected })"
+                    class="btn-secondary aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
+                    [attr.aria-disabled]="isBusy(row) ? 'true' : null"
+                    (click)="toggle(row)"
                   >
                     {{
                       (row.selected
@@ -95,6 +102,9 @@ export class MailingListMembershipPanel {
   /** The member list-ids — `undefined` while the lookup is still in flight. */
   readonly memberIds = input.required<ReadonlySet<string> | undefined>();
 
+  /** The lists whose change runs: their buttons keep the focus but do nothing. */
+  readonly busyIds = input<ReadonlySet<string>>(new Set());
+
   readonly toggled = output<MembershipToggle>();
 
   /** Defined only once BOTH sources resolved (the two-source race guard). */
@@ -103,4 +113,13 @@ export class MailingListMembershipPanel {
     if (ids === undefined) return undefined;
     return this.lists().map((list) => ({ list, selected: ids.has(list.mailingListId) }));
   });
+
+  protected isBusy(row: MembershipRow): boolean {
+    return this.busyIds().has(row.list.mailingListId);
+  }
+
+  protected toggle(row: MembershipRow): void {
+    if (this.isBusy(row)) return;
+    this.toggled.emit({ list: row.list, recipient: !row.selected });
+  }
 }

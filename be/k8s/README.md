@@ -989,7 +989,7 @@ kubectl delete crd objectstores.barmancloud.cnpg.io
   `secom.settings`. A `-D<settingKey>=<value>` in `app.javaOpts` pins a setting too, and wins
   over `app.settings` (the app reads a system property before an environment variable), but no
   render checks it, and `app.javaOpts` is one string that replaces the chart's default whole: a
-  values file that sets it for a `-D` must repeat `-XX:MaxRAMPercentage=70.0 -XX:+UseG1GC`, or
+  values file that sets it for a `-D` must repeat `-XX:MaxRAMPercentage=50.0 -XX:+UseG1GC`, or
   the JVM sizes its heap and chooses its collector itself. `app.settings` is the supported way. A
   setting whose value is a secret (`pdfEncryptionPassword`, `wmsPassword`) can be pinned neither
   way: the values are no place for a secret, and the chart has no value that passes a Secret's
@@ -1029,7 +1029,10 @@ kubectl delete crd objectstores.barmancloud.cnpg.io
   via `SPRING_CONFIG_ADDITIONAL_LOCATION` (higher precedence than the packaged
   `application.yml`). Sets the datasource (`niord-db`), the OAuth2 resource-server URLs and the
   mail host. The actuator probe
-  groups the probes use ship in the image (`config/niord-core-defaults.yml`).
+  groups the probes use ship in the image (`config/niord-core-defaults.yml`). A property the
+  chart has no value for goes in `app.javaOpts` as a `-D`, for example
+  `-Dspring.mvc.async.request-timeout=3m`, the time a signed-in user's PDF or an export may take
+  (five minutes by default, as long as the chart's proxy waits).
 - **The mail relay** — locally and on the stagings the app sends to MailHog, which wants no
   login and no TLS. An environment on a relay that asks for them seals a Secret with the keys
   `username` and `password` beside its values and sets, with `mailhog.enabled: false`:
@@ -1089,8 +1092,8 @@ kubectl delete crd objectstores.barmancloud.cnpg.io
 | `postgres.cnpg.backup.endpointURL`, `.s3AddressingStyle` | `""`, `path` | The store's address, and how a request names the bucket: `path`, `virtual` or `auto`. |
 | `postgres.cnpg.backup.retentionPolicy`, `.schedule` | `3m`, `0 0 2 * * 0` | How long full copies and WAL files are kept (a number and `d`, `w` or `m`), and when a full copy is taken: a cron expression of six fields, the seconds first, in UTC. Five fields fail the render. |
 | `app.persistence` / `postgres.persistence` | `enabled: true` | PVCs for NIORD_HOME and the DB. The repository files (attachments, publication files, the archive) are rows of the DB; NIORD_HOME is a cache (thumbnails and map images under `cache/`, the map tile cache of at most 200 MB, the AtoN tiles, the Lucene index) and the batch jobs' files, and nothing on it is backed up. |
-| `app.javaOpts` | `-XX:MaxRAMPercentage=70.0 -XX:+UseG1GC` | Handed to the JVM as `JAVA_TOOL_OPTIONS`. One string that replaces the default whole, so a value that adds a flag repeats the two above. A `-D<settingKey>=<value>` here pins a setting ahead of `app.settings` and the stored row; pin settings with `app.settings` instead (see "Pinned settings"). Add the `-Dhttps.proxyHost`/`-Dhttps.proxyPort`/`-Dhttp.nonProxyHosts` flags when the tile host is reached through a proxy. The pod's JVM runs in UTC (`TZ=UTC`, set by the image and the chart, not by this value, so a value that replaces it keeps UTC); do not add `-Duser.timezone`. |
-| `app.resources.limits.memory` | `2Gi` | Heap is `MaxRAMPercentage=70`. |
+| `app.javaOpts` | `-XX:MaxRAMPercentage=50.0 -XX:+UseG1GC` | Handed to the JVM as `JAVA_TOOL_OPTIONS`. One string that replaces the default whole, so a value that adds a flag repeats the two above. A `-D<settingKey>=<value>` here pins a setting ahead of `app.settings` and the stored row; pin settings with `app.settings` instead (see "Pinned settings"). Add the `-Dhttps.proxyHost`/`-Dhttps.proxyPort`/`-Dhttp.nonProxyHosts` flags when the tile host is reached through a proxy. The pod's JVM runs in UTC (`TZ=UTC`, set by the image and the chart, not by this value, so a value that replaces it keeps UTC); do not add `-Duser.timezone`. |
+| `app.resources.limits.memory` | `2Gi` | The Java heap may take half of it (`MaxRAMPercentage=50` in `app.javaOpts`). The rest of the process needs up to about 800 MB beside the heap: with a larger share the two can pass the limit together, and the container is killed for everybody. With half, a rare overload (several very large issue previews at once, for example) fails that work with an error, and perhaps other requests of that moment, and the application goes on. |
 | `app.settings` | `{}` | Settings of the Settings page this environment pins, as environment variables named like the key (`baseUri`, `mode`, `mailValidRecipients`, `mailSender`); a pinned value wins over the stored row. An empty value is not rendered. Never a secret: the render refuses a key that names a password, secret or token. See "Pinned settings" above. |
 | `app.settings.mode` | none (required) | The deployment's mode, in every release that renders the app; the render fails without it. `production` for the production environment, e.g. `test` or `staging` otherwise: anything but `production` labels what the backend sends to the public as test data. Overrides the stored row, which a database copied from production carries. See "The mode" above. |
 | `app.oidc.allowedClients` | `""` | The Keycloak clients whose tokens the API accepts (the token's `azp` claim); any other client's token is answered 401. `""` = the application default, `niord-web` and the base client `niord-client-master`. A value replaces the default, so it names `niord-web` too, e.g. `niord-web,niord-client-master,<script-client>` for a script with a client of its own. Rendered as `niord.oidc.allowed-clients`. |

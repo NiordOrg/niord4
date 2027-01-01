@@ -1,5 +1,7 @@
-import { Component, computed, inject, linkedSignal, ResourceStatus, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal, ResourceStatus } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { httpResource } from '@angular/common/http';
+import { ActivatedRoute, Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { PublicationListComponent } from './components/publication-list/publication-list.component';
 import { PublicationService } from '../../core/services/publication.service';
@@ -14,8 +16,23 @@ import {
 } from '../../core/models/publication.util';
 import { AppTab, AppTabList, AppTabPanel, AppTabs } from '../../shared/components/tabs/tabs';
 import { Icon } from '../../shared/icons/icon';
+import { restoreScrollWhenSettled } from '../../shared/utils/restore-scroll';
 import { settledValue } from '../../shared/utils/settled-value';
 import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-date';
+
+/** A day an address names, or '' for one that is no day of the calendar. */
+function addressDay(value: string | null): string {
+  return value && startOfZonedDayMs(value, 'UTC') !== undefined ? value : '';
+}
+
+/**
+ * What a date the reader chose changes in the address: a day is written and a cleared date is
+ * taken out. A year half typed, 0002 on its way to 2024, is no day an address can name, and
+ * changes nothing: written, it would be read back as no date and empty the field being typed in.
+ */
+function addressChange(name: 'from' | 'to', day: string): Record<string, string | null> {
+  return day && !addressDay(day) ? {} : { [name]: day || null };
+}
 
 @Component({
   selector: 'app-publications',
@@ -31,9 +48,16 @@ import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-dat
   template: `
     <div class="publication-list">
       <app-tabs>
+        <!-- The two names wrap where the row is too narrow for them: on a phone a long one is
+             wider than the screen, and the strip, which pans without a scroll bar, would cut it
+             off and push the other tab out of sight. -->
         <app-tab-list class="mb-0" [value]="activeTab()" (valueChange)="selectTab($event)">
-          <app-tab value="active">{{ 'ACTIVE_PUBLICATIONS' | transloco }}</app-tab>
-          <app-tab value="historical">{{ 'HISTORICAL_PUBLICATIONS' | transloco }}</app-tab>
+          <app-tab value="active" class="whitespace-normal">{{
+            'ACTIVE_PUBLICATIONS' | transloco
+          }}</app-tab>
+          <app-tab value="historical" class="whitespace-normal">{{
+            'HISTORICAL_PUBLICATIONS' | transloco
+          }}</app-tab>
         </app-tab-list>
 
         <app-tab-panel value="active">
@@ -46,6 +70,13 @@ import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-dat
                   <app-icon name="lucideTriangleAlert" class="message-icon" />
                   {{ 'PUBLICATIONS_LOAD_FAILED' | transloco }}
                 </p>
+              }
+            </div>
+            <!-- Said in words, in a live region there from the start: an empty box cannot be told
+                 from a page that did not work. -->
+            <div role="status">
+              @if (activeEmpty()) {
+                <p class="py-5 text-center text-fg-muted">{{ 'PUBLICATIONS_NONE' | transloco }}</p>
               }
             </div>
             <app-publication-list [rows]="activeRows()" />
@@ -68,7 +99,7 @@ import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-dat
                   type="date"
                   class="text-input w-40"
                   [value]="startDate()"
-                  (change)="startDate.set(dateValue($event))"
+                  (change)="setDateRange(dateValue($event), endDate())"
                 />
               </span>
 
@@ -82,7 +113,7 @@ import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-dat
                   class="text-input w-40"
                   [min]="startDate()"
                   [value]="endDate()"
-                  (change)="endDate.set(dateValue($event))"
+                  (change)="setDateRange(startDate(), dateValue($event))"
                 />
               </span>
 
@@ -107,6 +138,13 @@ import { endOfZonedDayMs, startOfZonedDayMs } from '../../shared/utils/zoned-dat
                 </p>
               }
             </div>
+            <!-- Said in words, in a live region there from the start: an empty box cannot be told
+                 from a page that did not work. -->
+            <div role="status">
+              @if (historicalEmpty()) {
+                <p class="py-5 text-center text-fg-muted">{{ 'PUBLICATIONS_NONE' | transloco }}</p>
+              }
+            </div>
             <app-publication-list [rows]="historicalRows()" />
           </div>
         </app-tab-panel>
@@ -120,14 +158,34 @@ export class PublicationsComponent {
   private readonly timeZone = inject(AppConfigService).timeZone;
   private readonly dateFormat = inject(DateFormatService);
 
-  readonly activeTab = signal('active');
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly query = toSignal(this.route.queryParamMap, { requireSync: true });
+
+  // The tab and the period, as the address names them: `?tab=historical&from=…&to=…`. This page
+  // is gone while the reader browses a publication, so what they chose is kept in the address,
+  // where Back finds it. Each signal is set at once by the reader's choice, which `remember` then
+  // writes, and is read again when the address itself moves.
+  private readonly addressTab = computed(() =>
+    this.query().get('tab') === 'historical' ? 'historical' : 'active',
+  );
+  private readonly addressFrom = computed(() => addressDay(this.query().get('from')));
+  private readonly addressTo = computed(() => addressDay(this.query().get('to')));
+
+  readonly activeTab = linkedSignal<string>(() => this.addressTab());
   /** Both hold what a native date input produces: '' or 'YYYY-MM-DD'. */
-  readonly startDate = signal('');
-  readonly endDate = signal('');
+  readonly startDate = linkedSignal(() => this.addressFrom());
+  readonly endDate = linkedSignal(() => this.addressTo());
 
   readonly ranges: { name: string; start: string; end: string }[];
 
   constructor() {
+    // Both lists are read afresh when the reader comes back, so the place Back returns them to
+    // exists only once they have arrived. A list that is not asked for is not waited for.
+    restoreScrollWhenSettled(
+      () => !this.activeResource.isLoading() && !this.historicalResource.isLoading(),
+    );
+
     const currentYear = this.dateFormat.currentYear();
     this.ranges = Array.from({ length: 5 }, (_, i) => {
       const year = currentYear - i;
@@ -164,6 +222,11 @@ export class PublicationsComponent {
    * notice says so — that needs wording the site owner has not been asked for — and swapping the
    * two would answer a question the reader did not ask; the To input's calendar starts at the
    * From day, so only a day typed by hand gets here.
+   *
+   * A range is read up to this moment and no further. The search answers with every publication
+   * that is public at some time in the range, so one asked to the end of this year also lists
+   * those published already whose public period is still to come, and those are not historical. A
+   * range that has not begun has nothing to list, and stays idle: `historicalEmpty` says so.
    */
   private readonly historicalResource = httpResource<Publication[]>(
     () => {
@@ -172,7 +235,8 @@ export class PublicationsComponent {
       if (!start || !end) return undefined;
       const timeZone = this.timeZone();
       const from = startOfZonedDayMs(start, timeZone);
-      const to = endOfZonedDayMs(end, timeZone);
+      const lastDayEnds = endOfZonedDayMs(end, timeZone);
+      const to = lastDayEnds === undefined ? undefined : Math.min(lastDayEnds, Date.now());
       if (from !== undefined && to !== undefined && from > to) return undefined;
       return {
         url: '/rest/public/v1/publications',
@@ -198,6 +262,28 @@ export class PublicationsComponent {
 
   readonly activeFailed = computed(() => this.activeResource.status() === 'error');
   readonly historicalFailed = computed(() => this.historicalResource.status() === 'error');
+
+  /** Two days in order, the first of them still to come: nothing is read for them. */
+  private readonly rangeNotBegun = computed(() => {
+    const from = startOfZonedDayMs(this.startDate(), this.timeZone());
+    const to = endOfZonedDayMs(this.endDate(), this.timeZone());
+    return from !== undefined && to !== undefined && from <= to && from > Date.now();
+  });
+
+  /**
+   * The read answered and there is nothing to list, or the range has not begun and has nothing to
+   * list yet. A read on its way and a range not yet chosen have no answer, and a failed read has a
+   * line of its own.
+   */
+  readonly activeEmpty = computed(
+    () => this.activeResource.status() === 'resolved' && this.activePublications().length === 0,
+  );
+  readonly historicalEmpty = computed(
+    () =>
+      this.rangeNotBegun() ||
+      (this.historicalResource.status() === 'resolved' &&
+        this.historicalPublications().length === 0),
+  );
 
   /**
    * The range whose rows the historical table shows: the one its last settled read was for.
@@ -241,7 +327,9 @@ export class PublicationsComponent {
 
   /** The tab set holds no value until aria has resolved one, which the two tabs always do. */
   selectTab(value: string | undefined): void {
-    if (value) this.activeTab.set(value);
+    if (!value || value === this.activeTab()) return;
+    this.activeTab.set(value);
+    this.remember();
   }
 
   /** A date input reports '' when it is cleared and 'YYYY-MM-DD' otherwise. */
@@ -257,5 +345,24 @@ export class PublicationsComponent {
   setDateRange(start: string, end: string): void {
     this.startDate.set(start);
     this.endDate.set(end);
+    this.remember();
+  }
+
+  /**
+   * Writes the tab and the period into the address, in place of what it said: choosing them is no
+   * step of its own for Back, and moves nothing on the page. What the page opens on is left out.
+   */
+  private remember(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        tab: this.activeTab() === 'active' ? null : this.activeTab(),
+        ...addressChange('from', this.startDate()),
+        ...addressChange('to', this.endDate()),
+      },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+      scroll: 'manual',
+    });
   }
 }

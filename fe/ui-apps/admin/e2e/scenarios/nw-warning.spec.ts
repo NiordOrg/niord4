@@ -18,7 +18,6 @@ import {
   pointsOf,
 } from './support/compare';
 import { annotate, describeScenario, scenarioEnv } from './support/env';
-import { knownFault } from './support/known-fault';
 import { waitForMails, type Mail } from './support/mailhog';
 import { keepOffline } from './support/offline';
 import { pdfText } from './support/pdf-text';
@@ -758,15 +757,10 @@ describeScenario('a navigational warning from a template to its cancellation', (
         withoutTestDataLabel(english(published.descs, 'title')),
         english(cancellation.descs, 'title'),
       );
-      await knownFault(
-        'MSG6',
-        "a cancellation warning's reference names the cancelled warning by its uid",
-        () =>
-          expect(
-            published.references?.map((reference) => reference.messageId),
-            `the reference names ${shortId}`,
-          ).toEqual([shortId]),
-      );
+      expect(
+        published.references?.map((reference) => [reference.messageId, reference.shortId]),
+        `the reference leads to the cancelled warning and shows ${shortId}`,
+      ).toEqual([[messageId, shortId]]);
     });
 
     // What a duty officer and a mariner see of the cancellation warning: its own Status page, its

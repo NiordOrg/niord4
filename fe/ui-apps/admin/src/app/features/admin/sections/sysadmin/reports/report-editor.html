@@ -4,6 +4,7 @@
   [header]="headerKey()"
   size="wide"
   [dirty]="changed()"
+  [saving]="saving()"
   (closed)="closed.emit()"
 >
   @if (model()) {
@@ -66,8 +67,8 @@
           [rows]="8"
           [ariaLabel]="'admin.reports.field.properties' | transloco"
         />
-        @if (propertiesInvalid()) {
-          <span class="text-xs text-danger">{{ 'admin.reports.field.jsonError' | transloco }}</span>
+        @if (propertiesError(); as error) {
+          <span class="text-xs text-danger">{{ error | transloco }}</span>
         }
       </div>
 
@@ -81,8 +82,8 @@
           [rows]="8"
           [ariaLabel]="'admin.reports.field.params' | transloco"
         />
-        @if (paramsInvalid()) {
-          <span class="text-xs text-danger">{{ 'admin.reports.field.jsonError' | transloco }}</span>
+        @if (paramsError(); as error) {
+          <span class="text-xs text-danger">{{ error | transloco }}</span>
         }
       </div>
 

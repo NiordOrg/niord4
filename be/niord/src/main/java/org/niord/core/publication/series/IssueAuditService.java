@@ -18,6 +18,10 @@ package org.niord.core.publication.series;
 
 import org.springframework.stereotype.Service;
 import jakarta.inject.Inject;
+import org.niord.core.message.MessageVisibility;
+import org.niord.core.publication.MessageNaming;
+import org.niord.core.publication.NamedMessageVo;
+import org.niord.core.publication.series.vo.IssueAuditEntryVo;
 import org.niord.core.service.BaseService;
 import org.niord.core.user.User;
 import org.slf4j.Logger;
@@ -26,6 +30,7 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,6 +54,12 @@ import java.util.Set;
 public class IssueAuditService extends BaseService {
 
     private static final Logger log = LoggerFactory.getLogger(IssueAuditService.class);
+
+    @Inject
+    MessageNaming naming;
+
+    @Inject
+    MessageVisibility messageVisibility;
 
     // ------------------------------------------------------------------ writes
 
@@ -213,6 +224,7 @@ public class IssueAuditService extends BaseService {
      * Not {@link #override}: that is the curation shape, and a language stored
      * under a message-id key is a record a later reader misreads.
      *
+     * @param actor          who did it, or null for the system
      * @param size           the bytes written, or null when none were (a clear)
      * @param hash           "sha256:" and the hex digest of those bytes, or null
      * @param replacedSource the source of the file a replacement overwrote, or null
@@ -231,20 +243,20 @@ public class IssueAuditService extends BaseService {
         if (replacedSource != null) {
             detail.put("replacedSource", replacedSource.name());
         }
-        return write(issue, action, ActorKind.USER, actor, fileName, detail);
+        return write(issue, action, actor == null ? ActorKind.SYSTEM : ActorKind.USER, actor, fileName, detail);
     }
 
     /**
-     * A link set or cleared on one language: the language and the link (null when
-     * cleared). The link is also the entry's reason, the line the history panel
-     * prints.
+     * A link set or cleared on one language: the language and the link, which for a
+     * clear is the address that was removed. The link is also the entry's reason,
+     * the line the history panel prints. No actor is the system.
      */
     public IssueAuditEntry linkEvent(PublicationIssue issue, User actor, AuditAction action, String lang,
                                      String link) {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("lang", lang);
         detail.put("link", link);
-        return write(issue, action, ActorKind.USER, actor, link, detail);
+        return write(issue, action, actor == null ? ActorKind.SYSTEM : ActorKind.USER, actor, link, detail);
     }
 
     /** A curation event: the message an override names, and the editor's reason. */
@@ -361,6 +373,39 @@ public class IssueAuditService extends BaseService {
                                 + "ORDER BY a.created DESC, a.id DESC",
                         IssueAuditEntry.class)
                 .setParameter("i", issue).getResultList();
+    }
+
+    /**
+     * The same history as a screen shows it, with the message of each curation line named.
+     *
+     * A message is named by its number and title to a reader who may read it ({@link MessageVisibility}). For any
+     * other reader the line keeps the uid it records, and both names are null, as for a message that is gone.
+     *
+     * @param lang the language the messages are titled in, as everywhere else on the screen
+     */
+    public List<IssueAuditEntryVo> trailOf(PublicationIssue issue, String lang) {
+        List<IssueAuditEntryVo> trail = forIssue(issue).stream().map(IssueAuditEntry::toVo).toList();
+        Set<String> uids = new LinkedHashSet<>();
+        for (IssueAuditEntryVo line : trail) {
+            if (messageUidOf(line) != null) {
+                uids.add(messageUidOf(line));
+            }
+        }
+        Map<String, NamedMessageVo> named = new LinkedHashMap<>();
+        for (String uid : uids) {
+            named.put(uid, new NamedMessageVo(uid, null, null));
+        }
+        uids.retainAll(messageVisibility.readableUids(uids));
+        for (NamedMessageVo message : naming.namedList(uids, lang)) {
+            named.put(message.messageUid(), message);
+        }
+        trail.forEach(line -> line.setMessage(named.get(messageUidOf(line))));
+        return trail;
+    }
+
+    private static String messageUidOf(IssueAuditEntryVo line) {
+        return line.getDetail() instanceof Map<?, ?> detail && detail.get("messageUid") instanceof String uid
+                ? uid : null;
     }
 
     /**

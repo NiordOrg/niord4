@@ -119,7 +119,7 @@ describe('MessagePrintService', () => {
       expect(req.request.context.get(TICKETED_REQUEST)).toBe(true);
       expect(req.request.cache).toBe('no-store');
       req.flush(pdf(), {
-        headers: { 'Content-Disposition': 'attachment; filename="messages.pdf"' },
+        headers: { 'Content-Disposition': 'inline; filename="messages.pdf"' },
       });
 
       expect(save).toHaveBeenCalledTimes(1);
@@ -133,7 +133,7 @@ describe('MessagePrintService', () => {
       const named = setup({ dialogResult: printRequest() });
       named.service.printList({ totalMessageNo: 1, filterParams: '' }).subscribe();
       named.pdfRequest().flush(pdf(), {
-        headers: { 'Content-Disposition': 'attachment; filename="Notices%20to%20Mariners.pdf"' },
+        headers: { 'Content-Disposition': 'inline; filename="Notices%20to%20Mariners.pdf"' },
       });
       expect(named.save.mock.calls[0][1]).toBe('Notices to Mariners.pdf');
 
@@ -220,7 +220,35 @@ describe('MessagePrintService', () => {
       expect(createTempMessageTag).toHaveBeenCalledWith(['m1', 'm2']);
       const req = pdfRequest();
       expect(req.request.url).toContain('tag=temp-1');
-      expect(req.request.url).toContain('&status=PUBLISHED');
+      req.flush(pdf());
+    });
+
+    // The backend applies the filter beside the tag, so a selection made under another filter
+    // would print without the messages the filter in force does not find.
+    it('prints the selection whatever the filter in force, in the order of the list', () => {
+      const { service, pdfRequest } = setup({ dialogResult: printRequest() });
+      service
+        .printSelection(['m1'], 'query=beacon&sortBy=ID&sortOrder=DESC&status=DRAFT&tag=other')
+        .subscribe();
+
+      const req = pdfRequest();
+      const params = new URLSearchParams(req.request.url.split('?')[1]);
+      expect(params.getAll('tag')).toEqual(['temp-1']);
+      expect(params.has('status')).toBe(false);
+      expect(params.has('query')).toBe(false);
+      expect(params.get('sortBy')).toBe('ID');
+      expect(params.get('sortOrder')).toBe('DESC');
+      req.flush(pdf());
+    });
+
+    // A search that names no kind finds the ordinary messages only.
+    it('prints a selected cancellation warning along with the ordinary messages', () => {
+      const { service, pdfRequest } = setup({ dialogResult: printRequest() });
+      service.printSelection(['warning', 'cancellation'], '').subscribe();
+
+      const req = pdfRequest();
+      const params = new URLSearchParams(req.request.url.split('?')[1]);
+      expect(params.getAll('kind')).toEqual(['WARNING', 'CANCELLATION']);
       req.flush(pdf());
     });
 

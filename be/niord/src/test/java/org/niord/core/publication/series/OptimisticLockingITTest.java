@@ -34,8 +34,8 @@ import org.niord.model.message.MainType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
 import org.niord.test.ITTest;
+import org.niord.test.PdfFixtures;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -356,7 +356,7 @@ public class OptimisticLockingITTest extends ITTest {
         em.flush();
         int before = issue.getVersion();
 
-        files.upload(issue, "da", "first.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
         em.flush();
 
         assertBumpedAndRefusesTheOlderForm(issue, before, "an upload");
@@ -367,11 +367,11 @@ public class OptimisticLockingITTest extends ITTest {
     @Transactional
     public void aReplacementBumpsTheIssueRevision() {
         PublicationIssue issue = openIssue(series());
-        files.upload(issue, "da", "first.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
         em.flush();
         int before = issue.getVersion();
 
-        files.upload(issue, "da", "first.pdf", "corrected".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("corrected"), user());
         em.flush();
 
         assertBumpedAndRefusesTheOlderForm(issue, before, "a replacement");
@@ -382,7 +382,7 @@ public class OptimisticLockingITTest extends ITTest {
     @Transactional
     public void clearingAFileBumpsTheIssueRevision() {
         PublicationIssue issue = openIssue(series());
-        files.upload(issue, "da", "first.pdf", "original".getBytes(StandardCharsets.UTF_8), user());
+        files.upload(issue, "da", "first.pdf", PdfFixtures.bytesWithHeader("original"), user());
         em.flush();
         int before = issue.getVersion();
 

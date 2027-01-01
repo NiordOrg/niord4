@@ -32,7 +32,12 @@ class StubCopyDialog {}
 @Component({ selector: 'app-message-print-dialog', template: '' })
 class StubPrintDialog {}
 
-function setup(opts?: { unsaved?: boolean; commentDraft?: boolean; message?: Message }) {
+function setup(opts?: {
+  unsaved?: boolean;
+  uploading?: boolean;
+  commentDraft?: boolean;
+  message?: Message;
+}) {
   const resetWorkingState = vi.fn();
   const clearComposeDraft = vi.fn();
   const startMailNotice = vi.fn();
@@ -45,6 +50,7 @@ function setup(opts?: { unsaved?: boolean; commentDraft?: boolean; message?: Mes
         provide: EditorFacade,
         useValue: {
           hasUnsavedChanges: () => opts?.unsaved ?? false,
+          uploading: () => opts?.uploading ?? false,
           resetWorkingState,
           message: signal<Message | undefined>(opts?.message),
         },
@@ -113,9 +119,25 @@ describe('EditorShell', () => {
     const banner = host.querySelector('[data-testid="cancellation-warning-banner"]');
     expect(banner).not.toBeNull();
     expect(banner!.getAttribute('role')).toBe('note');
-    expect(banner!.textContent).toContain('editor.cancellationWarning.banner');
+    expect(banner!.textContent).toContain('editor.cancellationWarning.about');
+    expect(banner!.textContent).toContain('editor.cancellationWarning.cancelToRetire');
     fixture.destroy();
   });
+
+  it.each<'CANCELLED' | 'EXPIRED'>(['CANCELLED', 'EXPIRED'])(
+    'does not tell to cancel a cancellation warning that is %s',
+    (status) => {
+      const { fixture } = setup({
+        message: { id: 'm-1', status, mainType: 'NW', kind: 'CANCELLATION' },
+      });
+      const banner = (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="cancellation-warning-banner"]',
+      );
+      expect(banner!.textContent).toContain('editor.cancellationWarning.about');
+      expect(banner!.textContent).not.toContain('cancelToRetire');
+      fixture.destroy();
+    },
+  );
 
   it.each<[string, Message | undefined]>([
     ['a warning', { id: 'm-1', status: 'PUBLISHED', kind: 'WARNING' }],
@@ -156,6 +178,11 @@ describe('EditorShell', () => {
     const { fixture } = setup({ unsaved: true });
     expect(unloadIsHeld()).toBe(true);
     fixture.destroy();
+  });
+
+  it('asks the browser before a reload while a file uploads', () => {
+    setup({ uploading: true });
+    expect(unloadIsHeld()).toBe(true);
   });
 
   it('lets a reload go without asking when nothing is unsaved and no comment is typed', () => {

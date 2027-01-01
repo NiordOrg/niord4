@@ -45,8 +45,9 @@ laptop touchpads a tap is ignored while a key is held down; a mouse click always
 ==== A red bar marks an overdue follow-up date
 
 A message whose follow-up date has passed has a red bar along the left edge of its row in the
-_Table_, _Details_ and _Selection_ views. Point at the row to read _Requires attention (e.g.
-expired/overdue warning)_. The rest of the row keeps its usual colours.
+_Table_ and _Details_ views. Point at the row to read _Requires attention (e.g.
+expired/overdue warning)_. The rest of the row keeps its usual colours. A selected row shows its
+selection colour instead, so the _Selection_ view, where every row is selected, has no red bar.
 
 [#editors-message-details]
 ==== Message details open as a panel on the right
@@ -67,7 +68,8 @@ The old _Message Tag_ dialog has been split in two. Adding messages to a tag, re
 choosing tags in the filter now happen in a small picker that opens where you click, with chips
 for private, domain and public tags. Creating, editing and deleting tags happens in _Manage tags…_,
 which you open from the _Actions_ menu of the _Messages_ page. A tag's name cannot be changed once
-it is created, and only an administrator can unlock a locked tag. See
+it is created. You can unlock your own private tags; only an administrator can unlock a locked domain
+or public tag. See
 link:../editor-manual/manual.html#message-tags[Message Tags] in the editor manual.
 
 [#editors-actions-menu]
@@ -209,7 +211,7 @@ change before that issue is published.
 ==== New drawing tools, Undo and Redo
 
 The position editor opens in a large window over the editor. Its tools are now _Point_, _Line_,
-_Area_, _Box_, _Select_, _Delete_ and _Measure_, and it has _Undo_ and _Redo_. Its _Actions_ menu
+_Area_, _Select_, _Delete_ and _Measure_, and it has _Undo_ and _Redo_. Its _Actions_ menu
 offers _Merge geometries_, _Split geometries_ and _Convert_ to a line, an area or points. See
 link:../editor-manual/manual.html#position-editor[Position Editor] in the editor manual.
 

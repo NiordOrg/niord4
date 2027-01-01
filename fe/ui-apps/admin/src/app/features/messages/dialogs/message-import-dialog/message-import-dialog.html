@@ -190,6 +190,7 @@
         [formField]="form.tagId"
         [placeholder]="'messages.import.tag' | transloco"
         [ariaLabel]="'messages.import.tag' | transloco"
+        [changesTag]="true"
       />
     </div>
 
@@ -203,9 +204,11 @@
           readonly
           [value]="result"
         ></textarea>
-        <a [routerLink]="jobLink" class="text-sm font-medium text-primary hover:underline">
-          {{ 'messages.import.viewBatchJob' | transloco }}
-        </a>
+        @if (jobStarted() && canOpenJob()) {
+          <a [routerLink]="jobLink" class="text-sm font-medium text-primary hover:underline">
+            {{ 'messages.import.viewBatchJob' | transloco }}
+          </a>
+        }
       </div>
     }
   </form>

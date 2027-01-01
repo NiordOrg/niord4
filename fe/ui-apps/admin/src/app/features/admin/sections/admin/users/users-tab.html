@@ -78,9 +78,11 @@
               }
             </td>
             <td class="text-right whitespace-nowrap">
+              <!-- Enabled for the focus the closing drawer gives back; the click itself waits. -->
               <button
                 type="button"
-                class="icon-button text-xs"
+                class="icon-button text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+                [attr.aria-disabled]="waitsForSave(user) ? 'true' : null"
                 [attr.aria-label]="'admin.users.editUser' | transloco"
                 (click)="editUser(user)"
               >
@@ -114,6 +116,7 @@
   [model]="editorModel()"
   [groups]="facade.groups()"
   [mailingLists]="facade.mailingLists()"
-  (saved)="onEditorSaved()"
+  (saved)="onEditorSaved($event)"
+  (savedInPart)="facade.loadUsers()"
   (closed)="editorModel.set(undefined)"
 />

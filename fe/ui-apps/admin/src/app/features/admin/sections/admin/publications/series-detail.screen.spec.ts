@@ -290,6 +290,52 @@ describe('SeriesDetail — a series that cannot be read', () => {
 });
 
 /**
+ * Why no period is reported missing, in words that are true of the series.
+ *
+ * A series with no fixed frequency can hold many issues, so it is not a one-off,
+ * and the sentence for it is its own.
+ */
+describe('SeriesDetail — a series whose periods are not checked', () => {
+  afterEach(() => {
+    facade.gapDetection.set({ enabled: true, reasonCode: 'CADENCED_SERIES', reason: '' });
+    resetFacade();
+  });
+
+  it('words one missing period and several in their own number', async () => {
+    facade.gapCount.set(1);
+    const fixture = setup();
+    await fixture.whenStable();
+    expect(element(fixture).textContent).toContain('admin.publications.detail.gaps.foundOne');
+
+    facade.gapCount.set(2);
+    await fixture.whenStable();
+    expect(element(fixture).textContent).toContain('admin.publications.detail.gaps.found');
+    expect(element(fixture).textContent).not.toContain('admin.publications.detail.gaps.foundOne');
+    facade.gapCount.set(0);
+  });
+
+  it('says a series with no fixed frequency has no periods, and does not call it a one-off', async () => {
+    facade.gapDetection.set({ enabled: false, reasonCode: 'NO_CADENCE', reason: '' });
+    const fixture = setup();
+    await fixture.whenStable();
+
+    expect(element(fixture).textContent).toContain(
+      'admin.publications.gapReason.NO_FIXED_FREQUENCY',
+    );
+  });
+
+  it('keeps the other reasons under their own codes', async () => {
+    facade.gapDetection.set({ enabled: false, reasonCode: 'SERIES_NOT_ACTIVE', reason: '' });
+    const fixture = setup();
+    await fixture.whenStable();
+
+    expect(element(fixture).textContent).toContain(
+      'admin.publications.gapReason.SERIES_NOT_ACTIVE',
+    );
+  });
+});
+
+/**
  * The header cluster: which series, and what the public site is serving from it.
  *
  * One header per level. The list above renders its own title; this one names the

@@ -527,7 +527,9 @@ describeScenario('a weekly publication from its series to an amended issue', () 
       await expect(detail.locator(':scope > header .status-badge').first()).toHaveText(
         /^\s*open\s*$/i,
       );
-      await expect(detail.getByTestId('issue-facts')).toContainText('Nominal, from the cadence');
+      await expect(detail.getByTestId('issue-facts')).toContainText(
+        "Nominal, from the publication's schedule",
+      );
 
       const members = await expectMembersMatchApi(detail, api, 'open issue');
       expect(members, `the issue holds the run's notice ${shortId}`).toContain(shortId);

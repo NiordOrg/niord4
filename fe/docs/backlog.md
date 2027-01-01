@@ -146,19 +146,9 @@ Background: [`niord-info-integration-plan.md`](niord-info-integration-plan.md).
   sideways by the scrollbar's width when the list arrives and grows past one screen. Not observed on the
   platforms checked so far. A gutter kept to the list views, not the whole page, would close it without
   touching the map.
-- **The Downloads page's tabs overflow on a phone.** At 390 px "Historical NtM and Publications" runs past
-  the right edge and is cut ("Historical NtM and Pub"); the strip neither wraps nor shows that it scrolls.
 - **The map view's panel of messages without a position is translucent.** Over the map its background lets
   the terrain and the place names show through behind the titles, and a title that wraps continues under the
   id chip rather than in line with the title's first line. An opaque background and a hanging indent close it.
-- **The map tooltip's id badge breaks at its hyphens.** Each row of the map's hover tooltip is a flex row of the id
-  badge and the title inside a box at most `max-w-xs` wide
-  (`ui-apps/info/src/app/features/messages/components/map-layers/message-map-tooltip.ts` 37-49). The badge may
-  shrink and its pill (`.status-badge.mono-id`, `styles/components-core.css` 111-136) does not forbid wrapping, so
-  whenever a title fills its line the id breaks at its hyphens and stands on two or three lines ("NW-" / "319-" /
-  "26"). `shrink-0` on the badge in the tooltip, or `white-space: nowrap` on the id pill, closes it. Found by the
-  user guides' picture review (2026-11-12, `public-site/PublicSiteMapTooltip.png`, which now points at a lone
-  message for it).
 - **A lone divider is left when the filter bar wraps on a phone.** The dotted dividers between the filter
   bar's groups are flex items of the same wrapping row as the buttons
   (`ui-apps/info/src/app/features/messages/components/message-filter/message-filter.component.ts` 46-49, 61-64 and
@@ -314,15 +304,6 @@ Background: [`country-deployments.md`](country-deployments.md).
 
 Background: [`features/messages.md`](features/messages.md).
 
-- **The tag dialog offers changes the backend refuses.** Unlock, edit, delete, and adding or removing
-  messages are offered on a PUBLIC tag that belongs to another domain; the backend refuses each of them from
-  any domain but the tag's own with 403, and the user sees a generic error. Hiding or disabling them needs the
-  tag's domain, which `MessageTagVo` does not carry.
-- **A toast raised while a dialog is open is drawn partly under the dialog.** Seen on 2026-11-16 in the bulk status
-  dialog: when the backend refuses a row, the toast "No status was changed ..." sits half behind the dialog's modal
-  layer. Nothing is lost there, because the refused row carries its reason, but any toast shown while a dialog stays
-  open is covered the same way. Needed: the toast layer above the shared dialog's modal layer (or in the browser's
-  top layer).
 - No image or video in the attachment surfaces binds an `(error)` handler: a deleted or unreadable file renders as
   a broken image, in the thumbnail strip, the inline rendering and the preview dialog alike.
 - The preview dialog opens with an empty frame and no loading feedback, and a non-previewable file shows neither
@@ -355,14 +336,6 @@ Background: [`features/messages.md`](features/messages.md).
   characters pushes the bin half out of the menu. Truncating the name (with its full text as the title) keeps
   the bin whole. Seen in the user guides' rig (2026-11-12, `editor-manual/MessageFiltering.png`, whose example
   filter got a shorter name for it).
-- **The import dialogs' _View batch job_ link opens a page an administrator is refused.** The message import
-  (`features/messages/dialogs/message-import-dialog/message-import-dialog.ts` 16, offered to admin and sysadmin)
-  and the publication series import of Admin > Publications (`publications-page.html` 699) link to
-  `/sysadmin/batch/…`, and the whole Sysadmin area admits the `sysadmin` role only
-  (`ui-apps/admin/src/app/core/auth/area-roles.ts` 18): an administrator who follows the link is told
-  _Access denied._ and sent to the home page. Showing the link to system administrators only, or a job status
-  the dialog shows itself, closes it. The editor manual (`guides/editor-manual/03-Messages.adoc`, _Import Action_)
-  describes it as it is; change it with the fix. Found by the user guides' check (2026-11-11), read in the code.
 - **Two lookups send `geometry=false` to handlers that do not read it.** `charts-api.service.ts` 42-61 and
   `areas-api.service.ts` 56-67 (`features/messages/services/api/`) send `geometry`, but `ChartRestService`'s
   `searchCharts` (83-90) and `/charts/search/{ids}` read no such parameter and map with `DataFilter.ALL`, and
@@ -373,14 +346,6 @@ Background: [`features/messages.md`](features/messages.md).
   backend's handlers); Low. Left by the error hunt's fix stage (2026-11-13): no result changes and nothing wrong is
   shown, and the useful fix is in the backend handlers, which is performance work rather than a fault; recommended
   as a follow-up when the chart and area lookups are next touched.
-- **The tag manager offers nothing to the owner of a locked private tag.** The tag manager
-  (`message-tags-dialog`) offers no edit, duplicate or delete for a locked tag, and offers Unlock, which calls the
-  admin-only `/unlock-tag`, to admin and sysadmin only. Since 2026-11-13 the backend lets the owner of a PRIVATE or
-  TEMP tag change, unlock (a PUT with `locked` false) and delete it whatever its lock, so such an owner has no way
-  in the app to do what the backend allows. Offering those actions to the owner of a locked private tag closes it;
-  [features/messages.md](features/messages.md) (the tag manager: "A locked tag offers no edit, duplicate or
-  delete") describes the dialog as it is until then. Found by the error hunt's fix stage (2026-11-13, cluster
-  A19).
 - **The admin app sends query parameters that eleven handlers do not read.** Spring drops each without a word, and
   no answer changes: `lang` to `GET /rest/areas/area/{id}` (`areas-admin-api.service.ts`),
   `/rest/firing-schedules/all`, `/rest/publication-series/{id}/history`, `/rest/charts/search` and
@@ -492,15 +457,6 @@ Background: [`map-portrayal.md`](map-portrayal.md).
   country switches the cache on in its settings file. The public site gets no cache: its `/wms/` location is
   anonymous and stays dormant (_The `/wms/` proxy would not work as written_ and _Three `proxy_cache_valid`
   directives do nothing_, under the public site's image above).
-- **Geometry import: a text parse in flight when the dialog closes can fill it again after a reopen.** In a
-  dialog with no area source (it opens on _Text_), `reset()`
-  (`ui-apps/admin/src/app/shared/components/geometry-editor/geometry-import-dialog/geometry-import-dialog.ts`
-  259-268) cancels an area pick in flight but not the text and UTM parses, and their tab gate passes after a
-  reopen on the same tab. An answer that lands after a quick reopen fills the working set with the previous
-  open's positions while the text box is empty; the comment above the gate (206-207) says it covers a reopen. An
-  open token, as _Edit as text_ has, or a value pushed into the two parse streams from `reset()` that maps to
-  nothing, closes it. Met by the error hunt's phase 2 fix stage (2026-11-16, cluster P1-13), read in the code;
-  Low.
 - **A dropped file's latitude of 270 or more is taken as another latitude.** The editor leaves out a dropped
   feature whose position has no number in the map's projection
   (`ui-apps/admin/src/app/shared/components/geometry-editor/ol-editor-layer/ol-editor-layer.ts` 331-334,
@@ -582,8 +538,6 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
   `stdTemplateFields` setting; the additional-editor-field pool has the same shape.
 - The Settings `json` value and the batch execute-JavaScript dialog use `<app-code-text-input>` without a
   `[language]`, so both render the plain textarea instead of the highlighted editor.
-- Four of the fourteen pages that host the shared import dialog pass a `jobLink`; the rest open an import with no
-  "view batch job" link.
 - Areas registers no param segment, so an area cannot be linked to — only publications and batch jobs have the
   trailing-param route.
 - The mailing-list list filters in the browser over the whole download. The API service's optional `name=`
@@ -600,22 +554,12 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
 - A published compilation whose sources have moved since its release shows **no banner**. The issue records
   the source issues it covered, so comparing that record against today's published set is cheap; what to do
   about a difference (amend to refresh) is the decision, and it is sequenced after the first annual is out.
-- **An issue's History reads "1 entries".** `admin.publications.issue.historyCount` is `{{count}} entries` with
-  no singular (`fe/languages/en/i18n/admin/en.json`, used in `issue-detail.html` 1456), so an issue with one
-  history entry, such as a newly opened one, says "1 entries". The member count beside it already picks a key
-  by the count (`memberCountKey`). Found by the user guides' pictures (2026-11-12).
 - **The publication category's description promises a place on the public site.** The editor's hint under
   _Description_ (`admin.publications.categories.hint.description`, "Optional. Shown beside the category where
   the public page has room for it.", `categories-tab.html` 226) says the public site shows it. The public site
   draws only the category's name as the heading of its publications (`ui-apps/info/src/app/features/publications/components/publication-list/publication-list.component.ts`
   32-37) and reads the description nowhere. Either the site shows it or the hint says it is kept with the
   category only. Found by the user guides' check (2026-11-12).
-- **A new issue of a series with no time relation is warned of as an in-force list.** The New issue dialog's
-  draft adds `IN_FORCE_HAS_NO_LOWER_BOUND` ("issues of this publication describe what is in force at an
-  instant") whenever the series' time relation does not tile (`be/.../publication/series/IssueDraftService.java`
-  134, 329-333). A series of uploaded files or links has no time relation at all, so it gets the warning too,
-  although it lists nothing in force. Seen on an uploaded series without a frequency by the user guides'
-  pictures (2026-11-12).
 - **A series with no issue hides its missing periods on its own page.** The backend lists a _Missing_ and an
   _Upcoming_ row for an active weekly series that has never had an issue
   (`GET /rest/publication-issues/series/{id}`, `gapCount` 1), and its card on the Publications page shows the
@@ -635,8 +579,8 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
   (`guides/sysadmin-manual/10-Categories.adoc`, the _Test…_ paragraphs) describes it as it is; change it with the
   fix. Found by the user guides' check (2026-11-11, `CategoryTemplateResult.png`).
 - **The Batch Jobs card reads "1 executions".** `admin.batch.executionsCount` is `{{count}} executions` with no
-  singular (`languages/en/i18n/admin/en.json` 1658, used in `batch-page.html` 31), as the issue history's "1
-  entries" above. Found by the user guides' picture review (2026-11-12).
+  singular (`languages/en/i18n/admin/en.json` 1658, used in `batch-page.html` 31). Found by the user guides'
+  picture review (2026-11-12).
 - **The domain editor's _Map Center_ boxes have no visible labels.** Latitude, longitude and zoom are three number
   boxes under one heading, named by their placeholders and aria-labels only
   (`ui-apps/admin/src/app/features/admin/sections/sysadmin/domains/domain-editor.html` 108-141), so once they hold
@@ -651,11 +595,6 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
   key on each render. It breaks the translation-ownership rule (the component that renders a text translates it),
   as the drawer header and the comment e-mail placeholder did before they were fixed on 2026-11-11/12; passing the
   key closes it. Found by the user guides' check (2026-11-12, its map of the frontend).
-- **A refused delete of a parameter type shows no reason.** Sysadmin > Parameter types shows only the generic
-  "Error deleting parameter type" toast (`param-types-page.ts`) when a delete fails. Since 2026-11-13 the backend
-  refuses to delete a type that a template or a composite type uses, with a 409 whose detail names the categories
-  and composite types; showing it, as the dictionary entry delete does, closes it. Found by the error hunt's fix
-  stage (2026-11-13, cluster B16).
 - **A failed Generate of a promulgation shows no reason.** Since 2026-11-13 `POST /rest/promulgations/generate/{typeId}`
   answers a failing script or service of the promulgation type with a 500 whose detail says the type's script or
   service failed and that the server log holds the error (it was a bare 500). The editor's toast
@@ -669,12 +608,9 @@ Background: [`features/admin.md`](features/admin.md), [`features/sysadmin.md`](f
   Since 2026-11-13 the backend answers a repeated _New edition_ with the open successor, so pressing it opens that
   edition rather than a second one; hiding the button, or naming it _Open edition N_, while a successor is open
   says so before the click. Found by the error hunt's fix stage (2026-11-13, cluster B24).
-- Missing unit specs: `area-editor`, `areas-page`, `areas.facade`, `sort-area-dialog`, `master-detail-tree-admin`,
-  the hierarchical-admin page base / tree state / unsaved-changes guard, `editor-fields-grid`, and
-  `mailing-list-reports-api.service`. `entity-tree.spec.ts` covers mapping and selection but not the
-  drag-and-drop reparent guards or the emitted move payload. That guard (`entity-tree.ts` 177, `isDescendant` 198)
-  is the app's check against moving a node under its own descendant; the backend refuses such a move with 400 since
-  2026-11-13 (the error hunt), so a spec of a drop onto a descendant is test coverage of a guard that works.
+- Missing unit specs: `area-editor`, `areas.facade`, `sort-area-dialog`, `master-detail-tree-admin`,
+  the hierarchical-admin tree state / unsaved-changes guard, `editor-fields-grid`, and
+  `mailing-list-reports-api.service`.
 - Under the dev server the backend's static files 404: the Batch jobs page's file icons
   (`img/filetypes/generic-32_32.png`), an attachment's icon in the editor and the message details, and the
   stylesheet of a mail or report the application shows (`/css/templates/mail.css`). The icons are

@@ -8,7 +8,8 @@ import { computeAreaHeadings, filterByAreaIds, rootAreaOf, sortDescs } from './m
  * fixed seed: the reader's language comes first in every text list and the
  * other languages keep their order, without changing the fetched message; the area chips keep
  * exactly the messages filed under a ticked area or one of its sub-areas; and an area heading is
- * printed above the first message of each run of one area, and only there.
+ * printed above the first message of each run of one area, the messages without an area being a
+ * run of their own, and only there.
  */
 
 /** A small seeded generator (mulberry32): the same seed gives the same inputs on every run. */
@@ -146,17 +147,15 @@ describe('public message helpers, properties over generated messages', () => {
       const list = messages(rng, pool);
       const levels = rng.int(1, 3);
       const headings = computeAreaHeadings(list, levels);
-      let last: number | undefined;
+      let last: number | 'general' | undefined;
       for (const m of list) {
         const first = m.areas?.[0];
-        if (!first) {
-          expect(headings.has(m.id)).toBe(false);
-          continue;
-        }
-        const chain = lineage(first).reverse();
-        const headingId = chain[Math.min(chain.length, levels) - 1];
-        expect(headings.get(m.id)?.id, m.id).toBe(headingId === last ? undefined : headingId);
-        last = headingId;
+        const chain = first ? lineage(first).reverse() : [];
+        const run = first ? chain[Math.min(chain.length, levels) - 1] : 'general';
+        const heading = headings.get(m.id);
+        expect(heading !== undefined, m.id).toBe(run !== last);
+        if (heading) expect(heading.area?.id ?? 'general', m.id).toBe(run);
+        last = run;
       }
     }
   });

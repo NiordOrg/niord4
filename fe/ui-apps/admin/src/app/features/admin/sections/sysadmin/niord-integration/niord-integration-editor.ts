@@ -12,13 +12,13 @@ import { applyEach, form, FormField, required } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { Icon } from '../../../../../shared/icons/icon';
-import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { Drawer } from '../../../../../shared/components/drawer/drawer';
 import { Select } from '../../../../../shared/forms/select/select';
 import {
   NiordIntegration,
   NiordIntegrationsApiService,
 } from '../../../services/api/niord-integrations-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 
 export interface NiordIntegrationEditorModel {
   readonly mode: 'add' | 'edit';
@@ -67,13 +67,14 @@ const blankRow = (): MappingRow => ({ sourceSeriesId: '', targetSeriesId: '' });
 })
 export class NiordIntegrationEditor {
   private readonly api = inject(NiordIntegrationsApiService);
-  private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<NiordIntegrationEditorModel | undefined>();
   /** The full, cross-domain target-series option list (raw seriesIds). */
   readonly seriesIds = input.required<readonly string[]>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<NiordIntegrationEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -198,10 +199,16 @@ export class NiordIntegrationEditor {
       model.mode === 'add' ? this.api.create(integration) : this.api.update(integration);
     this.saving.set(true);
     request.subscribe({
-      next: () => this.saved.emit(),
-      error: () => {
-        this.saving.set(false);
-        this.notifications.error('admin.niord-integration.toast.saveError');
+      next: () => this.saved.emit(model),
+      error: (error: unknown) => {
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
+        this.refusals.tell(
+          error,
+          'admin.niord-integration.toast.saveRefused',
+          'admin.niord-integration.toast.saveError',
+          this.model() === model ? undefined : integration.url,
+        );
       },
     });
   }

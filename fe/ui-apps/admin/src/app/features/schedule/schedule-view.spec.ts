@@ -36,6 +36,7 @@ import { ScheduleView } from './schedule-view';
 @Component({ selector: 'app-ol-map', template: `<ng-content />` })
 class StubOlMap {
   readonly view = input<unknown>();
+  readonly controlTips = input<unknown>();
 }
 @Component({ selector: 'app-base-map-layers', template: `` })
 class StubBaseMapLayers {
@@ -57,6 +58,7 @@ class StubLayerSwitcher {
 class StubTimeScheduleEditor {
   readonly firingAreaPeriods = input<unknown>();
   readonly date = input<Date>();
+  readonly dayLoading = input(false);
 }
 @Component({ selector: 'app-confirm', template: `` })
 class StubConfirm {}
@@ -86,8 +88,9 @@ interface FacadeStub {
   error: ReturnType<typeof signal<boolean>>;
   rows: ReturnType<typeof signal<readonly ScheduleRow[]>>;
   firingAreas: ReturnType<typeof signal<readonly AreaRef[]>>;
+  dayLoading: ReturnType<typeof signal<boolean>>;
   offsetDate: ReturnType<typeof vi.fn>;
-  setDate: ReturnType<typeof vi.fn>;
+  selectDay: ReturnType<typeof vi.fn>;
   retry: ReturnType<typeof vi.fn>;
 }
 
@@ -100,8 +103,9 @@ function makeFacade(): FacadeStub {
     error: signal(false),
     rows: signal<readonly ScheduleRow[]>([]),
     firingAreas: signal<readonly AreaRef[]>([]),
+    dayLoading: signal(false),
     offsetDate: vi.fn(),
-    setDate: vi.fn(),
+    selectDay: vi.fn(),
     retry: vi.fn(),
   };
 }
@@ -116,7 +120,12 @@ function setup(firingSchedule = true) {
   const scheduleApi = {
     updateFiringExercises: vi.fn(
       (): Observable<FiringRunResult> =>
-        of({ failedSchedules: 0, failedAreas: 0, failedCancellations: 0 }),
+        of({
+          failedSchedules: 0,
+          failedAreas: 0,
+          failedCancellations: 0,
+          periodsWithoutMessage: 0,
+        }),
     ),
   };
   const notifications = { success: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -324,10 +333,10 @@ describe('ScheduleView', () => {
       .componentInstance as StubDatePicker;
     const day = new Date(2026, 0, 2, 12);
     picker.valueChange.emit(day);
-    expect(facade.setDate).toHaveBeenCalledWith(day);
+    expect(facade.selectDay).toHaveBeenCalledWith(day);
     // The `$event &&` guard swallows a cleared date.
     picker.valueChange.emit(undefined);
-    expect(facade.setDate).toHaveBeenCalledTimes(1);
+    expect(facade.selectDay).toHaveBeenCalledTimes(1);
   });
 
   it('the tree-picker selection and the chip removal both flow through the facade', () => {
@@ -368,7 +377,7 @@ describe('ScheduleView', () => {
     // FIRING6: the run answers what failed; the success toast must not claim a clean run.
     const { fixture, scheduleApi, notifications } = setup(true);
     scheduleApi.updateFiringExercises = vi.fn(() =>
-      of({ failedSchedules: 1, failedAreas: 2, failedCancellations: 1 }),
+      of({ failedSchedules: 1, failedAreas: 2, failedCancellations: 1, periodsWithoutMessage: 0 }),
     );
     fixture.detectChanges();
 
@@ -384,7 +393,7 @@ describe('ScheduleView', () => {
   it('Update-Exercises warns with the singular text when one change failed', () => {
     const { fixture, scheduleApi, notifications } = setup(true);
     scheduleApi.updateFiringExercises = vi.fn(() =>
-      of({ failedSchedules: 0, failedAreas: 0, failedCancellations: 1 }),
+      of({ failedSchedules: 0, failedAreas: 0, failedCancellations: 1, periodsWithoutMessage: 0 }),
     );
     fixture.detectChanges();
 
@@ -393,6 +402,27 @@ describe('ScheduleView', () => {
     expect(notifications.warn).toHaveBeenCalledWith('schedule.toast.exercisesPartlyFailedOne', {
       count: 1,
     });
+    expect(notifications.success).not.toHaveBeenCalled();
+  });
+
+  it('Update-Exercises tells how many periods are in areas without a firing area message', () => {
+    const { fixture, scheduleApi, notifications } = setup(true);
+    scheduleApi.updateFiringExercises = vi.fn(() =>
+      of({
+        failedSchedules: 0,
+        failedAreas: 0,
+        failedCancellations: 0,
+        periodsWithoutMessage: 3,
+      }),
+    );
+    fixture.detectChanges();
+
+    (fixture.nativeElement.querySelector('.btn-secondary') as HTMLButtonElement).click();
+
+    expect(notifications.warn).toHaveBeenCalledExactlyOnceWith(
+      'schedule.toast.periodsWithoutMessage',
+      { count: 3 },
+    );
     expect(notifications.success).not.toHaveBeenCalled();
   });
 
@@ -426,7 +456,12 @@ describe('ScheduleView', () => {
     expect(confirm.confirmNeutral).toHaveBeenCalledTimes(1);
     expect(scheduleApi.updateFiringExercises).toHaveBeenCalledTimes(1);
 
-    answer.next({ failedSchedules: 0, failedAreas: 0, failedCancellations: 0 });
+    answer.next({
+      failedSchedules: 0,
+      failedAreas: 0,
+      failedCancellations: 0,
+      periodsWithoutMessage: 0,
+    });
     answer.complete();
     fixture.detectChanges();
     expect(button.disabled).toBe(false);

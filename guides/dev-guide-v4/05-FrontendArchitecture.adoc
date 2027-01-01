@@ -34,7 +34,8 @@ all of them.
  message's map image itself, so a change there is a backend change too.
 
 |`fe/shared-html/`
-|The sanitiser for the HTML a message carries, imported as `@niord/html`.
+|The sanitiser for the HTML a message carries, and the directive that lets the keyboard scroll a
+ box that is wider than its place, imported as `@niord/html`.
 
 |`fe/languages/`
 |The base product's one language pack, English. Every other language is a pack in a country's

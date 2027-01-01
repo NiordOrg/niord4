@@ -275,7 +275,7 @@ class MessageRoundTripITTest extends RoundTripSupport {
     // ------------------------------------------------------------------------------------------- //
 
     @Test
-    void everySaveAndStatusChangeWritesOneHistoryEntryWithItsOwnVersion() {
+    void everySaveAndStatusChangeWritesOneHistoryEntryWithTheNextNumber() {
         String uid = UidUtils.newUid();
         Map<String, Object> msg = draft(uid, newTempDir());
         msg.put("parts", list(part("Part 1", list(), null)));
@@ -284,13 +284,54 @@ class MessageRoundTripITTest extends RoundTripSupport {
         update(uid, editable(uid));
         as("editor").body("VERIFIED").when().put("/rest/messages/message/" + uid + "/status").then().statusCode(200);
 
-        List<Map<String, Object>> history = getList("editor", "/rest/messages/message/" + uid + "/history");
+        List<Map<String, Object>> history = history(uid);
         assertEquals(4, history.size(), "one entry per save and status change: " + history);
-        List<Integer> versions = history.stream().map(h -> ((Number) h.get("version")).intValue()).toList();
-        assertEquals(4, new HashSet<>(versions).size(), "each entry has a version of its own: " + versions);
+        assertEquals(List.of(4, 3, 2, 1), each(history, "version"), "the versions, the newest first");
         assertEquals("VERIFIED", history.getFirst().get("status"), "the newest entry first");
-        int rowVersion = ints("SELECT version FROM public.\"Message\" WHERE uid = ?1", uid).getFirst();
-        assertTrue(versions.contains(rowVersion), "the newest version " + rowVersion + " is among " + versions);
+    }
+
+    /** A save of a message that has positions writes the message's row twice, which the numbers must not show */
+    @Test
+    void theHistoryOfAMessageWithPositionsIsNumberedWithoutGaps() {
+        String uid = createWithPositionsAndSaveTwice();
+
+        List<Map<String, Object>> history = history(uid);
+        assertEquals(List.of(3, 2, 1), each(history, "version"), "the versions, the newest first");
+    }
+
+    /** Entries from an older system can share a number, and two entries can be of the same moment */
+    @Test
+    void theHistoryIsNumberedInTheOrderTheEntriesWereWrittenWhateverNumberIsStored() {
+        String uid = createWithPositionsAndSaveTwice();
+        List<Integer> newestFirst = ints("SELECT id FROM public.\"MessageHistory\" WHERE message_id = " + MSG
+                + " ORDER BY id DESC", uid);
+        Tx.requiringNew().run(() -> em.createNativeQuery("UPDATE public.\"MessageHistory\" SET version = 7,"
+                        + " created = TIMESTAMP '2016-05-01 09:00:00' WHERE message_id = " + MSG)
+                .setParameter(1, uid).executeUpdate());
+
+        List<Map<String, Object>> history = history(uid);
+        assertEquals(List.of(3, 2, 1), each(history, "version"), "the versions, the newest first");
+        // The value object's messageId is the id of the history entry
+        assertEquals(newestFirst, each(history, "messageId"), "entries of the same moment, the last written first");
+    }
+
+    private String createWithPositionsAndSaveTwice() {
+        String uid = UidUtils.newUid();
+        Map<String, Object> msg = draft(uid, newTempDir());
+        msg.put("parts", list(part("Part 1", list(), collection(
+                point(11.25, 56.5, "Buoy", "Bøje"), point(11.5, 56.75, "Wreck", "Vrag")))));
+        create(msg);
+        update(uid, editable(uid));
+        update(uid, editable(uid));
+        return uid;
+    }
+
+    private List<Map<String, Object>> history(String uid) {
+        return getList("editor", "/rest/messages/message/" + uid + "/history");
+    }
+
+    private static List<Object> each(List<Map<String, Object>> entries, String field) {
+        return entries.stream().map(e -> e.get(field)).toList();
     }
 
     // ------------------------------------------------------------------------------------------- //

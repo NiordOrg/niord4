@@ -1,7 +1,32 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, inject, Injectable, type OnDestroy, signal } from '@angular/core';
+import {
+  computed,
+  effect,
+  inject,
+  Injectable,
+  Injector,
+  signal,
+  type Signal,
+  type OnDestroy,
+} from '@angular/core';
 import { Router } from '@angular/router';
-import { EMPTY, finalize, map, Observable, switchMap, tap } from 'rxjs';
+import {
+  AsyncSubject,
+  catchError,
+  concat,
+  defaultIfEmpty,
+  defer,
+  EMPTY,
+  finalize,
+  map,
+  Observable,
+  of,
+  Subject,
+  switchMap,
+  take,
+  tap,
+  throwError,
+} from 'rxjs';
 
 import { AuthFacade } from '../../../core/auth/facades/auth.facade';
 import { DomainFacade } from '../../../core/domain/facades/domain.facade';
@@ -26,6 +51,10 @@ import {
   type MessageType,
   type ReferenceType,
 } from '../../messages/models/message.model';
+import {
+  findWholeId,
+  type TypedMessageId,
+} from '../../messages/models/message-id-search-result.model';
 import type { AreaRef, CategoryRef } from '../../messages/models/messages-filter-params.model';
 import { AreasApiService } from '../../messages/services/api/areas-api.service';
 import { ChartsApiService } from '../../messages/services/api/charts-api.service';
@@ -36,8 +65,13 @@ import { attachmentEditRepoPath, isCurrentRevisionPath } from '../util/attachmen
 import { reindexStartCoordIndices } from '../util/coordinate-reindex.util';
 import { forceAllDayBounds } from '../util/event-date-bounds.util';
 import { applyAdjustment } from '../util/message-adjust.util';
-import { messageContentSignature } from '../util/message-change.util';
+import { canonicalKey, messageContentSignature } from '../util/message-change.util';
 import { mergeGeneratedPromulgation } from '../util/promulgation-merge.util';
+import {
+  channelsNotStored,
+  channelsWithoutText,
+  stillLeftOut,
+} from '../util/promulgation-text.util';
 import {
   changePartType,
   ensureParts,
@@ -62,6 +96,38 @@ export type EditorLoadStatus = 'idle' | 'loading' | 'loaded' | 'error';
 export interface SaveValidation {
   readonly ok: boolean;
   readonly errorKey?: string;
+}
+
+/** A save that succeeded: the message as stored, and whether the editor shows it now. */
+export interface SavedMessage {
+  readonly message: Message;
+  /** False when the editor went on to something else while the save ran. */
+  readonly open: boolean;
+  /** The names of the channels that were ticked but not stored, because they have no text. */
+  readonly channelsWithoutText: readonly string[];
+  /** False when what the server derives from the last changes (the ID from the number) could not be had. */
+  readonly adjusted: boolean;
+  /** The typed message IDs whose references were not stored, because no message has such an ID. */
+  readonly referencesLeftOut: readonly string[];
+}
+
+/** The server's answer to an adjust, with the options it was asked with. */
+interface Adjustment {
+  readonly server: Message;
+  readonly options?: { inclPromulgations?: boolean };
+}
+
+/** What the editor keeps of a reference beside the message, in which only the ID of a message found is. */
+interface ReferenceState {
+  /** Tells the rows apart, also when they are moved. */
+  readonly key: number;
+  /** The text typed for the ID while that is no message's; it is never sent. */
+  readonly typed: TypedMessageId | null;
+}
+
+/** A reference of the working message, with what was typed for its ID. */
+export interface ReferenceRow extends ReferenceState {
+  readonly reference: MessageReference;
 }
 
 /** Trailing debounce (ms) for keystroke-driven adjust triggers (number / vicinity / subject). */
@@ -135,6 +201,7 @@ export class EditorFacade implements OnDestroy {
   private readonly areasApi = inject(AreasApiService);
   private readonly chartsApi = inject(ChartsApiService);
   private readonly geometry = inject(MessageGeometryService);
+  private readonly injector = inject(Injector);
 
   private readonly _message = signal<Message | undefined>(undefined);
   readonly message = this._message.asReadonly();
@@ -158,9 +225,35 @@ export class EditorFacade implements OnDestroy {
    */
   private readonly _unstoredLoad = signal(false);
 
+  /**
+   * The channels the saves of the open message have left out. Each is kept through later saves and
+   * reloads, until the message comes back with the channel ticked or without it; all are gone when
+   * another message is opened or the editor is left.
+   */
+  private readonly leftOutChannels = signal<readonly string[]>([]);
+  /** The channels Verify and Publish warn about: they are not stored, because they have no text. */
+  readonly channelsWithoutText = computed<readonly string[]>(() =>
+    channelsNotStored(this._message()?.promulgations, this.leftOutChannels()),
+  );
+
   // Double-submit lock for the save roundtrip.
   private readonly _saving = signal(false);
   readonly saving = this._saving.asReadonly();
+  /**
+   * A reload of the open message is on its way (after a status change, or asked for in the header).
+   * Its answer replaces the working copy, so the form is locked meanwhile, as during a save.
+   */
+  private readonly _reloading = signal(false);
+  readonly reloading = this._reloading.asReadonly();
+  /** The newest save: an older one, still running for a message left since, does not end it. */
+  private saveSeq = 0;
+  /** The message the newest save is of, and whether something was typed since it was sent. */
+  private readonly savingId = signal<string | undefined>(undefined);
+  private readonly touchedSinceSave = signal(false);
+  /** The saves on their way, by message id; each completes when its save has ended, well or not. */
+  private readonly runningSaves = new Map<string, Subject<never>>();
+  /** The new messages whose first save was sent from here. One whose answer was lost may be stored. */
+  private readonly firstSaves = new Set<string>();
 
   /**
    * Content-based change flag: the working copy's EDITABLE content differs from the loaded baseline,
@@ -190,6 +283,18 @@ export class EditorFacade implements OnDestroy {
     () => (this._userTouched() && this.changed()) || this._unstoredLoad(),
   );
 
+  /**
+   * The only thing unsaved is a save of the open message that is still running: nothing was typed since it
+   * was sent, and no file uploads. Leaving then does not give the changes up, so the question says so.
+   */
+  readonly onlySaveRunning = computed<boolean>(
+    () =>
+      this._saving() &&
+      this.savingId() === this._message()?.id &&
+      !this.touchedSinceSave() &&
+      !this.uploading(),
+  );
+
   // Immutable snapshot of the message as last loaded from the server (set on every load path and
   // re-set on the post-save reload). The edited-dot compare in `EditorFieldsService` diffs the
   // working message against this baseline — so it must be a deep copy the working copy can't mutate.
@@ -204,6 +309,63 @@ export class EditorFacade implements OnDestroy {
   // NOT on the per-field `patchMessage` writes the form itself makes (which would loop).
   private readonly _loadSeq = signal(0);
   readonly loadSeq = this._loadSeq.asReadonly();
+
+  /** The fields that can upload a file, each with whether one of its uploads runs now. */
+  private readonly uploads = signal<ReadonlyMap<string, Signal<boolean>>>(new Map());
+
+  /**
+   * A file or a thumbnail of the open message is on its way to its edit folder. A save, a status change
+   * and a reload give the message a new edit folder, and a file that arrives in the old one is lost, so
+   * Save and a change of tab wait, the status buttons are disabled, and leaving asks first.
+   */
+  readonly uploading = computed<boolean>(
+    () =>
+      [...this.uploads().values()].some((running) => running()) ||
+      this.referenceStates().some(({ key }) => this.lookUpsAgain().has(key)),
+  );
+
+  /** One for each reference of the working message, in the same order. */
+  private readonly referenceStates = signal<readonly ReferenceState[]>([]);
+  private nextReferenceKey = 0;
+  /** The references whose typed ID a save has looked up again, until the answer. */
+  private readonly lookUpsAgain = signal<ReadonlySet<number>>(new Set());
+
+  /** The references as the References field shows them. */
+  readonly referenceRows = computed<readonly ReferenceRow[]>(() => {
+    const states = this.referenceStates();
+    return (this._message()?.references ?? []).map((reference, i) => ({ ...states[i], reference }));
+  });
+
+  /** The rows with a text that is no message's ID, or not known to be one. */
+  private readonly typedReferences = computed(() =>
+    this.referenceStates().flatMap(({ key, typed }) => {
+      const text = typed?.text.trim();
+      return typed && text ? [{ key, text, answer: typed.answer }] : [];
+    }),
+  );
+  /** Whether a typed message ID waits for its look-up to be answered. */
+  readonly awaitsLookUp = computed<boolean>(() =>
+    this.typedReferences().some(({ answer }) => answer === undefined),
+  );
+  /**
+   * The typed message IDs of which it is not known whether there is such a message: their look-up failed,
+   * or has no answer (yet).
+   */
+  readonly failedLookUps = computed<readonly string[]>(() =>
+    this.typedReferences()
+      .filter(({ answer }) => answer !== 'unknown')
+      .map(({ text }) => text),
+  );
+
+  /** Whether one of them is a file. The references wait the same way for a typed message ID, which is no upload. */
+  readonly uploadingFile = computed<boolean>(
+    () => this.uploadingIn('attachments') || this.uploadingIn('layout'),
+  );
+
+  /** What leaving asks while {@link uploading} holds: about the file, or about the message ID being looked up. */
+  readonly uploadLeaveQuestion = computed<string>(() =>
+    this.uploadingFile() ? 'editor.header.uploadLeaveConfirm' : 'editor.header.lookupLeaveConfirm',
+  );
 
   // The last load action, replayed by `retryLoad()` from the inline error panel.
   private retry: (() => void) | undefined;
@@ -221,6 +383,16 @@ export class EditorFacade implements OnDestroy {
   // response (rapid part edits, or an adjust racing a load) cannot revert newer state.
   private adjustSeq = 0;
 
+  // The latest adjust on its way brings the promulgations of a newly chosen type. One that supersedes
+  // it (an area or a category chosen meanwhile) has to bring them too, or they would be lost with it.
+  private promulgationsAwaited = false;
+
+  // The latest adjust, while it is on its way: its answer when it ends, and nothing when it failed.
+  private runningAdjust: Observable<Adjustment> | undefined;
+
+  // The latest adjust failed, so the message lacks what it derives. A save asks for it again.
+  private adjustFailed = false;
+
   // Monotonic load counter — bumped before every async load/copy/create/reload. A response is
   // applied ONLY if its token is still the latest, so an out-of-order load (navigating to a
   // sibling message while the first fetch is in flight) cannot clobber the newer message.
@@ -228,6 +400,8 @@ export class EditorFacade implements OnDestroy {
 
   readonly isEditor = this.auth.hasRole('editor');
   readonly isAdmin = this.auth.hasRole('admin');
+  /** The session was lost while the application was open: the person is a guest until the next login. */
+  readonly sessionEnded = computed<boolean>(() => this.auth.authFallback() === 'expired');
 
   // A message is editable while DRAFT or VERIFIED, or always for an admin — unless Niord made it by
   // itself (a cancellation warning), which nobody edits: the backend refuses its save.
@@ -332,7 +506,11 @@ export class EditorFacade implements OnDestroy {
   /**
    * Path A — load an existing message for editing (pristine). Idempotent: if the working copy is
    * already the requested (saved) message it is kept, so switching to a sibling tab or returning
-   * after a save does not refetch and discard in-flight edits. A deep-link / different id fetches.
+   * after a save does not refetch and discard in-flight edits. A deep-link / different id fetches,
+   * and the message held until now is dropped at once: it is not shown, or edited, under the address
+   * of the one being read. While a save of the requested message still runs, the read waits for its
+   * answer: read before it, the message would lack what the save stores, and the next save would
+   * overwrite it.
    */
   loadExisting(id: string | undefined): void {
     if (!id) {
@@ -340,15 +518,19 @@ export class EditorFacade implements OnDestroy {
     }
     const current = this._message();
     if (current?.id === id && current.created) {
+      this.dropPendingLoad();
       this._loadStatus.set('loaded');
       return;
     }
     this.retry = () => this.loadExisting(id);
+    this.dropMessage();
     this._loadStatus.set('loading');
-    const token = ++this.loadToken;
+    const token = this.nextLoadToken();
+    const read = defer(() => (token === this.loadToken ? this.api.editableDetails(id) : EMPTY));
+    const save = this.runningSaves.get(id);
     // The backend answers an unknown id with 200 + null body, not an HTTP error — treat both as a
     // failed load so the inline error panel renders instead of hanging on the progress bar.
-    this.api.editableDetails(id).subscribe({
+    (save ? concat(save, read) : read).subscribe({
       next: (message) =>
         this.acceptLoad(token, () =>
           message ? this.applyLoaded(message) : this.failLoad('editor.load.error.load'),
@@ -367,7 +549,8 @@ export class EditorFacade implements OnDestroy {
   /**
    * Path B — copy an existing message into a new born-dirty draft, optionally carrying a
    * reference relationship to the original. An empty / unrecognised reference type degrades to a
-   * plain copy (the relationship param is simply omitted). Always a fresh copy on entry.
+   * plain copy (the relationship param is simply omitted). Always a fresh copy on entry; the message
+   * held until now, which may be the original, is dropped at once.
    */
   loadCopy(id: string | undefined, referenceType?: string): void {
     if (!id) {
@@ -375,8 +558,9 @@ export class EditorFacade implements OnDestroy {
     }
     const refType = this.validReferenceType(referenceType);
     this.retry = () => this.loadCopy(id, referenceType);
+    this.dropMessage();
     this._loadStatus.set('loading');
-    const token = ++this.loadToken;
+    const token = this.nextLoadToken();
     this.api.copyMessageTemplate(id, refType).subscribe({
       next: (message) =>
         this.acceptLoad(token, () =>
@@ -410,7 +594,9 @@ export class EditorFacade implements OnDestroy {
    * Paths C/D — seed a blank message for `mainType` from the server template, then (Path C) overlay
    * the supplied template's keys. The overlay runs AFTER the server template so the template wins
    * for mainType / parts / editorFields. Surfaces a refused or failed create as an inline error
-   * rather than aborting silently.
+   * rather than aborting silently. The message held until now is dropped at once, unless the template
+   * is that very message, going back into the editor (the template page's Cancel or Execute): it is in
+   * no database, so it is held, and asked about on the way out, until its successor is there.
    */
   createMessage(mainType: MainType, template?: Message): void {
     if (!this.canCreate(mainType)) {
@@ -419,8 +605,11 @@ export class EditorFacade implements OnDestroy {
       return;
     }
     this.retry = () => this.createMessage(mainType, template);
+    if (!template?.id || template.id !== this._message()?.id) {
+      this.dropMessage();
+    }
     this._loadStatus.set('loading');
-    const token = ++this.loadToken;
+    const token = this.nextLoadToken();
     this.api.newMessageTemplate(mainType).subscribe({
       next: (base) =>
         this.acceptLoad(token, () =>
@@ -431,9 +620,8 @@ export class EditorFacade implements OnDestroy {
               // Run template > Execute, or a draft re-seeded by its Cancel) keeps it: its repoPath
               // and the attachment and image paths are derived from that id, and the create POST
               // refuses an attachment outside the folder of the id it sends.
-              this.applyLoaded(
+              this.applyWritten(
                 template ? { ...base, ...template, id: template.id || base.id } : base,
-                { dirty: true },
               )
             : this.failLoad('editor.load.error.create'),
         ),
@@ -443,7 +631,20 @@ export class EditorFacade implements OnDestroy {
 
   /** Re-entry hook for the deferred category-template execution (born dirty). */
   templateExecuted(message: Message): void {
+    this.dropPendingLoad();
+    this.applyWritten(message);
+  }
+
+  /**
+   * Take over a born-dirty message that a template may have written. The template gave the message its
+   * category but not the fields the category shows, so those are asked for; the adjust merge leaves
+   * what the template wrote as it is.
+   */
+  private applyWritten(message: Message): void {
     this.applyLoaded(message, { dirty: true });
+    if (message.categories?.length) {
+      this.runAdjust();
+    }
   }
 
   /** Replay the last failed load (the inline error panel's Retry button). */
@@ -457,16 +658,20 @@ export class EditorFacade implements OnDestroy {
     if (!id) {
       return;
     }
-    const token = ++this.loadToken;
-    this.api.editableDetails(id).subscribe({
-      next: (message) =>
-        this.acceptLoad(token, () =>
-          message ? this.applyLoaded(message) : this.notify.error('editor.load.error.load'),
-        ),
-      // A failed post-mutation refresh leaves the (server-committed) prior state on screen rather
-      // than blanking the editor — surface a toast so the stale view is diagnosable.
-      error: () => this.acceptLoad(token, () => this.notify.error('editor.load.error.load')),
-    });
+    const token = this.nextLoadToken();
+    this._reloading.set(true);
+    this.api
+      .editableDetails(id)
+      .pipe(finalize(() => this.acceptLoad(token, () => this._reloading.set(false))))
+      .subscribe({
+        next: (message) =>
+          this.acceptLoad(token, () =>
+            message ? this.applyLoaded(message) : this.notify.error('editor.load.error.load'),
+          ),
+        // A failed post-mutation refresh leaves the (server-committed) prior state on screen rather
+        // than blanking the editor — surface a toast so the stale view is diagnosable.
+        error: () => this.acceptLoad(token, () => this.notify.error('editor.load.error.load')),
+      });
   }
 
   /**
@@ -503,6 +708,24 @@ export class EditorFacade implements OnDestroy {
     void this.router.navigate(['/editor']);
   }
 
+  /** Start a load: every load before it, a reload included, is superseded. */
+  private nextLoadToken(): number {
+    this._reloading.set(false);
+    return ++this.loadToken;
+  }
+
+  /**
+   * The editor keeps, or was given, a message without reading it: a load still on its way is for
+   * something left since, and its answer must not replace that message. Only then is the token raised.
+   * It is not raised by every return to the held message (each switch of tab is one), because
+   * `watchShown` would take a save or a status change on its way for one of a message left since.
+   */
+  private dropPendingLoad(): void {
+    if (this._loadStatus() === 'loading') {
+      this.nextLoadToken();
+    }
+  }
+
   /** Run a load-completion callback only if its load is still the latest (drops superseded races). */
   private acceptLoad(token: number, apply: () => void): void {
     if (token === this.loadToken) {
@@ -526,6 +749,11 @@ export class EditorFacade implements OnDestroy {
       ...rehydrated,
       parts: this.reindexParts(ensureParts(rehydrated.parts)),
     };
+    this.referenceStates.set(this.referenceStatesFor(loaded, options?.dirty ?? false));
+    const otherMessage = options?.dirty || this._message()?.id !== loaded.id;
+    this.leftOutChannels.update((names) =>
+      otherMessage ? [] : stillLeftOut(names, loaded.promulgations),
+    );
     this._message.set(loaded);
     this._loadedBaseline.set(deepFreeze(structuredClone(loaded)));
     this._dirty.set(options?.dirty ?? false);
@@ -535,8 +763,7 @@ export class EditorFacade implements OnDestroy {
     this._loadSeq.update((seq) => seq + 1);
     // Invalidate any in-flight adjust so its (now stale) response can't overwrite the loaded state,
     // and drop any pending debounced adjust queued against the message we just replaced.
-    this.adjustSeq++;
-    this.cancelDebouncedAdjust();
+    this.forgetAdjusts();
     // Backstop for the one-shot guard bypass: an allow-listed navigation has reached its
     // destination, so drop any bypass a guard-LESS source route (status/history/comments) never
     // consumed — otherwise it would leak and skip a genuine unsaved-changes prompt on the next hop.
@@ -552,18 +779,33 @@ export class EditorFacade implements OnDestroy {
    * on the cleared baseline.
    */
   resetWorkingState(): void {
-    this.loadToken++;
-    this.adjustSeq++;
-    this.cancelDebouncedAdjust();
-    this._message.set(undefined);
-    this._loadedBaseline.set(undefined);
-    this._dirty.set(false);
-    this._unstoredLoad.set(false);
-    this._userTouched.set(false);
+    this.nextLoadToken();
+    this.dropMessage();
     this._saving.set(false);
     this._loadStatus.set('idle');
     this.retry = undefined;
     this.guardBypass = false;
+  }
+
+  /** Let go of the held message and its flags, and of the adjusts on their way for it. */
+  private dropMessage(): void {
+    this.forgetAdjusts();
+    this._message.set(undefined);
+    this.leftOutChannels.set([]);
+    this.referenceStates.set([]);
+    this._loadedBaseline.set(undefined);
+    this._dirty.set(false);
+    this._unstoredLoad.set(false);
+    this._userTouched.set(false);
+  }
+
+  /** The message is replaced: an adjust queued or on its way for it changes nothing any more. */
+  private forgetAdjusts(): void {
+    this.adjustSeq++;
+    this.promulgationsAwaited = false;
+    this.runningAdjust = undefined;
+    this.adjustFailed = false;
+    this.cancelDebouncedAdjust();
   }
 
   /** Programmatic dirty — trips the `dirty` latch without marking a user edit. */
@@ -574,6 +816,7 @@ export class EditorFacade implements OnDestroy {
   /** A genuine user edit — trips both the `dirty` latch and `userTouched`. */
   markUserTouched(): void {
     this._userTouched.set(true);
+    this.touchedSinceSave.set(true);
     this._dirty.set(true);
   }
 
@@ -678,7 +921,30 @@ export class EditorFacade implements OnDestroy {
   // Reference rows are structural state (add / delete / reorder / retype / autocomplete /
   // per-language description) mutated through these cohesive facade methods — never a second
   // form-model write path. Every mutation commits immutably and trips both latches; none adjust
-  // (references never feed the auto-generated title/source).
+  // (references never feed the auto-generated title/source). A text typed for an ID is no value until a
+  // message has that ID: it is kept beside the message, so that it outlives the Edit tab and Save on any
+  // tab knows of it, and is never sent.
+
+  private newReferenceState(): ReferenceState {
+    return { key: this.nextReferenceKey++, typed: null };
+  }
+
+  /**
+   * What to keep beside the references of a message that takes the held one's place. What was typed is
+   * given up with its message, and at a reload or a save. The template page gives the held message back
+   * unstored, as it was (Cancel) or as the server's copy with what the templates wrote (Execute): a
+   * reference that is the same in it keeps its text.
+   */
+  private referenceStatesFor(loaded: Message, unstored: boolean): ReferenceState[] {
+    const held = this._message();
+    const before = unstored && held?.id === loaded.id ? (held.references ?? []) : [];
+    const states = this.referenceStates();
+    return (loaded.references ?? []).map((reference, i) =>
+      i < before.length && canonicalKey(reference) === canonicalKey(before[i])
+        ? states[i]
+        : this.newReferenceState(),
+    );
+  }
 
   /**
    * Append a fresh reference (no target yet, plain `REFERENCE` relation, one empty description per
@@ -698,17 +964,18 @@ export class EditorFacade implements OnDestroy {
     };
     const references = [...(message.references ?? []), reference];
     this._message.set({ ...message, references });
+    this.referenceStates.update((states) => [...states, this.newReferenceState()]);
     this.markUserTouched();
     return references.length - 1;
   }
 
   /** Remove the reference at `index`. */
   removeReference(index: number): void {
-    this.commitReferences((references) => {
-      if (index < 0 || index >= references.length) {
+    this.rearrangeReferences((rows) => {
+      if (index < 0 || index >= rows.length) {
         return null;
       }
-      const next = [...references];
+      const next = [...rows];
       next.splice(index, 1);
       return next;
     });
@@ -716,17 +983,11 @@ export class EditorFacade implements OnDestroy {
 
   /** Move the reference from `from` to `to` (drag-reorder parity). */
   moveReference(from: number, to: number): void {
-    this.commitReferences((references) => {
-      if (
-        from < 0 ||
-        from >= references.length ||
-        to < 0 ||
-        to >= references.length ||
-        from === to
-      ) {
+    this.rearrangeReferences((rows) => {
+      if (from < 0 || from >= rows.length || to < 0 || to >= rows.length || from === to) {
         return null;
       }
-      const next = [...references];
+      const next = [...rows];
       const [moved] = next.splice(from, 1);
       next.splice(to, 0, moved);
       return next;
@@ -736,7 +997,22 @@ export class EditorFacade implements OnDestroy {
   /** Patch a reference's scalar fields (autocomplete target `messageId` and/or relation `type`). */
   setReferenceField(index: number, patch: { messageId?: string; type?: ReferenceType }): void {
     this.commitReferences((references) =>
-      this.mapReferenceAt(references, index, (reference) => ({ ...reference, ...patch })),
+      this.mapReferenceAt(references, index, (reference) => ({
+        ...reference,
+        // The short ID shown belongs to the message the reference held until now
+        ...(patch.messageId === undefined ? {} : { shortId: undefined }),
+        ...patch,
+      })),
+    );
+  }
+
+  /**
+   * Keep what was typed for a reference's ID, or null when that is an ID or empty by now. No edit of the
+   * message: the row and its ID are.
+   */
+  setReferenceTyped(index: number, typed: TypedMessageId | null): void {
+    this.referenceStates.update((states) =>
+      states.map((state, i) => (i === index ? { ...state, typed } : state)),
     );
   }
 
@@ -772,20 +1048,75 @@ export class EditorFacade implements OnDestroy {
       : [...existing, { lang, description }];
   }
 
-  /** Apply an immutable reference-array update (a null result = no-op) and trip the latches. */
+  /** Move or remove rows: what is kept beside the references follows them. */
+  private rearrangeReferences(rearrange: <T>(rows: readonly T[]) => T[] | null): void {
+    if (this.commitReferences(rearrange)) {
+      this.referenceStates.update((states) => rearrange(states) ?? states);
+    }
+  }
+
+  /**
+   * Apply an immutable reference-array update (a null result = no-op) and trip the latches. Returns
+   * whether it was applied.
+   */
   private commitReferences(
     update: (references: readonly MessageReference[]) => MessageReference[] | null,
-  ): void {
+  ): boolean {
     const message = this.editableTarget();
-    if (!message) {
-      return;
-    }
-    const next = update(message.references ?? []);
+    const next = message && update(message.references ?? []);
     if (!next) {
-      return;
+      return false;
     }
     this._message.set({ ...message, references: next });
     this.markUserTouched();
+    return true;
+  }
+
+  /**
+   * Look up again the typed message IDs of which it is not known whether there is such a message, whether
+   * their field is on the page or not; `uploading` holds while that runs. One that its field is looking up
+   * now is left to it.
+   */
+  lookUpAgain(): void {
+    const byField = this.uploadingIn('references');
+    for (const { key, text, answer } of this.typedReferences()) {
+      if (answer === 'failed' || (answer === undefined && !byField)) {
+        this.lookUp(key, text);
+      }
+    }
+  }
+
+  private lookUp(key: number, text: string): void {
+    // Row and text are looked for again at the answer: either can have changed by then.
+    const settle = (typed: TypedMessageId | null, messageId?: string) => {
+      const index = this.referenceStates().findIndex(
+        (state) => state.key === key && state.typed?.text.trim() === text,
+      );
+      if (index < 0) {
+        return;
+      }
+      if (messageId) {
+        this.setReferenceField(index, { messageId });
+      }
+      this.setReferenceTyped(index, typed);
+    };
+    settle({ text });
+    this.lookUpsAgain.update((keys) => new Set(keys).add(key));
+    this.api
+      .searchMessageIds(text, { includeText: false })
+      .pipe(
+        take(1),
+        finalize(() =>
+          this.lookUpsAgain.update((keys) => new Set([...keys].filter((other) => other !== key))),
+        ),
+      )
+      .subscribe({
+        next: (results) => {
+          const found = findWholeId(results, text);
+          settle(found ? null : { text, answer: 'unknown' }, found?.messageId);
+        },
+        error: () => settle({ text, answer: 'failed' }),
+      });
   }
 
   // ── Message-part value edits ─────────────────────────────────────────────────────
@@ -995,9 +1326,61 @@ export class EditorFacade implements OnDestroy {
   // dropped from the model so revision history stays intact. None of these adjust; none of them
   // affect server-derived fields.
 
-  /** Append freshly uploaded attachment VOs (the uploader's parsed response). Marks touched. */
-  addAttachments(attachments: readonly MessageAttachment[]): void {
+  /**
+   * A field that uploads files says so for as long as it is on the page; `running` tells whether an
+   * upload of it runs. Returns the call that ends it.
+   */
+  trackUploads(fieldId: string, running: Signal<boolean>): () => void {
+    this.uploads.update((uploads) => new Map(uploads).set(fieldId, running));
+    return () =>
+      this.uploads.update((uploads) => {
+        // A new instance of the field may have taken the place already.
+        if (uploads.get(fieldId) !== running) {
+          return uploads;
+        }
+        const next = new Map(uploads);
+        next.delete(fieldId);
+        return next;
+      });
+  }
+
+  /** Whether an upload of this field runs: its row stays until then, as it carries the upload. */
+  uploadingIn(fieldId: string): boolean {
+    return this.uploads().get(fieldId)?.() ?? false;
+  }
+
+  /** Resolves when no upload runs any more: each was added, failed, or ended with its field. */
+  uploadsEnded(): Promise<void> {
+    return new Promise((resolve) => {
+      const watch = effect(
+        () => {
+          if (!this.uploading()) {
+            watch.destroy();
+            resolve();
+          }
+        },
+        { injector: this.injector },
+      );
+    });
+  }
+
+  /**
+   * Whether an uploaded file lies in an edit folder the message no longer has. Every load gives the
+   * message a new one, and the backend refuses a save that names a file in another.
+   */
+  private inFormerEditFolder(message: Message, path: string | undefined): boolean {
+    return !!path && !!message.editRepoPath && !isCurrentRevisionPath(message, path);
+  }
+
+  /**
+   * Append freshly uploaded attachment VOs (the uploader's parsed response), except one that was
+   * uploaded to a former edit folder. Marks touched.
+   */
+  addAttachments(uploaded: readonly MessageAttachment[]): void {
     const message = this.editableTarget();
+    const attachments = message
+      ? uploaded.filter(({ path }) => !this.inFormerEditFolder(message, path))
+      : [];
     if (!message || attachments.length === 0) {
       return;
     }
@@ -1085,10 +1468,13 @@ export class EditorFacade implements OnDestroy {
     }
   }
 
-  /** Point the message at a freshly uploaded thumbnail (the map-image endpoint's response path). */
+  /**
+   * Point the message at a freshly uploaded thumbnail (the map-image endpoint's response path), unless
+   * it was uploaded to a former edit folder.
+   */
   setThumbnail(path: string): void {
     const message = this.editableTarget();
-    if (!message) {
+    if (!message || this.inFormerEditFolder(message, path)) {
       return;
     }
     this._message.set({ ...message, thumbnailPath: path });
@@ -1115,7 +1501,7 @@ export class EditorFacade implements OnDestroy {
   // Area and category membership is structural (not in the form value model), so each flows through
   // a cohesive mutator rather than a second form write path. Both replace the whole list and trip
   // the latches. Areas re-derive server fields IMMEDIATELY (the area drives the auto-generated
-  // title); categories only mark dirty (no adjust).
+  // title), and so do categories (a category decides which of the optional fields are shown).
 
   /** Replace the message's area list (picker selection). Marks dirty and adjusts immediately. */
   setAreas(areas: readonly MessageArea[]): void {
@@ -1128,15 +1514,15 @@ export class EditorFacade implements OnDestroy {
     this.runAdjust();
   }
 
-  /** Replace the message's category list (picker selection). Marks dirty; no adjust. */
+  /** Replace the message's category list (picker selection). Marks dirty and adjusts immediately. */
   setCategories(categories: readonly CategoryRef[]): void {
     const message = this.editableTarget();
     if (!message) {
       return;
     }
-    const next: Message = { ...message, categories: [...categories] };
-    this._message.set(next);
+    this._message.set({ ...message, categories: [...categories] });
     this.markUserTouched();
+    this.runAdjust();
   }
 
   // ── Message charts ───────────────────────────────────────────────────────────
@@ -1211,7 +1597,7 @@ export class EditorFacade implements OnDestroy {
       this.promulgationsApi.getPromulgationType(typeId).subscribe((promulgationType) => {
         const messageTypes = promulgationType?.messageTypes;
         if (messageTypes?.length === 1) {
-          this.applyTypeSelection(messageTypes[0] as MessageType);
+          this.ifOpen(message, () => this.applyTypeSelection(messageTypes[0] as MessageType));
         }
       });
     }
@@ -1305,8 +1691,8 @@ export class EditorFacade implements OnDestroy {
       return;
     }
     this.areasApi.intersectingAreas({ type: 'FeatureCollection', features }).subscribe({
-      next: (areas) => this.setAreas(areas),
-      error: () => this.notify.error('editor.areas.computeError'),
+      next: (areas) => this.ifOpen(message, () => this.setAreas(areas)),
+      error: () => this.ifOpen(message, () => this.notify.error('editor.areas.computeError')),
     });
   }
 
@@ -1325,8 +1711,8 @@ export class EditorFacade implements OnDestroy {
       return;
     }
     this.chartsApi.intersectingCharts({ type: 'FeatureCollection', features }).subscribe({
-      next: (charts) => this.setCharts(charts),
-      error: () => this.notify.error('editor.charts.computeError'),
+      next: (charts) => this.ifOpen(message, () => this.setCharts(charts)),
+      error: () => this.ifOpen(message, () => this.notify.error('editor.charts.computeError')),
     });
   }
 
@@ -1346,9 +1732,16 @@ export class EditorFacade implements OnDestroy {
       return;
     }
     this.areasApi.getByIds(ids, { allLanguages: true, includeGeometry: true }).subscribe({
-      next: (areas) => this.appendAreaLocationsToFirstPart(areas),
-      error: () => this.notify.error('editor.areas.copyLocationsError'),
+      next: (areas) => this.ifOpen(message, () => this.appendAreaLocationsToFirstPart(areas)),
+      error: () => this.ifOpen(message, () => this.notify.error('editor.areas.copyLocationsError')),
     });
+  }
+
+  /** Act on an answer about `message` only while it is the open one; about another it is dropped. */
+  private ifOpen(message: Message, act: () => void): void {
+    if (this._message()?.id === message.id) {
+      act();
+    }
   }
 
   /** Push the fetched areas' features onto `parts[0].geometry` via the geometry-commit path. */
@@ -1370,8 +1763,8 @@ export class EditorFacade implements OnDestroy {
 
   /**
    * Re-derive server-computed fields (title/source/shortId/promulgations) for the working message.
-   * Fired on type-select and part add/remove/move. The merge (`applyAdjustment`) is selective —
-   * never blindly replacing the user's working copy.
+   * Fired on type-select, an area or category change, part add/remove/move and a template's result.
+   * The merge (`applyAdjustment`) is selective — never blindly replacing the user's working copy.
    */
   adjust(options?: { inclPromulgations?: boolean }): Observable<Message> {
     const message = this._message();
@@ -1379,19 +1772,74 @@ export class EditorFacade implements OnDestroy {
       return EMPTY;
     }
     const seq = ++this.adjustSeq;
-    return this.api.adjustEditableMessage(message, options).pipe(
-      tap((server) => {
-        // Drop a stale/superseded response; otherwise merge into the CURRENT working copy (not the
-        // snapshot captured at fire time) so edits made while the request was in flight survive.
-        if (seq !== this.adjustSeq) {
-          return;
+    const effective = this.promulgationsAwaited ? { ...options, inclPromulgations: true } : options;
+    this.promulgationsAwaited = !!effective?.inclPromulgations;
+    this.adjustFailed = false;
+    const answer = new AsyncSubject<Adjustment>();
+    this.runningAdjust = answer;
+    return this.api.adjustEditableMessage(message, effective).pipe(
+      tap({
+        next: (server) => {
+          answer.next({ server, options: effective });
+          // Drop a stale/superseded response; otherwise merge into the CURRENT working copy (not the
+          // snapshot captured at fire time) so edits made while the request was in flight survive.
+          if (seq !== this.adjustSeq) {
+            return;
+          }
+          this.promulgationsAwaited = false;
+          const current = this._message();
+          if (current) {
+            this._message.set(applyAdjustment(current, server, effective));
+          }
+        },
+        // The promulgations stay awaited: the adjust that is asked for next brings them.
+        error: () => {
+          if (seq === this.adjustSeq) {
+            this.adjustFailed = true;
+          }
+        },
+      }),
+      finalize(() => {
+        if (this.runningAdjust === answer) {
+          this.runningAdjust = undefined;
         }
-        const current = this._message();
-        if (current) {
-          this._message.set(applyAdjustment(current, server, options));
-        }
+        answer.complete();
       }),
     );
+  }
+
+  /**
+   * The open message as a save is to store it, with what the server derives from the last changes (the ID
+   * from a number typed just before). An adjust that waits for the typing to stop is asked for now, and so
+   * is one that failed; one on its way is waited for. When it fails the message is taken as it is. When the
+   * editor goes on meanwhile, the answer is put on the message as it was left.
+   */
+  private adjustedForSave(message: Message): Observable<{ message: Message; adjusted: boolean }> {
+    const loadSeq = this._loadSeq();
+    const stillHeld = () => this._message()?.id === message.id && this._loadSeq() === loadSeq;
+    this.flushAdjust();
+    if (this.adjustFailed) {
+      this.runAdjust();
+    }
+    const settle = (): Observable<{ message: Message; adjusted: boolean }> => {
+      const running = this.runningAdjust;
+      if (!running) {
+        return of({ message: this._message() ?? message, adjusted: !this.adjustFailed });
+      }
+      return running.pipe(
+        defaultIfEmpty(undefined),
+        switchMap((answer) => {
+          if (stillHeld()) {
+            return settle();
+          }
+          return of({
+            message: answer ? applyAdjustment(message, answer.server, answer.options) : message,
+            adjusted: !!answer,
+          });
+        }),
+      );
+    };
+    return settle();
   }
 
   // ── Debounced adjust ─────────────────────────────────────────────────────────
@@ -1470,26 +1918,113 @@ export class EditorFacade implements OnDestroy {
    * temp edit repo to the permanent one server-side, so we re-resolve the saved id to pick up the
    * new revision / repo path. Resets to pristine on success. The double-submit lock spans the
    * whole roundtrip. Callers own validation, the VERIFIED confirm, navigation, and toasts.
+   *
+   * What the server derives from the last changes comes first: see `adjustedForSave`.
+   *
+   * The editor can go on to another message while the save runs. The answer is then still
+   * reported, with `open` false, but the working copy is left alone.
    */
-  save(): Observable<Message> {
+  save(): Observable<SavedMessage> {
     const message = this._message();
     if (!message) {
       return EMPTY;
     }
+    const stillShown = this.watchShown();
+    const saveSeq = ++this.saveSeq;
+    const ended = new Subject<never>();
+    this.runningSaves.set(message.id, ended);
+    this.savingId.set(message.id);
+    this.touchedSinceSave.set(false);
     this._saving.set(true);
-    return this.api.saveMessage(message).pipe(
-      switchMap((saved) => this.api.editableDetails(saved.id)),
+    // The server drops a reference without an ID, with its type and description.
+    const referencesLeftOut = this.typedReferences().map(({ text }) => text);
+    return this.adjustedForSave(message).pipe(
+      switchMap(({ message: sent, adjusted }) =>
+        this.store(sent).pipe(
+          switchMap((saved) => this.api.editableDetails(saved.id)),
+          map((reloaded) => ({ sent, adjusted, reloaded })),
+        ),
+      ),
       // A just-saved id resolving to a 200/null body means the reload leg failed — route it to
       // the error path (working copy kept, saving reset) rather than applying an empty message.
-      map((reloaded) => {
+      map(({ sent, adjusted, reloaded }) => {
         if (!reloaded) {
           throw new Error('post-save editable-message resolve returned an empty body');
         }
-        return reloaded;
+        const open = stillShown();
+        const leftOut = channelsWithoutText(sent.promulgations, reloaded.promulgations);
+        if (open) {
+          this.applyLoaded(reloaded);
+          this.leftOutChannels.update((earlier) => [...new Set([...earlier, ...leftOut])]);
+        }
+        return {
+          message: reloaded,
+          open,
+          channelsWithoutText: leftOut,
+          adjusted,
+          referencesLeftOut,
+        };
       }),
-      tap((reloaded) => this.applyLoaded(reloaded)),
-      finalize(() => this._saving.set(false)),
+      finalize(() => {
+        if (saveSeq === this.saveSeq) {
+          this._saving.set(false);
+        }
+        if (this.runningSaves.get(message.id) === ended) {
+          this.runningSaves.delete(message.id);
+        }
+        ended.complete();
+      }),
     );
+  }
+
+  /**
+   * Send the message. The answer to the first save of a new message can be lost after the server stored it,
+   * and every later create is then refused with a 409, because the id is in use. When that id is one this
+   * editor sent a first save for, the message is there: it is read, and updated with what is held here. It
+   * keeps its own edit folder and revision, where its uploaded files are; the server counts the revision.
+   */
+  private store(message: Message): Observable<Message> {
+    const sentBefore = this.firstSaves.has(message.id);
+    if (!message.created) {
+      this.firstSaves.add(message.id);
+    }
+    return this.api.saveMessage(message).pipe(
+      catchError((refusal: unknown) => {
+        const inUse = refusal instanceof HttpErrorResponse && refusal.status === 409;
+        if (message.created || !inUse) {
+          return throwError(() => refusal);
+        }
+        if (!sentBefore) {
+          // In use before this editor sent it: another message, which a later save must not overwrite.
+          this.firstSaves.delete(message.id);
+          return throwError(() => refusal);
+        }
+        return this.api
+          .editableDetails(message.id)
+          .pipe(
+            switchMap((stored) =>
+              stored?.created
+                ? this.api.saveMessage({ ...message, created: stored.created })
+                : throwError(() => refusal),
+            ),
+          );
+      }),
+    );
+  }
+
+  /**
+   * Taken before a request about the open message (a save, a status change) and asked when it is
+   * answered: whether the answer belongs in the editor. It does when the same message is held and
+   * nothing was loaded or left since, or when it is open again with nothing typed in it (it may have
+   * been read before the change was stored).
+   */
+  watchShown(): () => boolean {
+    const id = this._message()?.id;
+    const loadToken = this.loadToken;
+    return () =>
+      this._message()?.id === id &&
+      (loadToken === this.loadToken ||
+        (this._loadStatus() === 'loaded' && !this.hasUnsavedChanges()));
   }
 
   // ── Navigation guard allow-list ──────────────────────────────────────────────

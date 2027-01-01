@@ -7,6 +7,8 @@ import type {
   MailingList as MailingListRecord,
   MailingListDesc,
   MailingListTrigger,
+  ScheduledTrigger,
+  StatusChangeTrigger,
 } from '../../sections/admin/mailing-lists/mailing-list.model';
 import type { Contact } from './contacts-api.service';
 import type { User } from './users-api.service';
@@ -30,14 +32,28 @@ interface MailingListVo {
   active?: boolean | null;
   recipientNo?: number | null;
   descs?: MailingListDescVo[] | null;
-  triggers?: unknown[] | null;
+  triggers?: MailingListTriggerVo[] | null;
 }
+
+/** On the wire a trigger leaves out the script resources and the statuses when it has none. */
+type MailingListTriggerVo =
+  | WithOptional<StatusChangeTrigger, 'descs' | 'scriptResourcePaths' | 'statusChanges'>
+  | WithOptional<ScheduledTrigger, 'descs' | 'scriptResourcePaths'>;
+type WithOptional<T, K extends keyof T> = Omit<T, K> & { [P in K]?: T[P] | null };
 
 const fromVo = (vo: MailingListVo): MailingList => ({
   mailingListId: vo.mailingListId,
   name: vo.descs?.[0]?.name ?? undefined,
   description: vo.descs?.[0]?.description ?? undefined,
 });
+
+/** What the server leaves out is read as empty, so a trigger without it opens like any other. */
+const triggerFromVo = (vo: MailingListTriggerVo): MailingListTrigger => {
+  const shared = { descs: vo.descs ?? [], scriptResourcePaths: vo.scriptResourcePaths ?? [] };
+  return vo.type === 'STATUS_CHANGE'
+    ? { ...vo, ...shared, statusChanges: vo.statusChanges ?? [] }
+    : { ...vo, ...shared };
+};
 
 /** The full admin-view mapper: keeps active/recipientNo/descs and (on details) triggers. */
 const fromDetailVo = (vo: MailingListVo): MailingListRecord => ({
@@ -51,7 +67,7 @@ const fromDetailVo = (vo: MailingListVo): MailingListRecord => ({
       description: desc.description ?? '',
     }),
   ),
-  triggers: (vo.triggers ?? undefined) as readonly MailingListTrigger[] | undefined,
+  triggers: vo.triggers?.map(triggerFromVo),
 });
 
 /** The recipient partition the `/users` and `/contacts` GETs return. */
@@ -164,14 +180,18 @@ export class MailingListsApiService {
     );
   }
 
+  /** The PUTs of recipients answer with the partition as stored; one that is gone is left out. */
   getRecipientUsers(mailingListId: string): Observable<RecipientPartition<User>> {
     return this.http.get<RecipientPartition<User>>(
       `${this.apiBaseUrl}/mailing-lists/mailing-list/${encodeURIComponent(mailingListId)}/users`,
     );
   }
 
-  updateRecipientUsers(mailingListId: string, users: readonly User[]): Observable<unknown> {
-    return this.http.put(
+  updateRecipientUsers(
+    mailingListId: string,
+    users: readonly User[],
+  ): Observable<RecipientPartition<User>> {
+    return this.http.put<RecipientPartition<User>>(
       `${this.apiBaseUrl}/mailing-lists/mailing-list/${encodeURIComponent(mailingListId)}/users`,
       users,
     );
@@ -186,8 +206,8 @@ export class MailingListsApiService {
   updateRecipientContacts(
     mailingListId: string,
     contacts: readonly Contact[],
-  ): Observable<unknown> {
-    return this.http.put(
+  ): Observable<RecipientPartition<Contact>> {
+    return this.http.put<RecipientPartition<Contact>>(
       `${this.apiBaseUrl}/mailing-lists/mailing-list/${encodeURIComponent(mailingListId)}/contacts`,
       contacts,
     );

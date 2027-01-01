@@ -2,6 +2,7 @@ import { Provider, inject } from '@angular/core';
 
 import {
   MESSAGE_TAGS_DATA_SOURCE,
+  TAG_SEARCH_LIMIT,
   type MessageTagsSearchParams,
 } from '../../../../shared/forms/message-tags-field/message-tags-data.token';
 import { TagsApiService } from './tags-api.service';
@@ -25,6 +26,7 @@ export function provideMessageTagsDataSource(): Provider {
             sortBy: 'NAME',
             sortOrder: 'ASC',
             locked: false,
+            limit: TAG_SEARCH_LIMIT,
           }),
         resolveByIds: (ids: readonly string[]) => api.getTagsByIds(ids),
       };

@@ -1,7 +1,8 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { translateSignal } from '@jsverse/transloco';
-import type { Observable } from 'rxjs';
+import { map, type Observable, tap } from 'rxjs';
 
+import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import { Confirm } from '../../../../../shared/components/confirm/confirm';
@@ -65,6 +66,13 @@ export class AreasPage extends HierarchicalAdminPage<AreaRef, AreaEditorModel> {
 
   private readonly importDialog = viewChild.required(JsonImportDialog);
 
+  private readonly isSysadmin = inject(AuthFacade).hasRole('sysadmin');
+  /** The import job's page, for those it opens for: it is in Sysadmin, which refuses everybody else. */
+  protected readonly importJobLink = computed(() =>
+    this.isSysadmin() ? '/sysadmin/batch/area-import' : undefined,
+  );
+
+  protected readonly entryKind = 'area';
   protected readonly keyPrefix = 'admin.areas';
   protected readonly config = CONFIG;
   protected readonly firingVisible = signal(false);
@@ -111,17 +119,14 @@ export class AreasPage extends HierarchicalAdminPage<AreaRef, AreaEditorModel> {
     return this.facade.areas();
   }
 
-  protected loadEditModel(node: AreaRef): void {
+  protected fetchEditModel(node: AreaRef): Observable<AreaEditorModel> {
     // Drop the previous selection's detail immediately so a New-sub-area click before this fetch
     // resolves can't parent the new area against a stale area (addDisabled gates on this).
     this.selectedFull.set(undefined);
-    this.api.getArea(node.id).subscribe({
-      next: (full) => {
-        this.selectedFull.set(full);
-        this.editorModel.set({ mode: 'edit', area: full });
-      },
-      error: () => this.notifications.error('admin.areas.toast.loadError'),
-    });
+    return this.api.getArea(node.id).pipe(
+      tap((full) => this.selectedFull.set(full)),
+      map((full): AreaEditorModel => ({ mode: 'edit', area: full })),
+    );
   }
 
   protected buildAddModel(): void {

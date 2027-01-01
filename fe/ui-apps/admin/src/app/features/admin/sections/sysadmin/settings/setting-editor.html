@@ -3,6 +3,7 @@
   [visible]="model() !== undefined"
   header="admin.settings.editor.editTitle"
   [dirty]="changed()"
+  [saving]="saving()"
   (closed)="closed.emit()"
 >
   @if (model(); as m) {

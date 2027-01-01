@@ -39,6 +39,8 @@ import org.niord.core.publication.series.AuditAction;
 import org.niord.core.publication.series.ContentMode;
 import org.niord.core.publication.series.IntervalBoundSource;
 import org.niord.core.publication.series.IssueAuditService;
+import org.niord.core.publication.series.IssueDocuments;
+import org.niord.core.publication.series.IssueLanguages;
 import org.niord.core.publication.series.IssueLifecycleService;
 import org.niord.core.publication.series.IssueLinkRule;
 import org.niord.core.publication.series.IssuePublicWindowService;
@@ -48,6 +50,7 @@ import org.niord.core.publication.series.IssueWorkMarker;
 import org.niord.core.publication.series.IssueStatus;
 import org.niord.core.publication.series.NextIssueCreation;
 import org.niord.core.publication.series.NumberingScheme;
+import org.niord.core.publication.series.OneOffDocumentRule;
 import org.niord.core.publication.series.PublicationIssue;
 import org.niord.core.publication.series.PublicationDomainGuard;
 import org.niord.core.publication.series.PublicationIssueDesc;
@@ -56,6 +59,7 @@ import org.niord.core.publication.series.PublicationIssueService;
 import org.niord.core.publication.series.PublicationSeries;
 import org.niord.core.publication.series.PublicationSeriesDesc;
 import org.niord.core.publication.series.PublicationSeriesService;
+import org.niord.core.publication.series.PublishChecklistService;
 import org.niord.core.publication.series.ReleaseMode;
 import org.niord.core.publication.series.SeriesAvailability;
 import org.niord.core.publication.series.SeriesAvailabilityResolver;
@@ -69,7 +73,9 @@ import org.niord.core.publication.vo.MessagePublication;
 
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * One-off publications: the surface for something published once.
@@ -101,7 +107,9 @@ import java.util.List;
  * in an order that cannot be got wrong without the last one refusing for a
  * reason naming none of the earlier three. Link-backed, query-backed and empty
  * publications finish here in a single request; an uploaded one comes back with
- * publishable = false and the caller attaches the bytes.
+ * publishable = false and the caller attaches the bytes. That is a create with
+ * active = true. With active = false it stays a draft, whatever it holds, until
+ * its issue is published, which activates the series.
  */
 @RestController
 @RequestMapping("/rest/one-off-publications")
@@ -144,9 +152,11 @@ public class OneOffRestService {
     // than discovered at the resolve.
     private final org.niord.core.publication.series.criteria.PublicationOperandResolver operands;
 
-    // A language the series leaves takes its released document off the public list: that is written in the issue's
-    // trail, as clearing the file or the link is.
+    // What the save changed is written in the issue's trail: the settings, and each link it set or cleared.
     private final IssueAuditService audit;
+
+    // The issue follows the languages the save adds and takes away.
+    private final IssueLanguages languages;
 
     OneOffRestService(PublicationSeriesService seriesService, PublicationIssueService issueService,
             PublicationCategoryService categoryService, DomainLookupService domainLookupService,
@@ -154,7 +164,8 @@ public class OneOffRestService {
             IssueLifecycleService lifecycle, IssuePublicWindowService windowService,
             IssuePublishService publishService, IssueWorkMarker marker, EntityManager em,
             org.niord.core.publication.series.criteria.PublicationOperandResolver operands,
-            org.niord.core.user.UserService userService, IssueAuditService audit) {
+            org.niord.core.user.UserService userService, IssueAuditService audit,
+            IssueLanguages languages) {
         this.seriesService = seriesService;
         this.issueService = issueService;
         this.categoryService = categoryService;
@@ -169,6 +180,7 @@ public class OneOffRestService {
         this.operands = operands;
         this.userService = userService;
         this.audit = audit;
+        this.languages = languages;
     }
 
     // ------------------------------------------------------------- wire shapes
@@ -184,6 +196,24 @@ public class OneOffRestService {
         public LangText(String lang, String value) {
             this.lang = lang;
             this.value = value;
+        }
+    }
+
+    /** What readers of one language get, and where the file of the language is filed. */
+    public static class LangDocument {
+        public String lang;
+        /** LINK, FILE, or null while the language has no document ({@link IssueDocuments#servedBy}). */
+        public String servedBy;
+        /** The language an upload to this one is filed under, or null without a file ({@link IssueDocuments#fileHeldBy}). */
+        public String fileHeldBy;
+
+        public LangDocument() {
+        }
+
+        public LangDocument(String lang, String servedBy, String fileHeldBy) {
+            this.lang = lang;
+            this.servedBy = servedBy;
+            this.fileHeldBy = fileHeldBy;
         }
     }
 
@@ -224,7 +254,8 @@ public class OneOffRestService {
         public boolean active;
         public String issuePublicId;
         /**
-         * The ISSUE's revision, for the two actions addressed at the issue.
+         * The ISSUE's revision, for the two actions addressed at the issue, and
+         * for the save.
          *
          * Withdrawing and re-publishing are status transitions, and the endpoints
          * that take them are the issue's own -- they version-check against the
@@ -233,8 +264,11 @@ public class OneOffRestService {
          * unguarded, which is last-write-wins on the one action that takes a
          * document off the public site.
          *
-         * `series.version` stays the token for the SAVE and for the public period:
-         * those are written through this resource, which checks the series.
+         * The SAVE is checked against both: against `series.version`, and against
+         * this one when the body carries it. A file or a link given on the issue
+         * moves this revision alone, and a save composed before it would put the
+         * link it read over the new document. The public period is checked against
+         * `series.version`.
          */
         public Integer issueVersion;
         /**
@@ -295,10 +329,27 @@ public class OneOffRestService {
          * and until this field existed nothing on the screen said so.
          */
         public Long publicTo;
+        /**
+         * When the publication was released, by the server's clock; null while it has not been. Read-only: a value
+         * sent is ignored.
+         *
+         * A release made now starts the public period at this instant or a moment before it, so a screen whose own
+         * clock trails the server's can tell such a start from one set by hand for a later day.
+         *
+         * It is not always a moment that has passed. A publication carried over from the previous system without a
+         * known release carries its public start here, which may lie in the future.
+         */
+        public Long publishedAt;
         /** Per language, for an EXTERNAL_LINK publication. */
         public List<LangText> links = new ArrayList<>();
         /** Per language, read-only: what was uploaded, if anything. */
         public List<LangText> fileNames = new ArrayList<>();
+        /**
+         * Per language, read-only: whether readers get a link or a file, and whose file it is.
+         *
+         * `links` holds the address readers get and does not say which of the two it is.
+         */
+        public List<LangDocument> documents = new ArrayList<>();
         /** False while the publication still needs its bytes before it can go live. */
         public boolean publishable;
         /**
@@ -385,7 +436,7 @@ public class OneOffRestService {
     // ------------------------------------------------------------------ writes
 
     /**
-     * Create, and take it as far towards live as its content allows.
+     * Create, and take it as far towards live as its content allows when asked to.
      *
      * Activation is validated exactly as the status transition would validate it
      * rather than skipped: a one-off that reaches the list unactivatable is a
@@ -404,7 +455,7 @@ public class OneOffRestService {
         domainGuard.assertMayAssign(vo.getDomainId(), "The new one-off publication");
         // Before the series and its issue are written: a one-off whose link is not
         // an address is not created at all.
-        refuseInvalidLinks(null, request);
+        refuseInvalidLinks(IssueLanguages.Before.NONE, null, request);
 
         PublicationSeries series = new PublicationSeries();
         series.updateFromVo(vo);
@@ -433,9 +484,8 @@ public class OneOffRestService {
         // The endpoint is admin-only, so a person is always behind the creation, and the trail names them.
         PublicationIssue issue = lifecycle.create(saved, new Date(), IntervalBoundSource.MANUAL,
                 userService.currentUser());
-        applyLinks(issue, request);
-        // As the update does: a link in a language the one-off does not have leaves no desc.
-        dropLanguagesTheSeriesLeft(issue, saved.getLanguages());
+        applyLinks(IssueLanguages.Before.NONE, saved.getLanguages(), issue, request);
+        OneOffDocumentRule.check(IssueLanguages.Before.NONE, saved, issue);
 
         if (request.active) {
             activate(saved);
@@ -499,12 +549,13 @@ public class OneOffRestService {
         // Then whose revision this is -- after the domain refusal, which is the
         // more useful answer for a caller at the wrong desk.
         //
-        // The SERIES' revision, and one token for both rows. A one-off is a series
-        // and its single issue edited through one form: they are only ever written
-        // together, from here, so a second token for the issue would be a second
-        // thing to get wrong with nothing to gain -- and this endpoint's own save
-        // is what moves the series revision on either way.
+        // The series' revision and the issue's. This save moves the series' on, but
+        // a file or a link given on the issue moves the issue's alone, and the body
+        // of a save holds the links as they were read: without the second check a
+        // save from before the upload would put the old address over the new file.
         StaleVersionGuard.check(series, vo.getVersion());
+        PublicationIssue storedIssue = onlyIssue(series);
+        StaleVersionGuard.check(storedIssue, request.issueVersion);
 
         // S-16, REFUSED rather than silently corrected, matching the series
         // endpoint. The id is the import/export key and the citation handle, so a
@@ -532,13 +583,19 @@ public class OneOffRestService {
         // what is asked for, folded with the same predicate the read reports -- and
         // it is decided HERE, before anything is written, so the save underneath
         // cannot move the state the decision was made against.
-        PublicationIssue storedIssue = onlyIssue(series);
         ActiveAction activeAction =
                 activeAction(series, storedIssue, request.active, new Date());
 
         // A typed link that is not an address is refused here, before the save
         // writes anything, so the refusal leaves the one-off as it was.
-        refuseInvalidLinks(storedIssue, request);
+        // The documents are read here too, because the settings say whose document
+        // a file is, and the save may change them.
+        IssueLanguages.Before before = languages.before(series);
+        refuseInvalidLinks(before, storedIssue, request);
+
+        // What the history compares the save with, read before anything is written.
+        OneOffSettings settingsBefore = OneOffSettings.of(series);
+        Map<String, String> linksBefore = linksOf(storedIssue);
 
         // The status is NOT taken from the body: activation is a transition that
         // validates, and letting a save carry a status would route around it.
@@ -561,10 +618,22 @@ public class OneOffRestService {
 
         PublicationIssue issue = onlyIssue(saved);
         if (issue != null) {
-            applyLinks(issue, request);
-            List<PublicationIssueDesc> dropped = dropLanguagesTheSeriesLeft(issue, saved.getLanguages());
+            // The languages first: what a language takes with it is what was stored,
+            // and a link the body carries for it is not stored on the way out.
+            languages.follow(before, saved, userService.currentUser());
+            languages.removeUnlisted(before, issue, saved, userService.currentUser());
+            applyLinks(before, saved.getLanguages(), issue, request);
+            applyNames(issue, saved);
+            // Last, when the issue has the languages, files and links the save leaves it
+            OneOffDocumentRule.check(before, saved, issue);
             issueService.update(issue);
-            auditDroppedDocuments(issue, dropped);
+            if (auditEdit(issue, settingsBefore.changesTo(OneOffSettings.of(saved)), linksBefore)) {
+                // A link is on a row of its own and a setting on the series, and a release composed
+                // before either would publish what its sender has not seen.
+                StaleVersionGuard.forceIncrement(em, issue);
+            }
+            // The answer carries the revision this made
+            em.flush();
         }
 
         // Decided before the save, carried out after it, so that the refusals the
@@ -661,11 +730,10 @@ public class OneOffRestService {
         // reach them, which this module has no harness for.
         //
         // AND THE SERIES' REVISION MOVES THERE TOO, for the same reason. The check
-        // above is made against the series -- one revision covers both rows on this
-        // surface -- while the period is written on the ISSUE, so a bump left to
-        // this endpoint would be a bump the core write could be reached without.
-        // The response below carries the moved counter, which is the token the form
-        // composes its next write against.
+        // above is made against the series alone, while the period is written on
+        // the ISSUE, so a bump left to this endpoint would be a bump the core write
+        // could be reached without. The response below carries both revisions as
+        // they then are, and the form composes its next write against them.
         windowService.set(issue, instant(request == null ? null : request.publicFrom()),
                 instant(request == null ? null : request.publicTo()), userService.currentUser());
 
@@ -684,9 +752,10 @@ public class OneOffRestService {
      * the five archived one-offs have -- and a null start means nobody has decided
      * yet, which only a publication still being assembled may say.
      *
-     * `version` is the SERIES' revision, matching the save: a one-off is a series
-     * and its single issue edited through one form, and a second token for the
-     * issue would be a second thing to get wrong with nothing to gain.
+     * `version` is the SERIES' revision, and the only one this request carries.
+     * The save carries the issue's as well, because its body holds links that a
+     * file given on the issue can have replaced. This request writes the two ends
+     * and nothing else, so a file or a link given meanwhile is no reason to refuse it.
      */
     public record PublicWindowRequest(Long publicFrom, Long publicTo, Integer version) {
     }
@@ -833,19 +902,22 @@ public class OneOffRestService {
     /**
      * The links from the body, onto the issue's descs.
      *
-     * A link whose language is not a language code is left out: the code names a
-     * folder of the publication's files (S-26), and an issue desc is held to that
-     * as the series is, also on a draft that lists no language yet.
+     * A link in a language the one-off does not have is left out. So is one whose
+     * language is not a language code: the code names a folder of the
+     * publication's files (S-26), and an issue desc is held to that as the series
+     * is, also on a draft that lists no language yet.
      *
      * Package-private so what a save does and does not store can be asserted: the
      * body it receives is the body this endpoint just handed out.
      */
-    static void applyLinks(PublicationIssue issue, OneOffVo request) {
+    static void applyLinks(IssueLanguages.Before before, List<String> languages, PublicationIssue issue,
+                           OneOffVo request) {
         if (issue == null || request.links == null) {
             return;
         }
         for (LangText link : request.links) {
-            if (link == null || !SeriesValidator.isLanguageCode(link.lang)) {
+            if (link == null || !SeriesValidator.isLanguageCode(link.lang)
+                    || !languages.isEmpty() && !languages.contains(link.lang)) {
                 continue;
             }
             // FOUND, not created. createDesc always makes a new row, and the issue
@@ -858,7 +930,7 @@ public class OneOffRestService {
                 desc.setName(seriesNameFor(request, link.lang));
             }
             String value = link.value == null || link.value.isBlank() ? null : link.value.trim();
-            if (isDerivedAddress(desc, value)) {
+            if (isDerivedAddress(before, issue, link.lang, value)) {
                 // THE VO COMING BACK, not a link somebody typed.
                 //
                 // `links` reports a fetchable address, so a file-backed desc
@@ -877,6 +949,24 @@ public class OneOffRestService {
     }
 
     /**
+     * The one-off's names, onto its issue.
+     *
+     * The public list and the citation picker show the issue's name, and a one-off has only the one name, so a name
+     * corrected after the release is given to the issue in the same save, also while it is withdrawn. A name typed
+     * on the issue itself is kept, and a language the series has no name in keeps the one the issue has.
+     */
+    private static void applyNames(PublicationIssue issue, PublicationSeries series) {
+        for (PublicationSeriesDesc named : series.getDescs()) {
+            if (named.getName() == null || named.getName().isBlank()) {
+                continue;
+            }
+            issue.getDescs().stream()
+                    .filter(d -> named.getLang().equals(d.getLang()) && !d.isNameOverridden())
+                    .forEach(d -> d.setName(named.getName()));
+        }
+    }
+
+    /**
      * Every link the body types, checked before anything is written.
      *
      * A link must be an http or https address or a repository path
@@ -886,12 +976,11 @@ public class OneOffRestService {
      * checked, and an uploaded file whose name the rule would not take as a link
      * does not make its one-off impossible to save.
      *
-     * The issue is the stored one, null on a create. The desc is looked up, never
-     * created, so a refused save leaves no row behind.
+     * The issue is the stored one, null on a create.
      *
      * Package-private so the rule can be asserted without a database.
      */
-    static void refuseInvalidLinks(PublicationIssue issue, OneOffVo request) {
+    static void refuseInvalidLinks(IssueLanguages.Before before, PublicationIssue issue, OneOffVo request) {
         if (request == null || request.links == null) {
             return;
         }
@@ -900,77 +989,64 @@ public class OneOffRestService {
                 continue;
             }
             String value = link.value.trim();
-            PublicationIssueDesc desc = issue == null ? null : issue.getDescs().stream()
-                    .filter(d -> link.lang.equals(d.getLang()))
-                    .findFirst()
-                    .orElse(null);
-            if (desc != null && isDerivedAddress(desc, value)) {
+            if (isDerivedAddress(before, issue, link.lang, value)) {
                 continue;
             }
             IssueLinkRule.validated(value);
         }
     }
 
-    /**
-     * The issue's descs of languages the series no longer lists, removed.
-     *
-     * A language the series left has no document on its issue either: the desc
-     * and its link or file go with it (orphan removal deletes the row at flush).
-     * Kept, the released issue went on serving the dropped language's document on
-     * the public read. The bytes of a dropped file stay in the repository, so a
-     * citation of that address still resolves; what goes is the public listing's
-     * offer of it. An empty or missing list (a draft still being assembled)
-     * removes nothing, and neither does a desc with no language.
-     *
-     * Package-private so the rule can be asserted without a database.
-     *
-     * @return the descs removed, in the issue's order; empty when none were
-     */
-    static List<PublicationIssueDesc> dropLanguagesTheSeriesLeft(PublicationIssue issue, List<String> languages) {
-        if (issue == null || languages == null || languages.isEmpty()) {
-            return List.of();
+    /** The issue's own links by language, without the languages that have none. */
+    private static Map<String, String> linksOf(PublicationIssue issue) {
+        Map<String, String> links = new HashMap<>();
+        if (issue != null) {
+            issue.getDescs().stream()
+                    .filter(d -> d.getLang() != null && d.getLink() != null && !d.getLink().isBlank())
+                    .forEach(d -> links.put(d.getLang(), d.getLink()));
         }
-        List<PublicationIssueDesc> dropped = issue.getDescs().stream()
-                .filter(d -> d.getLang() != null && !languages.contains(d.getLang()))
-                .toList();
-        issue.getDescs().removeAll(dropped);
-        return dropped;
+        return links;
     }
 
     /**
-     * One trail entry for each document a language drop took off a released issue.
+     * The trail of one save: an entry for the settings it changed, and one for each link it set or cleared, as setting
+     * the link on its own writes. A save that changed nothing writes nothing. What a language took with it has its
+     * own entries (IssueLanguages).
      *
-     * The issue's history otherwise goes on naming the upload of a document the
-     * public list no longer offers, with nothing to say when or by whom it went. A
-     * file is a FILE_CLEARED entry with its name, a link a LINK_CLEARED entry with
-     * the link that went, as clearing either one on its own writes. An OPEN issue
-     * has released nothing, so its drop writes nothing, as before.
+     * @return whether anything was written
      */
-    private void auditDroppedDocuments(PublicationIssue issue, List<PublicationIssueDesc> dropped) {
-        if (dropped.isEmpty() || issue.getStatus() == IssueStatus.OPEN) {
-            return;
-        }
+    private boolean auditEdit(PublicationIssue issue, List<Map<String, Object>> settings,
+                           Map<String, String> linksBefore) {
         org.niord.core.user.User actor = userService.currentUser();
-        for (PublicationIssueDesc desc : dropped) {
-            if (desc.getFileName() != null) {
-                audit.fileEvent(issue, actor, AuditAction.FILE_CLEARED, desc.getLang(), desc.getFileName(),
-                        null, null, null);
-            } else if (desc.getLink() != null && !desc.getLink().isBlank()) {
-                audit.linkEvent(issue, actor, AuditAction.LINK_CLEARED, desc.getLang(), desc.getLink());
+        if (!settings.isEmpty()) {
+            audit.edited(issue, actor, AuditAction.SETTINGS_CHANGED, Map.of("changes", settings));
+        }
+        boolean changed = !settings.isEmpty();
+        Map<String, String> linksAfter = linksOf(issue);
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            String before = linksBefore.get(desc.getLang());
+            String after = linksAfter.get(desc.getLang());
+            if (after != null && !after.equals(before)) {
+                audit.linkEvent(issue, actor, AuditAction.LINK_SET, desc.getLang(), after);
+                changed = true;
+            } else if (after == null && before != null) {
+                audit.linkEvent(issue, actor, AuditAction.LINK_CLEARED, desc.getLang(), before);
+                changed = true;
             }
         }
+        return changed;
     }
 
     /**
-     * Whether the value is this desc's own derived address rather than a link.
+     * Whether the value is the address of the language's own file, as the read before this save gave it, and not a link.
      *
-     * Only when the desc has no link of its own: with one stored, the derived
-     * address IS that link and writing it back is a no-op that keeps saying so.
+     * Compared with the documents as they were stored: the save may change the settings, and with them whose file is a
+     * language's document, while the body still holds the address that was read. Only where the language has no link of
+     * its own: with one stored, the address IS that link and writing it back is a no-op that keeps saying so.
      */
-    private static boolean isDerivedAddress(PublicationIssueDesc desc, String value) {
-        return value != null
-                && (desc.getLink() == null || desc.getLink().isBlank())
-                && value.equals(IssuePublicationMapping.linkOf(desc));
+    private static boolean isDerivedAddress(IssueLanguages.Before before, PublicationIssue issue, String lang,
+                                            String value) {
+        IssueLanguages.Document stored = before.documentOf(issue, lang);
+        return value != null && stored != null && stored.link() == null && value.equals(stored.address());
     }
 
     /**
@@ -1053,9 +1129,9 @@ public class OneOffRestService {
     /**
      * Publish when there is something to publish.
      *
-     * An uploaded publication with no bytes yet is left OPEN: the checklist
-     * would refuse it, and refusing here would turn "you still need to attach
-     * the file" into an error on save. An uploaded one that HAS its bytes is
+     * A publication with a language that has neither a file nor a link yet is left
+     * OPEN: the checklist would refuse it, and refusing here would turn "you still
+     * need to attach the file" into an error on save. One that HAS its documents is
      * left alone by the release's render step -- the file is sticky and no
      * report is configured -- so the same call serves both kinds.
      *
@@ -1087,13 +1163,9 @@ public class OneOffRestService {
         if (issue == null || issue.getStatus() != IssueStatus.OPEN) {
             return false;
         }
-        if (series.getContentMode() == ContentMode.UPLOADED_FILE) {
-            return !issue.getDescs().isEmpty() && issue.getDescs().stream()
-                    .allMatch(d -> d.getFilePath() != null && !d.getFilePath().isBlank());
-        }
-        if (series.getContentMode() == ContentMode.EXTERNAL_LINK) {
-            return !issue.getDescs().isEmpty() && issue.getDescs().stream()
-                    .allMatch(d -> d.getLink() != null && !d.getLink().isBlank());
+        if (series.getContentMode() == ContentMode.UPLOADED_FILE
+                || series.getContentMode() == ContentMode.EXTERNAL_LINK) {
+            return PublishChecklistService.hasItsDocuments(issue);
         }
         // GENERATED_FROM_QUERY publishes by running its report; NONE has nothing
         // to attach at all.
@@ -1194,6 +1266,7 @@ public class OneOffRestService {
             vo.issueStatus = issue.getStatus() == null ? null : issue.getStatus().name();
             vo.publicFrom = issue.getPublicFrom() == null ? null : issue.getPublicFrom().getTime();
             vo.publicTo = issue.getPublicTo() == null ? null : issue.getPublicTo().getTime();
+            vo.publishedAt = issue.getPublishedAt() == null ? null : issue.getPublishedAt().getTime();
             fillIssueDescs(issue, vo);
             vo.publishable = isPublishable(series, issue);
         }
@@ -1329,7 +1402,7 @@ public class OneOffRestService {
     }
 
     /**
-     * The per-language rows for the issue underneath: an address, and a file name.
+     * The per-language rows for the issue underneath: an address, a file name, and what the address is of.
      *
      * `links` carries an ADDRESS A CLIENT CAN FETCH, not the desc's link column.
      * A one-off whose document was uploaded here has no link column at all -- it
@@ -1353,6 +1426,7 @@ public class OneOffRestService {
         for (PublicationIssueDesc d : issue.getDescs()) {
             vo.links.add(new LangText(d.getLang(), IssuePublicationMapping.linkOf(d)));
             vo.fileNames.add(new LangText(d.getLang(), d.getFileName()));
+            vo.documents.add(new LangDocument(d.getLang(), IssueDocuments.servedBy(d), IssueDocuments.fileHeldBy(d)));
         }
     }
 }

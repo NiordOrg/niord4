@@ -22,7 +22,11 @@ import { TagScopeSelect } from '../../components/tag-scope-select/tag-scope-sele
 import { TAG_TYPE_ICONS } from '../../models/tag-type-icons';
 import type { MessageTag, MessageTagType } from '../../models/message-tag.model';
 import { latchWhileSettled } from '../../utils/latch-while-settled';
-import { MESSAGE_TAGS_DATA_SOURCE } from '../message-tags-field/message-tags-data.token';
+import { LocaleFormatService } from '../../../core/main-shell/services/locale-format.service';
+import {
+  MESSAGE_TAGS_DATA_SOURCE,
+  TAG_SEARCH_LIMIT,
+} from '../message-tags-field/message-tags-data.token';
 
 /** Stable empty rows for the latch's not-yet-loaded state (avoids a fresh array per read). */
 const EMPTY_TAGS: readonly MessageTag[] = [];
@@ -44,10 +48,16 @@ const EMPTY_TAGS: readonly MessageTag[] = [];
 })
 export class SingleTagField implements FormValueControl<string | null> {
   private readonly dataSource = inject(MESSAGE_TAGS_DATA_SOURCE);
+  private readonly format = inject(LocaleFormatService);
 
   /** Pre-translated placeholder + accessible name (the consumer translates). */
   readonly placeholder = input('');
   readonly ariaLabel = input('');
+  /**
+   * Whether the consumer adds messages to the tag. A public tag of another domain is then not listed,
+   * since the backend refuses any change of it.
+   */
+  readonly changesTag = input(false);
 
   private readonly picker = viewChild.required(PickerPopover);
 
@@ -95,7 +105,7 @@ export class SingleTagField implements FormValueControl<string | null> {
    * refetch — only a settled (loaded, no error, has value) fetch replaces it (shared latch,
    * same as the tag picker).
    */
-  protected readonly tags = latchWhileSettled<readonly MessageTag[]>(
+  private readonly foundTags = latchWhileSettled<readonly MessageTag[]>(
     computed(
       () =>
         !this.tagsResource.isLoading() &&
@@ -104,23 +114,30 @@ export class SingleTagField implements FormValueControl<string | null> {
     ),
     computed(() => (this.tagsResource.hasValue() ? this.tagsResource.value() : EMPTY_TAGS)),
   );
+  protected readonly tags = computed(() =>
+    this.changesTag() ? this.foundTags().filter((tag) => !tag.otherDomain) : this.foundTags(),
+  );
+  protected readonly tagLimit = computed(() => this.format.formatNumber(TAG_SEARCH_LIMIT));
+  /** The answer is as long as an answer gets, so there may be more tags than the list shows. */
+  protected readonly truncated = computed(() => this.foundTags().length >= TAG_SEARCH_LIMIT);
   protected readonly showSpinner = computed(
-    () => this.tagsResource.isLoading() && this.tags().length === 0,
+    () => this.tagsResource.isLoading() && this.foundTags().length === 0,
   );
 
   constructor() {
     // Resolve an externally-written `tagId` (form/URL) to the display tag. The guard
     // skips the echo from choose()/clear(), which set both `value` and `selected`.
-    effect(() => {
+    effect((onCleanup) => {
       const tagId = this.value();
       untracked(() => {
         if ((this.selected()?.tagId ?? null) === tagId) {
           return;
         }
         if (tagId) {
-          this.dataSource
+          const resolving = this.dataSource
             .resolveByIds([tagId])
             .subscribe((tags) => this.selected.set(tags[0] ?? null));
+          onCleanup(() => resolving.unsubscribe());
         } else {
           this.selected.set(null);
         }

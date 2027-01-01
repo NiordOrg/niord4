@@ -5,6 +5,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { Dialog } from '../../../../shared/components/dialog/dialog';
 import { LocalizedTextInput } from '../localized-text-input/localized-text-input';
+import { RequiredNameHint } from '../required-name-hint/required-name-hint';
 import type {
   TemplateParam,
   TemplateParamDesc,
@@ -37,7 +38,7 @@ interface ParamFormModel {
  */
 @Component({
   selector: 'app-template-param-dialog',
-  imports: [Dialog, FormField, LocalizedTextInput, TranslocoPipe],
+  imports: [Dialog, FormField, LocalizedTextInput, RequiredNameHint, TranslocoPipe],
   templateUrl: './template-param-dialog.html',
   host: { class: 'contents' },
 })

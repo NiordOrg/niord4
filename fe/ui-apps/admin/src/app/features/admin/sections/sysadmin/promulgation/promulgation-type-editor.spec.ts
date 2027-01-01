@@ -11,6 +11,7 @@ import { LanguageService } from '../../../../../core/main-shell/services/languag
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import type { MessageType } from '../../../../messages/models/message.model';
 import type { AdminPromulgationType } from './promulgation-admin.model';
 import {
@@ -155,7 +156,10 @@ function restrictCheckboxLabels(): string[] {
 
 describe('PromulgationTypeEditor', () => {
   afterEach(() => {
-    TestBed.inject(HttpTestingController).verify();
+    const http = TestBed.inject(HttpTestingController);
+    // The script paths field looks its paths up; no test here is about that.
+    http.match('/rest/script-resources/all');
+    http.verify();
     document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
   });
 
@@ -432,6 +436,20 @@ describe('PromulgationTypeEditor', () => {
     expect(document.querySelector('.test-admin-plugin')).toBeNull();
     expect(document.querySelector('.niord-drawer-panel')?.textContent).not.toContain(
       'admin.promulgation.plugin.saveTypeFirst',
+    );
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { mode: 'edit', type: SAVED_TYPE },
+      SAVED_TYPE.typeId,
     );
   });
 });

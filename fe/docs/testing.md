@@ -428,7 +428,26 @@ GeoJSON back off the page. Keeping that route alive is what makes the editor tes
 
 The spec records what is deliberately _not_ automated: vertex modify, shift-delete, ctrl box-select,
 translate and file drop need canvas-pixel precision that is flaky headless, so they are manual, with
-the delete logic covered deterministically by the `remove-interaction` unit spec.
+the delete logic covered deterministically by the `remove-interaction` unit spec. What a vertex insert
+or a shift-delete does to the names of the corners is covered by `geometry-editor.spec.ts`, which sends
+pointer events to OpenLayers' own `Modify`.
+
+[`ui-apps/admin/e2e/notices.spec.ts`](../ui-apps/admin/e2e/notices.spec.ts) needs the dev server but
+neither a backend nor a login: it makes up the session and answers every `/rest` request itself. It
+checks that a notice lies above an open drawer or dialog, which the unit tests' DOM cannot show. Run
+it in the three engines with `npx playwright test e2e/notices.spec.ts --browser=all`.
+
+[`ui-apps/admin/e2e/stay-on-page.spec.ts`](../ui-apps/admin/e2e/stay-on-page.spec.ts) needs neither a
+backend nor a login either: it answers the sign-in service's requests too, so the real Keycloak adapter
+runs. It chooses another domain, and _Logout_, with unsaved changes, and checks both answers to the
+browser's question. Run it in Chromium and Firefox; WebKit cannot take the redirect the spec answers with.
+
+[`ui-apps/admin/e2e/phone.spec.ts`](../ui-apps/admin/e2e/phone.spec.ts) works the same way. At 390 and
+375 px it checks that the menus, drawers, editor buttons and the buttons of the mailing list report
+dialog lie on the screen, or in a box that scrolls sideways, and can be pressed, and that the table of the
+messages gives way to the Details view; at 768, 844 and 1,024 px that every column of that table is on
+the screen and a row's cog and star can be pressed; at 768 and 1,024 px that no message text is cut. Run it in the two engines a phone has, `--browser=chromium` and
+`--browser=webkit`: Firefox has no phone mode.
 
 ## What CI runs, and what it does not
 
@@ -493,7 +512,8 @@ Five repo-level checks sit outside both suites:
 - `npm run layout:info` (`node scripts/info-layout-check.mjs`) — opens the last public-site build in
   Chromium with every `/rest` call answered from a fixture, and asserts what only a browser can
   see: every menu control on top at four widths in each of the build's languages, no bar pinned
-  at 400 % zoom, focus never landing under a bar, nothing scrolling sideways at 320 px, the focused
+  at 400 % zoom, focus never landing under a bar, nothing scrolling sideways at 320 px, the names of
+  the publications page's two tabs whole at 390 px in each language, the focused
   skip link drawn above a test site's corner ribbon, every field name of a message card whole in
   each language (the bundle's longest among them), a 40 px filter chip on a phone, on the current
   list and while an issue is browsed, a pressed chip told apart in a forced-colours theme, a link
@@ -503,7 +523,8 @@ Five repo-level checks sit outside both suites:
   buttons, layer switcher and credit links left uncovered by the panel of messages without a
   position at four sizes, the credit links underlined, the teaser's banner at 4.5:1 over the chart,
   a focus ring on every stop of the print sheet, a dialog's long words wrapped at 320 px under the
-  WCAG text spacing, focus given to the message's row, or the main content, when a dialog
+  WCAG text spacing, the layer switcher in a message's dialog clear of the zoom buttons and of a site
+  owner's credits that wrap on a phone, focus given to the message's row, or the main content, when a dialog
   opened by its address closes, and, on a mocked test deployment (`mode` and `nonProduction` in
   the settings fixture), the test-data watermark of the map view and the teaser lying over the
   map's box at 320 × 568 and 1280 × 900, of the map in a message's dialog at 320 × 568 and

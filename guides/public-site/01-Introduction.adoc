@@ -112,7 +112,8 @@ own languages.
 A message is shown in your language when the authority wrote it in that language. When it did not,
 the site shows the message in a language it has, and puts a small flag of that language after the
 title, or the language's code in small type, such as _DA_, when the site has no flag for it. So you
-can see that the text is not in the language you chose.
+can see that the text is not in the language you chose. The map does the same in the box over a symbol
+and in the panel _Additional Messages_ (see <<map-view>>).
 
 [#remembered]
 === What the site remembers
@@ -125,4 +126,6 @@ in your browser. On another device, or in another browser, the site starts with 
 both kinds of message, in the site's own language.
 
 A link that names a language, such as one ending in `?lang=en`, opens the site in that language
-without changing the language the site remembers for you.
+without changing the language the site remembers for you. When you then choose another language with a
+language button, that choice counts: the site remembers it, and takes the language out of the page's
+address, so the page keeps your language when you reload it.

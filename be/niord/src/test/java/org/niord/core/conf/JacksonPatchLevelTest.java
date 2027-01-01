@@ -25,10 +25,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * quadratically on a long malformed number (GHSA-p6pp-m3f8-5c89, CVE-2026-89407). Request bodies are
  * parsed before method security runs, so an anonymous caller reaches that check.
  *
- * <p>{@code be/pom.xml} overrides the two Jackson BOMs Spring Boot manages for it. These tests fail when
- * a Boot upgrade, a dropped override or a dependency change puts an affected release back on the class
- * path. They check the release, not how long a crafted number takes to parse, so they assert an outcome
- * rather than a timing.
+ * <p>Spring Boot manages both Jackson versions (3.1.9 and 2.21.9 in Spring Boot 4.2.1), and
+ * {@code be/pom.xml} overrides neither. These tests fail when a version change or a dependency change puts
+ * an affected release back on the class path. They check the release, not how long a crafted number takes to
+ * parse, so they assert an outcome rather than a timing.
  *
  * <p>Affected and fixed, per the advisory: Jackson 3 from 3.0.0 to 3.1.6 (fixed in 3.1.7) and 3.2.0 to
  * 3.2.1 (fixed in 3.2.2); Jackson 2 from 2.17.0 to 2.18.10 (2.18.11), 2.19.0 to 2.21.6 (2.21.7) and
@@ -70,19 +70,19 @@ class JacksonPatchLevelTest {
     void theJackson3CoreOnTheClassPathCarriesTheFix() {
         tools.jackson.core.Version version = tools.jackson.core.json.PackageVersion.VERSION;
         assertTrue(jackson3Fixed(version.getMajorVersion(), version.getMinorVersion(), version.getPatchLevel()),
-                "tools.jackson.core:jackson-core " + version + " has the quadratic number check; see be/pom.xml");
+                "tools.jackson.core:jackson-core " + version + " has the quadratic number check");
     }
 
     @Test
     void theJackson2CoreOnTheClassPathCarriesTheFix() {
         com.fasterxml.jackson.core.Version version = com.fasterxml.jackson.core.json.PackageVersion.VERSION;
         assertTrue(jackson2Fixed(version.getMajorVersion(), version.getMinorVersion(), version.getPatchLevel()),
-                "com.fasterxml.jackson.core:jackson-core " + version + " has the quadratic number check; see be/pom.xml");
+                "com.fasterxml.jackson.core:jackson-core " + version + " has the quadratic number check");
     }
 
     @Test
-    void theReleasesSpringBootManagesAreAffected() {
-        // What spring-boot-starter-parent 4.0.7 manages without the override in be/pom.xml
+    void theReleasesAnEarlierSpringBootManagedAreAffected() {
+        // What spring-boot-starter-parent 4.0.7 managed, which be/pom.xml then overrode
         assertFalse(jackson3Fixed(3, 1, 4));
         assertFalse(jackson2Fixed(2, 21, 4));
     }

@@ -80,11 +80,15 @@ export class CategoriesApiService {
   }
 
   /**
-   * Returns the root categories with nested `children` arrays — used by the
-   * tree browser dialog. Backed by `GET /rest/categories/category-roots?lang=<l>`.
+   * Returns the root categories with nested `children` arrays — used by the tree browser. With a
+   * `domainId` the tree offers what {@link search} finds for that domain. Backed by
+   * `GET /rest/categories/category-roots?lang=<l>&domain=<domainId>`.
    */
-  getRoots(options?: { language?: string }): Observable<readonly CategoryRef[]> {
-    const params = this.lang.langParams(options?.language);
+  getRoots(options?: { domainId?: string; language?: string }): Observable<readonly CategoryRef[]> {
+    let params = this.lang.langParams(options?.language);
+    if (options?.domainId) {
+      params = params.set('domain', options.domainId);
+    }
     return this.http.get<readonly CategoryRef[]>(`${this.apiBaseUrl}/categories/category-roots`, {
       params,
     });

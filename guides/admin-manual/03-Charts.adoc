@@ -44,20 +44,21 @@ image::ChartsEditPage.png[The Edit Chart drawer, 324]
   one inactive.
 
 | International number
-| The international number of the chart, when it has one.
+| The international number of the chart, when it has one: a whole number of at most 2147483647.
 
 | Name
 | The name of the chart.
 
 | Scale
-| The scale of the chart, written after "1:". It can be used to sort the charts of a message.
+| The scale of the chart, written after "1:": a whole number from 1 to 2147483647. It can be used
+  to sort the charts of a message.
 
 | Horizontal datum
 | The horizontal datum of the chart, _WGS84_ for a new chart. Niord does not use it otherwise.
 |===
 
 *Save Chart* saves the chart and closes the drawer; it can be clicked once you have changed
-something and the chart has a number. *Cancel* closes the drawer without saving.
+something, the chart has a number, and no field says that its number is not right. *Cancel* closes the drawer without saving.
 
 [#chart-extent]
 ==== Chart Extent
@@ -72,8 +73,9 @@ an extent says _No extent defined yet._ Two buttons on the map change it:
 +
 image::ChartsEditExtentPage.png[The position editor on a chart's extent, 759]
 * *Edit as text* opens the extent as text, with a small map that shows what you type. You can
-  paste the corners of the chart from another document, for example. *Save geometry* puts the
-  extent into the drawer; it replaces the extent the chart had.
+  paste the corners of the chart from another document, for example: write `Polygon` on the first
+  line and the corners below it. Without that line the corners become separate points, not an area.
+  *Save geometry* puts the extent into the drawer; it replaces the extent the chart had.
 +
 image::ChartsEditAsText.png[The Edit as text dialog on a chart's extent, 560]
 
@@ -92,8 +94,9 @@ The extent is part of the chart: it is saved with *Save Chart*, like the other f
 === Deleting a Chart
 
 Click the bin, *Delete chart*, on a chart's row, and confirm with _Delete Chart?_. A chart that is
-given to a message, in any status, cannot be deleted: Niord says _Error deleting chart_ and keeps
-it. Make such a chart inactive instead, so it can no longer be given to new messages.
+given to a message, in any status, cannot be deleted: Niord keeps it and
+says "The chart was not deleted:" with the reason, which tells how many messages use it. Make such a chart inactive instead, so it can no longer be given to new messages, or take it
+off the messages first.
 
 [#importing-and-exporting-charts]
 === Importing and Exporting Charts
@@ -102,10 +105,11 @@ The cog, _Chart actions_, beside *New Chart* holds the export and the import:
 
 image::ChartsActionMenu.png[The Chart actions menu, 130]
 
-* *Export…* opens every chart, as JSON, in a new browser tab, where you can save it as a file.
+* *Export…* downloads every chart as a JSON file, `charts.json`.
 * *Import…* opens _Upload Charts File_. Choose a JSON file, or drop it on the dialog. The file is
   imported by a batch job, the _chart-import_, which runs in the background: _Upload Result_ shows
-  the answer to the upload, and a system administrator can follow the job on the
+  the answer to the upload, or why the file was refused. A system administrator also gets the link
+  *View batch job*, which opens the job on the
   link:../sysadmin-manual/manual.html#batch-jobs[Batch Jobs] page. A chart in the file that has the
   number of an existing chart updates it; any other is added.
 

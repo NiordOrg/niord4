@@ -42,6 +42,7 @@ import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import java.util.HashMap;
 import java.util.List;
@@ -99,6 +100,7 @@ public class SettingsRestService extends AbstractBatchableRestService {
      */
     @GetMapping(value = "/editable-settings", produces = "application/json;charset=UTF-8")
     @PermitAll // Checked programmatically
+    @ExportFile("settings.json")
     public List<SettingVo> getSettings() {
         // If a ticket is defined, check if programmatically
         if (!userService.isCallerInRole(Roles.SYSADMIN)) {

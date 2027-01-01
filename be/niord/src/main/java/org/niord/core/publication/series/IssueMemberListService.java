@@ -21,6 +21,7 @@ import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.niord.core.message.MessageVisibility;
 import org.niord.core.publication.MessageNaming;
 import org.niord.core.publication.series.resolve.IssueOrdering;
 import org.niord.core.publication.series.resolve.MembershipReason;
@@ -88,6 +89,9 @@ public class IssueMemberListService {
     @Inject
     MessageNaming naming;
 
+    @Inject
+    MessageVisibility messageVisibility;
+
     /**
      * Every curation decision that STANDS on this issue, include and exclude alike.
      *
@@ -103,7 +107,7 @@ public class IssueMemberListService {
      * reason, which is the admin-only half of a why-line.
      *
      * IT TAKES NO RESOLVE. The decisions are rows; answering them needs the
-     * override query and nothing else. Reading them off a full
+     * override query and the names of its messages. Reading them off a full
      * {@link IssueResolutionService.IssueResolution} would be tidy and would make
      * this endpoint pay a candidate narrowing -- about a second on an in-force
      * series -- to list a handful of rows nobody resolved anything for.
@@ -139,6 +143,10 @@ public class IssueMemberListService {
      * be affordable and would still be wrong: it would be a second definition of
      * which language a message is named in, and the exclusions panel would name a
      * message differently from the member row three lines above it.
+     *
+     * A message is named to a reader who may read it ({@link MessageVisibility}),
+     * and to any other reader the row carries its uid alone: the decision stands
+     * and can be withdrawn by whoever may curate the issue.
      */
     private List<IssueOverrideVo> decisionsOf(Collection<IssueOverride> overrides, String lang) {
         List<IssueOverrideVo> out = new ArrayList<>();
@@ -148,15 +156,16 @@ public class IssueMemberListService {
                 uids.add(override.getMessageUid());
             }
         }
-        Map<String, MessageNaming.Name> names = naming.namesOf(uids, lang);
+        Map<String, MessageNaming.Name> names =
+                naming.namesOf(messageVisibility.readableUids(uids), lang);
 
         for (IssueOverride override : overrides) {
             IssueOverrideVo vo = new IssueOverrideVo();
             fillCuration(vo, override);
             vo.setMessageUid(override.getMessageUid());
-            // NONE where the message is gone: the decision still stands and still
-            // has to be listed, and a row that vanished with its message would be
-            // an exclusion nobody could withdraw.
+            // NONE where the message is gone or is not the reader's to read: the
+            // decision still stands and still has to be listed, and a row that
+            // vanished would be an exclusion nobody could withdraw.
             MessageNaming.Name name =
                     names.getOrDefault(override.getMessageUid(), MessageNaming.Name.NONE);
             vo.setMessageId(name.messageId());
@@ -300,6 +309,18 @@ public class IssueMemberListService {
      * issue has no membership semantics or its criteria cannot resolve.
      */
     public Integer liveMemberCount(PublicationIssue issue) {
+        Set<String> members = liveMemberUids(issue);
+        return members == null ? null : members.size();
+    }
+
+    /**
+     * The members an OPEN issue would have if it were published now, by uid: the
+     * messages {@link #liveMemberCount} counts. Null where it answers null.
+     *
+     * It names messages of every status and domain. Whoever hands them on decides
+     * which of them the reader may see, as the message search does.
+     */
+    public Set<String> liveMemberUids(PublicationIssue issue) {
         // Resolved on every call, and never remembered. Each caller -- the series
         // list, the strip, the timeline -- answers for the instant it was asked,
         // and a count served from a moment ago is a count that can disagree with
@@ -319,7 +340,7 @@ public class IssueMemberListService {
         // renders no why-line, and this runs once per open issue on the dashboard.
         MemberResolutionService.Resolution resolution =
                 resolutions.resolutionOf(issue, countInstant(issue, new Date()), includes, excludes);
-        return resolution == null ? null : resolution.members().size();
+        return resolution == null ? null : resolution.members();
     }
 
     /**

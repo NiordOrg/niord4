@@ -102,9 +102,11 @@
                     }
                   </td>
                   <td class="text-right whitespace-nowrap">
+                    <!-- Enabled for the focus the closing drawer gives back; the click itself waits. -->
                     <button
                       type="button"
-                      class="icon-button text-xs"
+                      class="icon-button text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+                      [attr.aria-disabled]="waitsForSave(chart) ? 'true' : null"
                       [attr.aria-label]="'admin.charts.editChart' | transloco"
                       (click)="editChart(chart)"
                     >
@@ -145,7 +147,7 @@
           role="region"
           [attr.aria-label]="'admin.charts.map.ariaLabel' | transloco"
         >
-          <app-ol-map class="block h-full w-full">
+          <app-ol-map class="block h-full w-full" [controlTips]="controlTips()">
             <app-ol-tile-layer source="OSM" />
             <app-charts-extent-layer [charts]="pager.paged()" />
           </app-ol-map>
@@ -156,7 +158,7 @@
 
   <app-chart-editor
     [model]="editorModel()"
-    (saved)="onEditorSaved()"
+    (saved)="onEditorSaved($event)"
     (closed)="editorModel.set(undefined)"
   />
 
@@ -164,6 +166,7 @@
     titleKey="admin.charts.import.title"
     [uploadUrl]="api.uploadUrl()"
     entityKey="admin.sections.charts.label"
+    [jobLink]="importJobLink()"
     (closed)="onImportClosed()"
   />
 

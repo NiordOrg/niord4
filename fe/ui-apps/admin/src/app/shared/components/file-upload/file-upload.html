@@ -17,6 +17,8 @@
       #fileInput
       type="file"
       class="sr-only"
+      tabindex="-1"
+      aria-hidden="true"
       [attr.accept]="accept() ?? null"
       [multiple]="multiple()"
       [disabled]="disabled()"

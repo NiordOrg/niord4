@@ -8,6 +8,7 @@ import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import { DictionaryEntryEditor, DictionaryEntryEditorModel } from './dictionary-entry-editor';
 
 @Component({
@@ -236,5 +237,24 @@ describe('DictionaryEntryEditor', () => {
 
     httpTesting.expectOne('/rest/dictionaries/dictionary/web/k').flush({});
     expect(host.savedCount).toBe(1);
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      {
+        mode: 'edit',
+        dictionaryName: 'web',
+        entry: { id: 1, key: 'k', descs: [] },
+        showExtended: false,
+      },
+      'k',
+    );
   });
 });

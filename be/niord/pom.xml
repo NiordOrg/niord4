@@ -25,12 +25,6 @@
              dependency is declared explicitly. 9.12.3 is the exact version Hibernate Search 8.2.2
              resolved, so message-search behaviour is unchanged. -->
         <lucene.version>9.12.3</lucene.version>
-        <!-- Infinispan 16.x is the first line that officially supports Java 25.
-             14.x calls the JDK-24-removed javax.security.auth.Subject.getSubject()
-             during cache startup (UnsupportedOperationException on JDK 24+), which
-             prevents the application context from starting. 16.x is Jakarta-native,
-             so the artifact is infinispan-core (no -jakarta classifier). -->
-        <infinispan.version>16.2.1</infinispan.version>
         <!-- keycloak-admin-client only (the Java admin REST client + shared representation POJOs).
              26.0.10 is the latest published admin client and targets the Keycloak 26 server the app
              deploys against; the admin REST API is stable across 26.x point releases. -->
@@ -45,14 +39,6 @@
              against a future keycloak upgrade silently dropping them. -->
         <resteasy.version>6.2.15.Final</resteasy.version>
         <testcontainers-keycloak.version>3.4.0</testcontainers-keycloak.version>
-        <!-- Override the Spring Boot 4.0.7 BOM's Artemis 2.43.0: that version's
-             AuditLogger.getCaller() calls the JDK-24-removed Subject.getSubject()
-             while the embedded broker initialises, so the broker fails to start on
-             Java 25 (ARTEMIS-5374). 2.44.0 was the first release with that fix;
-             2.54.0 additionally carries the CVE-2026-27446 (critical) fix from
-             2.52.0 while staying above the Java-25 floor. Mirrors niord-dk's
-             override so the IT suite here tests the version the deployable runs. -->
-        <artemis.version>2.54.0</artemis.version>
         <!-- niord-parent's country build group stays off here: these tests are niord-base's own and run
              in its default Surefire and Failsafe executions, so with the group on they would run twice. -->
         <niord.countryGroup.skip>true</niord.countryGroup.skip>
@@ -168,12 +154,14 @@
         </dependency>
 
         <!-- ============================================================== -->
-        <!--  Caching: keep Infinispan (minimal change).                    -->
+        <!--  Caching: keep Infinispan (minimal change). The version is     -->
+        <!--  Spring Boot's: a pin here reaches niord-base's own tests and  -->
+        <!--  not the deployables. 16.x is the first line that supports     -->
+        <!--  Java 25; 14.x fails to start on it.                           -->
         <!-- ============================================================== -->
         <dependency>
             <groupId>org.infinispan</groupId>
             <artifactId>infinispan-core</artifactId>
-            <version>${infinispan.version}</version>
         </dependency>
 
         <!-- ============================================================== -->
@@ -322,7 +310,7 @@
             <artifactId>httpclient</artifactId>
             <version>4.5.14</version>
         </dependency>
-        <!-- commons-lang3 (Spring Boot BOM-managed 3.19.0), migrated from the EOL
+        <!-- commons-lang3 (Spring Boot BOM-managed), migrated from the EOL
              commons-lang:2.6 (vulnerable to CVE-2025-48924, no 2.x fix). The
              org.apache.commons.lang.* imports were rewritten to org.apache.commons.lang3.*. -->
         <dependency>
@@ -330,7 +318,7 @@
             <artifactId>commons-lang3</artifactId>
         </dependency>
         <!-- Pin a modern commons-io: GeoTools/Batik/jtidy drag in the ancient
-             1.3.1 (no FileUtils.deleteQuietly), while Liquibase 5.0.3 requires
+             1.3.1 (no FileUtils.deleteQuietly), while Liquibase 5.0.5 requires
              2.22.0. Override the transitives with the newest required version. -->
         <dependency>
             <groupId>commons-io</groupId>

@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../../../../../../../../languages/en/i18n/admin/en.json';
 import { TicketedDownloadService } from '../../../../../core/auth/services/ticketed-download.service';
@@ -25,12 +25,13 @@ import type {
   IssueMember,
   IssueOverride,
   IssuePreview,
+  IssueRelease,
   MessageSinceRelease,
   PreviewMiss,
   PublicationIssue,
-  PublicationIssueDesc,
   PublicationSeries,
   PublishCheck,
+  PublishChecklist,
   PublishResult,
   SourceIssue,
   SourceIssueRef,
@@ -153,6 +154,8 @@ const facade = {
   // edit panel. The panel pushes it on every change, closed panel included --
   // an undefined push is what puts the screen back on the period on file.
   setPreviewPeriod: vi.fn(),
+  readSettled: signal(true),
+  answersThisPeriod: signal(true),
   // Why the typed period cannot be read, when it cannot: nothing is asked in
   // either state, so the panel is what has to say so.
   periodProblem: signal<PeriodProblem | undefined>(undefined),
@@ -163,7 +166,9 @@ const facade = {
   groupedMembers: computed(() => (compiled() ? groupsOf(members(), sources()) : [])),
   audit: signal<readonly IssueAuditEntry[]>([]),
   overrides: signal<readonly IssueOverride[]>([]),
-  checklist: signal<{ rows: readonly PublishCheck[]; canPublish: boolean } | undefined>(undefined),
+  checklist: signal<
+    (Pick<PublishChecklist, 'rows' | 'canPublish'> & Partial<PublishChecklist>) | undefined
+  >(undefined),
   loading: signal(false),
   error: signal(false),
   working: signal(false),
@@ -174,6 +179,7 @@ const facade = {
   amending: signal(false),
   lastActionError: signal<string | undefined>(undefined),
   lastActionMessage: signal<string | undefined>(undefined),
+  lastActionDetails: signal<Readonly<Record<string, unknown>>>({}),
   curatable: signal(true),
   acknowledgeableWarnings: signal<readonly PublishCheck[]>([]),
   informationalWarnings: signal<readonly PublishCheck[]>([]),
@@ -188,7 +194,6 @@ const facade = {
   // What a released issue went without: messages published into its period
   // after the release.
   publishedSinceRelease: signal<readonly MessageSinceRelease[]>([]),
-  successorDescs: signal<readonly PublicationIssueDesc[]>([]),
   load: vi.fn(),
   refresh: vi.fn(),
   clearError: vi.fn(),
@@ -213,7 +218,6 @@ const facade = {
   citingMessages: signal<readonly CitingMessage[]>([]),
   citingCount: signal(0),
   citationsBounded: signal(false),
-  probeSuccessor: vi.fn(),
 };
 
 const sessionDomain = signal<Domain | undefined>(undefined);
@@ -256,7 +260,6 @@ function setup(issue: Partial<PublicationIssue>, series: PublicationSeries | und
   facade.working.set(false);
   facade.publishing.set(false);
   facade.amending.set(false);
-  facade.successorDescs.set([]);
   facade.publishedSinceRelease.set([]);
   facade.previewRows.set([]);
   facade.citingMessages.set([]);
@@ -637,6 +640,85 @@ describe('IssueDetail — the facts strip', () => {
     const facts = root(fixture).querySelector('[data-testid="issue-facts"]')!;
     expect(facts.textContent).toContain('admin.publications.boundSource.RECOVERED_FROM_NEXT_TAG');
     expect(facts.textContent).not.toContain('admin.publications.issue.cutoffStampedOnPublish');
+  });
+
+  /**
+   * What a closed issue covers ends at its cut-off, not at the plan.
+   *
+   * Publishing keeps the planned end as it was and stamps the real one beside
+   * it, so an issue published ahead of the plan would otherwise claim days its
+   * member list does not hold.
+   */
+  describe('the end of a closed issue’s content period', () => {
+    const PLANNED = PAST + 24 * HOUR;
+    const STAMPED = PAST + HOUR;
+
+    beforeEach(() => formatDateTime.mockImplementation((value: number) => `at ${value}`));
+    afterEach(() => formatDateTime.mockImplementation(() => '02.09.2026 12.21'));
+
+    /** The first fact: the period, and the lines under it saying where its ends came from. */
+    const period = (fixture: Fixture) =>
+      root(fixture).querySelector('[data-testid="issue-facts"] > div')!.textContent!;
+
+    for (const status of ['PUBLISHED', 'RETIRED'] as const) {
+      it(`is the stamped cut-off on a ${status} issue, without the plan’s provenance`, () => {
+        const { fixture } = setup({
+          status,
+          intervalFrom: PAST,
+          intervalTo: PLANNED,
+          intervalFromSource: 'STAMPED',
+          intervalToSource: 'NOMINAL',
+          cutoffStampedAt: STAMPED,
+          cutoffSource: 'STAMPED_AT_PUBLISH',
+        });
+
+        expect(period(fixture)).toContain(`at ${STAMPED}`);
+        expect(period(fixture)).not.toContain(`at ${PLANNED}`);
+        expect(period(fixture)).not.toContain('admin.publications.boundSource.');
+      });
+    }
+
+    it('keeps the start’s provenance, and says how a chosen cut-off came about beside the cut-off alone', () => {
+      const { fixture } = setup({
+        status: 'PUBLISHED',
+        intervalFrom: PAST,
+        intervalTo: PLANNED,
+        intervalFromSource: 'RECOVERED',
+        intervalToSource: 'MANUAL',
+        cutoffStampedAt: STAMPED,
+        cutoffSource: 'STAMPED_MANUAL_TIME',
+      });
+
+      expect(period(fixture)).toContain(`at ${STAMPED}`);
+      expect(period(fixture)).toContain('admin.publications.boundSource.RECOVERED');
+      expect(period(fixture)).not.toContain('admin.publications.boundSource.MANUAL');
+      expect(period(fixture)).not.toContain('admin.publications.boundSource.STAMPED_MANUAL_TIME');
+      expect(text(fixture)).toContain('admin.publications.boundSource.STAMPED_MANUAL_TIME');
+    });
+
+    it('falls back to the planned end and its provenance where no cut-off was stamped', () => {
+      const { fixture } = setup({
+        status: 'PUBLISHED',
+        intervalFrom: PAST,
+        intervalTo: PLANNED,
+        intervalToSource: 'NOMINAL',
+      });
+
+      expect(period(fixture)).toContain(`at ${PLANNED}`);
+      expect(period(fixture)).toContain('admin.publications.boundSource.NOMINAL');
+    });
+
+    it('stays the planned end on an open issue whose plan has passed', () => {
+      const { fixture } = setup({
+        status: 'OPEN',
+        intervalFrom: PAST,
+        intervalTo: PLANNED,
+        intervalToSource: 'NOMINAL',
+      });
+
+      expect(period(fixture)).toContain(`at ${PLANNED}`);
+      expect(period(fixture)).toContain('admin.publications.boundSource.NOMINAL');
+    });
   });
 
   /** An ordinary release stamp says nothing extra: it is the expected case. */
@@ -1623,7 +1705,15 @@ describe('IssueDetail — the document card', () => {
     const { fixture } = setup({
       status: 'PUBLISHED',
       descs: [
-        { lang: 'da', name: 'Uge 36', fileName: 'EfS-36.pdf', href: '/rest/repo/EfS-36.pdf' },
+        {
+          lang: 'da',
+          name: 'Uge 36',
+          fileName: 'EfS-36.pdf',
+          href: '/rest/repo/EfS-36.pdf',
+          fileSource: 'GENERATED',
+          servedBy: 'FILE',
+          fileHeldBy: 'da',
+        },
       ],
     });
     await fixture.whenStable();
@@ -1641,6 +1731,88 @@ describe('IssueDetail — the document card', () => {
     await fixture.whenStable();
 
     expect(root(fixture).querySelector('[data-testid="issue-document-controls"]')).not.toBeNull();
+  });
+
+  /**
+   * Where the document came from, one origin per row.
+   *
+   * A typed link is read first because the server serves it before any file,
+   * and a document whose origin is not recorded claims none.
+   */
+  describe('the origin on a document row', () => {
+    const FILE = '/rest/repo/file/x/EfS-36.pdf';
+    const ELSEWHERE = 'https://example.test/EfS-36.pdf';
+
+    async function row(desc: Partial<PublicationIssue['descs'][number]>): Promise<Element> {
+      const { fixture } = setup({
+        status: 'PUBLISHED',
+        descs: [{ lang: 'da', name: 'Uge 36', ...desc }],
+      });
+      await fixture.whenStable();
+      return root(fixture).querySelector('[data-testid="issue-document-row"]')!;
+    }
+
+    const badgeOf = (shown: Element) => shown.querySelector('.status-badge')?.textContent?.trim();
+    const badge = async (desc: Partial<PublicationIssue['descs'][number]>) =>
+      badgeOf(await row(desc));
+
+    it('says a link is a link', async () => {
+      expect(await badge({ link: ELSEWHERE, href: ELSEWHERE, servedBy: 'LINK' })).toBe(
+        'admin.publications.issue.externalLink',
+      );
+    });
+
+    it('says a link set over an uploaded file is a link', async () => {
+      const shown = await row({
+        link: ELSEWHERE,
+        href: ELSEWHERE,
+        fileName: 'EfS-36.pdf',
+        fileSource: 'UPLOADED',
+        servedBy: 'LINK',
+        fileHeldBy: 'da',
+      });
+      expect(badgeOf(shown)).toBe('admin.publications.issue.externalLink');
+      // The row opens the link, so it is the link it names and not the file behind it.
+      expect(shown.querySelector(`a[href="${ELSEWHERE}"]`)!.textContent.trim()).toBe(ELSEWHERE);
+    });
+
+    /** The server says which address is the issue's own file, whatever the link looks like. */
+    it('names the file where the stored link is its own address', async () => {
+      const link = '/rest/repo/file/x/EfS%20uge%2036.pdf';
+      const shown = await row({
+        link,
+        href: link,
+        fileName: 'EfS uge 36.pdf',
+        servedBy: 'FILE',
+        fileHeldBy: 'da',
+      });
+      expect(badgeOf(shown)).toBeUndefined();
+      expect(shown.querySelector('a')!.textContent.trim()).toBe('EfS uge 36.pdf');
+    });
+
+    it('says an uploaded file is uploaded', async () => {
+      expect(
+        await badge({
+          href: FILE,
+          fileName: 'EfS-36.pdf',
+          fileSource: 'UPLOADED',
+          servedBy: 'FILE',
+          fileHeldBy: 'da',
+        }),
+      ).toBe('admin.publications.issue.fileUploaded');
+    });
+
+    it('claims no origin for a stored document that records none', async () => {
+      expect(
+        await badge({
+          link: FILE,
+          href: FILE,
+          fileName: 'EfS-36.pdf',
+          servedBy: 'FILE',
+          fileHeldBy: 'da',
+        }),
+      ).toBeUndefined();
+    });
   });
 
   /** A query-backed series renders its own file; every other mode waits for a person. */
@@ -1688,13 +1860,29 @@ describe('IssueDetail — the document card', () => {
   /**
    * The link box sets an EXTERNAL address.
    *
-   * A repository path typed back into it would store the app's own file location
-   * as if somebody else were hosting the document.
+   * The address of the issue's own file typed back into it would store it as if
+   * somebody else were hosting the document. Every other stored link is shown,
+   * so nobody has to guess what is served.
    */
-  it('never seeds the link box from a repository address', async () => {
+  it.each([
+    [
+      'is empty for the address of the issue’s own file',
+      'FILE' as const,
+      '/rest/repo/file/x/EfS-36.pdf',
+      '',
+    ],
+    [
+      'shows a stored link to another repository file',
+      'LINK' as const,
+      '/rest/repo/file/y/other.pdf',
+      '/rest/repo/file/y/other.pdf',
+    ],
+  ])('the link box %s', async (_case, servedBy, link, shown) => {
     const { fixture } = setup({
       status: 'OPEN',
-      descs: [{ lang: 'da', name: 'Uge 36', link: '/rest/repo/file/x/EfS-36.pdf' }],
+      descs: [
+        { lang: 'da', name: 'Uge 36', fileName: 'EfS-36.pdf', link, servedBy, fileHeldBy: 'da' },
+      ],
     });
     root(fixture)
       .querySelector<HTMLButtonElement>('[data-testid="issue-document-toggle"]')!
@@ -1702,7 +1890,7 @@ describe('IssueDetail — the document card', () => {
     await fixture.whenStable();
 
     const box = root(fixture).querySelector<HTMLInputElement>('input[type="url"]')!;
-    expect(box.value).toBe('');
+    expect(box.value).toBe(shown);
   });
 });
 
@@ -1745,6 +1933,28 @@ describe('IssueDetail — messages published into a released period', () => {
     amend.click();
     await fixture.whenStable();
     expect(document.querySelector('#publication-amend-reason')).not.toBeNull();
+  });
+
+  /** The dialog is told where this issue's document comes from: an uploaded one is not replaced. */
+  it('does not promise to replace the document of a series of uploads', async () => {
+    const { fixture } = setup(
+      {
+        status: 'PUBLISHED',
+        publishedAt: PAST,
+        descs: [{ lang: 'da', name: 'Bilag', fileSource: 'UPLOADED', fileSourceSticky: true }],
+      },
+      { ...WEEKLY, reportId: undefined, contentMode: 'UPLOADED_FILE' } as PublicationSeries,
+    );
+    facade.publishedSinceRelease.set(ROWS);
+    await fixture.whenStable();
+
+    [...missedBanner(fixture)!.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent?.includes('admin.publications.amend.action'))!
+      .click();
+    await fixture.whenStable();
+    expect(document.querySelector('[data-testid="amend-effect"]')!.textContent?.trim()).toBe(
+      'admin.publications.amend.effectNotGenerated',
+    );
   });
 
   /** One message is said in the singular. */
@@ -1798,6 +2008,139 @@ describe('IssueDetail — messages published into a released period', () => {
  * than left to be found.
  */
 describe('IssueDetail — releasing', () => {
+  /** What the server says a release at the instant on screen does. */
+  function releases(release: Partial<IssueRelease>, more: Partial<PublishChecklist> = {}) {
+    facade.checklist.set({
+      rows: [],
+      canPublish: true,
+      blockingCodes: [],
+      release: { names: {}, opensNext: false, nextNames: {}, ...release },
+      ...more,
+    });
+  }
+
+  const foot = (fixture: Fixture) =>
+    root(fixture).querySelector('[data-testid="issue-release"]')!.textContent!;
+
+  /**
+   * Whether a next issue opens is the server's answer. A weekly series opens none
+   * where the next one is already there, or where the series is not active.
+   */
+  it('promises no next issue where the server opens none', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [da] });
+    releases({ opensNext: false });
+    await fixture.whenStable();
+    expect(foot(fixture)).not.toContain('admin.publications.issue.publishFootOpens');
+
+    button(fixture, 'admin.publications.issue.publish')!.click();
+    await fixture.whenStable();
+    expect(document.querySelector('[data-testid="publish-summary"]')!.textContent).toBe(
+      'admin.publications.publish.releaseNow',
+    );
+  });
+
+  /** A release can rename the issue, and then the new name is the one it goes out under. */
+  it('names the issue as it is published, and the one that opens after it', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [da] });
+    TestBed.inject(TranslocoService).setTranslation(
+      {
+        'admin.publications.issue.publishFootNamed': 'Goes out as {{name}}.',
+        'admin.publications.issue.publishFootOpens': '{{next}} opens.',
+        'admin.publications.publish.title': 'Publish {{name}}',
+        'admin.publications.publish.nextIssue': 'Next: {{next}}',
+      },
+      'en',
+    );
+    releases({ names: { da: 'Uge 37' }, opensNext: true, nextNames: { da: 'Uge 38' } });
+    await fixture.whenStable();
+    expect(foot(fixture)).toContain('Goes out as Uge 37.');
+    expect(foot(fixture)).toContain('Uge 38 opens.');
+
+    button(fixture, 'admin.publications.issue.publish')!.click();
+    await fixture.whenStable();
+    const dialog = document.querySelector('.dialog-panel')!.textContent!;
+    expect(dialog).toContain('Publish Uge 37');
+    expect(dialog).toContain('Next: Uge 38');
+  });
+
+  /** The cut-off is stamped at the click only where the screen is read as of now. */
+  it('names the planned cut-off where the release closes there', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [da], intervalTo: PAST });
+    viewInstant.set('planned');
+    await fixture.whenStable();
+
+    expect(foot(fixture)).toContain('admin.publications.issue.publishFootPlanned');
+    expect(foot(fixture)).not.toContain('admin.publications.issue.publishFootCutoff');
+  });
+
+  /**
+   * A period filled in after a later issue went out can only close where it was
+   * planned to, and the Publish button is dead until the screen is read there.
+   */
+  it('says how a missed period is published', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [da], intervalTo: PAST });
+    const row = {
+      code: 'CUTOFF_BEFORE_SUCCESSOR',
+      severity: 'BLOCK',
+      passed: false,
+      acknowledgeable: false,
+    } as PublishCheck;
+    releases(
+      { names: { da: 'Uge 40' }, opensNext: true, nextNames: { da: 'Uge 41' } },
+      { rows: [row], canPublish: false, blockingCodes: [row.code] },
+    );
+    await fixture.whenStable();
+
+    const hint = () => root(fixture).querySelector('[data-testid="issue-missed-period"]');
+    expect(hint()!.textContent).toContain('admin.publications.issue.missedPeriod');
+    // What a release now would do is not said: there can be none.
+    expect(foot(fixture)).not.toContain('admin.publications.issue.publishFoot');
+    hint()!.querySelector('button')!.click();
+    expect(facade.setViewInstant).toHaveBeenCalledWith('planned');
+
+    // Read at the planned cut-off already, the way out it names is no way out.
+    viewInstant.set('planned');
+    await fixture.whenStable();
+    expect(hint()).toBeNull();
+  });
+
+  /** Who left out what is the whole question, so the line says which message. */
+  it('names the message on each curation line of the history', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [da] });
+    facade.audit.set([
+      {
+        id: 1,
+        action: 'OVERRIDE_EXCLUDED',
+        reason: 'duplicate',
+        message: { messageUid: 'uid-1', messageId: 'NM-1-26', title: 'Buoy withdrawn' },
+      },
+      { id: 2, action: 'OVERRIDE_EXCLUDED', reason: 'gone', detail: { messageUid: 'uid-2' } },
+    ] as IssueAuditEntry[]);
+    await fixture.whenStable();
+    root(fixture).querySelector<HTMLButtonElement>('[data-testid="issue-history-toggle"]')?.click();
+    await fixture.whenStable();
+
+    const lines = root(fixture).querySelectorAll('[data-testid="issue-history"] li');
+    expect(lines[0].textContent).toContain('NM-1-26');
+    expect(lines[0].textContent).toContain('Buoy withdrawn');
+    expect(lines[1].textContent).not.toContain('uid-2');
+  });
+
+  /** Uploads, links and references select no messages, so they lack no criteria. */
+  it('asks for criteria only where the series selects messages', async () => {
+    const criteria = (fixture: Fixture) =>
+      root(fixture).querySelector('[data-testid="issue-criteria"]')?.textContent ?? '';
+    const { fixture } = setup({ status: 'OPEN', descs: [da] });
+    expect(criteria(fixture)).toContain('admin.publications.criteria.empty');
+
+    fixture.componentInstance.series.set({
+      ...WEEKLY,
+      contentMode: 'UPLOADED_FILE',
+    } as PublicationSeries);
+    await fixture.whenStable();
+    expect(criteria(fixture)).not.toContain('admin.publications.criteria.empty');
+  });
+
   afterEach(() => {
     document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
   });
@@ -1806,16 +2149,201 @@ describe('IssueDetail — releasing', () => {
     const { fixture } = setup({ status: 'OPEN' });
 
     const rail = root(fixture).querySelector('[data-testid="issue-release"]')!;
-    expect(rail.textContent).toContain('admin.publications.issue.publishFoot');
+    expect(rail.textContent).toContain('admin.publications.issue.publishFootCutoff');
+    expect(rail.textContent).toContain('admin.publications.publish.document.generated');
+    // The name of the next issue is not known, so nothing is said to open.
+    expect(rail.textContent).not.toContain('admin.publications.issue.publishFootOpens');
   });
 
-  it('names the period a release would open where the series opens one', async () => {
-    const { fixture } = setup({ status: 'OPEN', seriesId: 's-1' });
-    facade.successorDescs.set([{ lang: 'da', name: 'EfS uge 37' }]);
-    await fixture.whenStable();
+  /**
+   * Where the document comes from decides what is said about it, on the line
+   * under the button and in the dialog alike.
+   *
+   * Only a generated language is generated: an uploaded file is used as it is,
+   * and one issue can hold both.
+   */
+  const da = { lang: 'da', name: 'Uge 36' };
+  const uploadedDesc = (lang: string) =>
+    ({ lang, name: 'Uge 36', fileSource: 'UPLOADED', fileSourceSticky: true }) as const;
+  const said = (shown: string) =>
+    [...shown.matchAll(/admin\.publications\.publish\.document\.(\w+)/g)].map((m) => m[1]);
 
-    expect(root(fixture).querySelector('[data-testid="issue-release"]')!.textContent).toContain(
-      'admin.publications.issue.publishFootNext',
+  it.each([
+    ['a series of uploads', 'UPLOADED_FILE', [uploadedDesc('da')], 'uploaded'],
+    ['a series of uploads still waiting for its file', 'UPLOADED_FILE', [da], 'uploaded'],
+    // A link is served before a file, so an uploads series given links has them for its document.
+    [
+      'a series of uploads whose document is a link',
+      'UPLOADED_FILE',
+      [
+        { ...uploadedDesc('da'), link: 'https://x.dk/a', servedBy: 'LINK' as const },
+        { ...uploadedDesc('en'), link: 'https://x.dk/b', servedBy: 'LINK' as const },
+      ],
+      'link',
+    ],
+    [
+      'a series of uploads with a link in one language',
+      'UPLOADED_FILE',
+      [
+        uploadedDesc('da'),
+        { ...uploadedDesc('en'), link: 'https://x.dk/b', servedBy: 'LINK' as const },
+      ],
+      'uploadedAndLink',
+    ],
+    // A carried-over issue holds the address of its own file as its link.
+    [
+      'a series of uploads whose link is its own file',
+      'UPLOADED_FILE',
+      [
+        {
+          ...uploadedDesc('da'),
+          fileName: 'a.pdf',
+          link: '/rest/repo/file/publications/1/a.pdf',
+          servedBy: 'FILE' as const,
+        },
+      ],
+      'uploaded',
+    ],
+    [
+      'a series of uploads linked to another publication’s file',
+      'UPLOADED_FILE',
+      [
+        {
+          ...uploadedDesc('da'),
+          fileName: 'a.pdf',
+          link: '/rest/repo/file/publications/2/b.pdf',
+          servedBy: 'LINK' as const,
+        },
+      ],
+      'link',
+    ],
+    [
+      'a series of links',
+      'EXTERNAL_LINK',
+      [{ ...da, link: 'https://x.dk/a', servedBy: 'LINK' as const }],
+      'link',
+    ],
+    ['a series of links given a file', 'EXTERNAL_LINK', [uploadedDesc('da')], 'uploaded'],
+    ['a generated series', 'GENERATED_FROM_QUERY', [da], 'generated'],
+    // The release generates the document all the same, and readers are given the link.
+    [
+      'a generated series with a link',
+      'GENERATED_FROM_QUERY',
+      [{ ...da, link: 'https://x.dk/a', servedBy: 'LINK' as const }],
+      'link',
+    ],
+    [
+      'a generated series with a link set over an uploaded file',
+      'GENERATED_FROM_QUERY',
+      [{ ...uploadedDesc('da'), link: 'https://x.dk/a', servedBy: 'LINK' as const }],
+      'link',
+    ],
+    [
+      'a generated series with a link in one language',
+      'GENERATED_FROM_QUERY',
+      [da, { ...da, lang: 'en', link: 'https://x.dk/b', servedBy: 'LINK' as const }],
+      'generatedAndLink',
+    ],
+    [
+      'a generated series with a link, a file and neither',
+      'GENERATED_FROM_QUERY',
+      [
+        da,
+        uploadedDesc('en'),
+        { ...da, lang: 'kl', link: 'https://x.dk/c', servedBy: 'LINK' as const },
+      ],
+      'uploadedGeneratedAndLink',
+    ],
+    [
+      'a generated series with every document uploaded',
+      'GENERATED_FROM_QUERY',
+      [uploadedDesc('da'), uploadedDesc('en')],
+      'uploaded',
+    ],
+    [
+      'a generated series with one document uploaded',
+      'GENERATED_FROM_QUERY',
+      [da, uploadedDesc('en')],
+      'uploadedAndGenerated',
+    ],
+  ])('names the origin of the document for %s', async (_case, contentMode, descs, origin) => {
+    const { fixture } = setup({ status: 'OPEN', descs }, {
+      ...WEEKLY,
+      // The editor asks for a report on a generated series only.
+      reportId: contentMode === 'GENERATED_FROM_QUERY' ? WEEKLY.reportId : undefined,
+      contentMode,
+    } as PublicationSeries);
+
+    expect(
+      said(root(fixture).querySelector('[data-testid="issue-release"]')!.textContent!),
+    ).toEqual([origin]);
+
+    button(fixture, 'admin.publications.issue.publish')!.click();
+    await fixture.whenStable();
+    expect(said(document.querySelector('.dialog-panel')!.textContent!)).toEqual([origin]);
+  });
+
+  /**
+   * A report tailored onto one issue of a series of links makes the release
+   * generate the document of a language without a link; a link is served before it.
+   */
+  it.each([
+    ['link', [{ ...da, link: 'https://x.dk/a', servedBy: 'LINK' as const }]],
+    [
+      'generatedAndLink',
+      [
+        { ...da, link: 'https://x.dk/a', servedBy: 'LINK' as const },
+        { ...da, lang: 'en' },
+      ],
+    ],
+    ['generated', [da]],
+  ])(
+    'says %s for an issue of a series of links with a report of its own',
+    async (origin, descs) => {
+      const { fixture } = setup({ status: 'OPEN', reportId: 'ntm', descs }, {
+        ...WEEKLY,
+        reportId: undefined,
+        contentMode: 'EXTERNAL_LINK',
+      } as PublicationSeries);
+
+      expect(
+        said(root(fixture).querySelector('[data-testid="issue-release"]')!.textContent!),
+      ).toEqual([origin]);
+
+      button(fixture, 'admin.publications.issue.publish')!.click();
+      await fixture.whenStable();
+      expect(said(document.querySelector('.dialog-panel')!.textContent!)).toEqual([origin]);
+    },
+  );
+
+  /** A publication that is only a reference has no document to say anything about. */
+  it('says nothing about a document for a reference-only series', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [da] }, {
+      ...WEEKLY,
+      reportId: undefined,
+      contentMode: 'NONE',
+    } as PublicationSeries);
+
+    button(fixture, 'admin.publications.issue.publish')!.click();
+    await fixture.whenStable();
+    expect(text(fixture)).not.toContain('admin.publications.publish.document.');
+    expect(document.querySelector('.dialog-panel')!.textContent).not.toContain(
+      'admin.publications.publish.document.',
+    );
+  });
+
+  /** A series that selects no messages does not go out "with 0 messages". */
+  it('leaves the count out for a series that selects no messages', async () => {
+    const { fixture } = setup({ status: 'OPEN', descs: [uploadedDesc('da')] }, {
+      ...WEEKLY,
+      cadence: 'NONE',
+      contentMode: 'UPLOADED_FILE',
+    } as PublicationSeries);
+
+    button(fixture, 'admin.publications.issue.publish')!.click();
+    await fixture.whenStable();
+    expect(document.querySelector('[data-testid="publish-summary"]')!.textContent).toContain(
+      'admin.publications.publish.releaseNowNoMessages',
     );
   });
 
@@ -1852,7 +2380,7 @@ describe('IssueDetail — releasing', () => {
    */
   it('names the successor the release opened rather than the one the probe predicted', async () => {
     const { fixture } = setup({ status: 'OPEN', seriesId: 's-1' });
-    facade.successorDescs.set([{ lang: 'da', name: 'EfS uge 37' }]);
+    releases({ opensNext: true, nextNames: { da: 'EfS uge 37' } });
     TestBed.inject(TranslocoService).setTranslation(
       { 'admin.publications.issue.successorOpened': '{{next}} has been opened' },
       'en',
@@ -1892,7 +2420,7 @@ describe('IssueDetail — releasing', () => {
    */
   it('leaves the successor unnamed where the read fails, and still offers it', async () => {
     const { fixture } = setup({ status: 'OPEN', seriesId: 's-1' });
-    facade.successorDescs.set([{ lang: 'da', name: 'EfS uge 37' }]);
+    releases({ opensNext: true, nextNames: { da: 'EfS uge 37' } });
     await release(fixture, { successorId: 'i-2' });
 
     TestBed.inject(HttpTestingController)
@@ -1981,6 +2509,50 @@ describe('IssueDetail — releasing', () => {
     // The end of the currently public window has not happened yet.
     expect(rail.querySelectorAll('.expected-date').length).toBe(1);
     expect(button(fixture, 'admin.publications.issue.publish')).toBeUndefined();
+  });
+
+  /**
+   * Beside "Published" stands the time the issue was published.
+   *
+   * A release at a planned cut-off that has passed stamps that moment as the end
+   * of the period, so the two times differ, and the page header already shows
+   * the time of the release.
+   */
+  it('dates the release by when it happened, not by the cut-off it stamped', () => {
+    const released = PAST + 24 * HOUR;
+    formatDateTime.mockImplementation((value: number) =>
+      value === released ? 'THE-RELEASE' : value === PAST ? 'THE-CUT-OFF' : 'ANOTHER-TIME',
+    );
+    try {
+      const { fixture } = setup({
+        status: 'PUBLISHED',
+        cutoffStampedAt: PAST,
+        publishedAt: released,
+        memberCount: 12,
+      });
+
+      const rail = root(fixture).querySelector('[data-testid="issue-release"]')!;
+      expect(rail.textContent).toContain('THE-RELEASE');
+      expect(rail.textContent).not.toContain('THE-CUT-OFF');
+    } finally {
+      formatDateTime.mockImplementation(() => '02.09.2026 12.21');
+    }
+  });
+
+  /** An issue that records no time of release still says when its period closed. */
+  it('falls back to the stamped cut-off where no time of release is recorded', () => {
+    formatDateTime.mockImplementation((value: number) =>
+      value === PAST ? 'THE-CUT-OFF' : 'ANOTHER-TIME',
+    );
+    try {
+      const { fixture } = setup({ status: 'PUBLISHED', cutoffStampedAt: PAST, memberCount: 12 });
+
+      expect(root(fixture).querySelector('[data-testid="issue-release"]')!.textContent).toContain(
+        'THE-CUT-OFF',
+      );
+    } finally {
+      formatDateTime.mockImplementation(() => '02.09.2026 12.21');
+    }
   });
 
   /** "1 message(s)" is the shape of a sentence nobody wrote for the number it got. */

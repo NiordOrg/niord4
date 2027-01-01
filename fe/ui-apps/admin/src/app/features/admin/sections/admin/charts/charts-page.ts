@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { TranslocoPipe, TranslocoService, translateSignal } from '@jsverse/transloco';
+import { AuthFacade } from '../../../../../core/auth/facades/auth.facade';
 import type { MenuItem } from '../../../../../shared/models/menu-item.model';
 import { Menu } from '../../../../../shared/components/menu/menu';
 
@@ -11,6 +12,7 @@ import { EmptyState } from '../../../../../shared/components/empty-state/empty-s
 import { ErrorBanner } from '../../../../../shared/components/error-banner/error-banner';
 import { MenuTrigger } from '../../../../../shared/components/menu-trigger/menu-trigger';
 import { Icon } from '../../../../../shared/icons/icon';
+import { mapControlTips } from '../../../../../shared/components/ol-map/map-control-tips';
 import { OlMap } from '@niord/map/ol-map';
 import { OlTileLayer } from '@niord/map/layers/ol-tile-layer';
 import { MapShellService } from '@niord/map/map-shell.service';
@@ -22,6 +24,8 @@ import { Chart, ChartsAdminApiService } from '../../../services/api/charts-admin
 import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { createClientPager } from '../../../utils/client-pager';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
+import { notifyRefusal } from '../../../utils/notify-refusal';
+import { RunningSavesService } from '../../../services/running-saves.service';
 import { ChartEditor, ChartEditorModel } from './chart-editor';
 import { ChartsExtentLayer } from './charts-extent-layer';
 import { ChartsFacade } from './charts.facade';
@@ -62,10 +66,19 @@ export class ChartsPage {
   private readonly downloads = inject(TicketedDownloadService);
   private readonly confirm = inject(ConfirmService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly transloco = inject(TranslocoService);
   private readonly localeFormat = inject(LocaleFormatService);
 
+  protected readonly controlTips = mapControlTips();
+
   private readonly importDialog = viewChild.required(JsonImportDialog);
+
+  private readonly isSysadmin = inject(AuthFacade).hasRole('sysadmin');
+  /** The import job's page, for those it opens for: it is in Sysadmin, which refuses everybody else. */
+  protected readonly importJobLink = computed(() =>
+    this.isSysadmin() ? '/sysadmin/batch/chart-import' : undefined,
+  );
 
   protected readonly search = signal('');
 
@@ -112,6 +125,10 @@ export class ChartsPage {
     return this.localeFormat.formatNumber(scale);
   }
 
+  constructor() {
+    this.runningSaves.rereadAfterEarlierSaves('chart', () => this.facade.refresh());
+  }
+
   protected onSearch(value: string): void {
     this.search.set(value);
     this.pager.reset();
@@ -125,7 +142,13 @@ export class ChartsPage {
     });
   }
 
+  /** The row is the one from before a save that still runs; opened, and saved again, it would undo it. */
+  protected waitsForSave(chart: Chart): boolean {
+    return this.runningSaves.isRunning('chart', chart.chartNumber);
+  }
+
   protected editChart(chart: Chart): void {
+    if (this.waitsForSave(chart)) return;
     // The list payload already carries the full record incl. geometry — no
     // details fetch. The editor deep-copies via the form.
     this.editorModel.set({ mode: 'edit', chart });
@@ -143,14 +166,21 @@ export class ChartsPage {
             this.notifications.success('admin.charts.toast.deleted');
             this.facade.refresh();
           },
-          error: () => this.notifications.error('admin.charts.toast.deleteError'),
+          error: (error: unknown) =>
+            notifyRefusal(
+              this.notifications,
+              error,
+              'admin.charts.toast.deleteRefused',
+              'admin.charts.toast.deleteError',
+            ),
         });
       },
     });
   }
 
-  protected onEditorSaved(): void {
-    this.editorModel.set(undefined);
+  /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
+  protected onEditorSaved(saved: ChartEditorModel): void {
+    this.editorModel.update((open) => (open === saved ? undefined : open));
     this.facade.refresh();
   }
 

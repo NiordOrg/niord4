@@ -22,12 +22,16 @@ import jakarta.inject.Named;
 import org.springframework.transaction.annotation.Transactional;
 
 import org.niord.core.batch.AbstractItemHandler;
+import org.niord.core.publication.series.IssueLanguages;
 import org.niord.core.publication.series.PublicationSeries;
 import org.niord.core.publication.series.PublicationSeriesService;
 
 import java.util.List;
 
-/** Persists the imported series. New ones are created, existing ones updated in place. */
+/**
+ * Persists the imported series. New ones are created, existing ones updated in place, and the open issues of an
+ * existing one follow the languages the import adds or removes.
+ */
 @Component
 @org.springframework.context.annotation.Scope("prototype")
 @Named("batchPublicationSeriesImportWriter")
@@ -35,6 +39,9 @@ public class BatchPublicationSeriesImportWriter extends AbstractItemHandler {
 
     @Inject
     PublicationSeriesService seriesService;
+
+    @Inject
+    IssueLanguages issueLanguages;
 
     @Transactional
     @Override
@@ -45,7 +52,9 @@ public class BatchPublicationSeriesImportWriter extends AbstractItemHandler {
             if (series.isNew()) {
                 seriesService.create(series);
             } else {
-                seriesService.update(series);
+                IssueLanguages.Before before = issueLanguages.before(series);
+                PublicationSeries saved = seriesService.update(series);
+                issueLanguages.follow(before, saved, job == null ? null : job.getUser());
             }
         }
         getLog().info(String.format("Persisted %d publication series in %d ms",

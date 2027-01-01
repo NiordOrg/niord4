@@ -17,8 +17,8 @@ does, and anonymous browsing is a supported mode of both, not a degraded one.
 Neither application imports the other. Three folders beside them belong to both: `styles/` carries
 the brand tokens, the Tailwind `@theme` bridge, the named classes they both render and the element
 rules for the HTML a message carries, `shared-map/` carries the OpenLayers kit behind the alias
-`@niord/map`, and `shared-html/` carries the sanitiser for the HTML a message carries behind
-`@niord/html`. Each application has its own entry stylesheet and its own pinned utility scan, so a
+`@niord/map`, and `shared-html/` carries the sanitiser for the HTML a message carries, and
+the tab stop of a box that scrolls sideways, behind `@niord/html`. Each application has its own entry stylesheet and its own pinned utility scan, so a
 class only one of them uses never reaches the other's bundle. What lives where, and the cascade order
 both entry stylesheets declare, is in [docs/styling-reference.md](docs/styling-reference.md).
 
@@ -65,7 +65,9 @@ No component library is installed, and none is to be added — see
   and typescript-eslint 8.73 ^11.0.1, so ESLint was a lock move and typescript-eslint's pin moved
   from 8.56.1. The `domutils` advisories of December 2026 (GHSA-qx47-vpjg-465w,
   GHSA-pvqx-4ghw-x6gp, GHSA-42h4-gpjh-8xhf, fixed in 4.1.0) were a lock move too: `css-select`
-  and `htmlparser2` declare `domutils` ^4.0.2. Dependabot opens no pull request for a package
+  and `htmlparser2` declare `domutils` ^4.0.2. The `js-yaml` advisory of the same month
+  (GHSA-2xrw-5p2q-h55j, fixed in 4.3.3) moved the declared version itself: `js-yaml` is a
+  development dependency of this workspace. Dependabot opens no pull request for a package
   that has an override: its alert says that the update is not possible and stays open until the
   override is moved by hand, so an open alert on an overridden package is a task, not a wait.
   Today there is one override:

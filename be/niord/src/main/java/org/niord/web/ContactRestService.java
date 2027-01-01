@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -125,6 +126,7 @@ public class ContactRestService {
     /** Exports all contacts in CSV format */
     @GetMapping(value = "/export", produces = "text/plain;charset=UTF-8")
     @PermitAll // Checked programmatically
+    @ExportFile("contacts.csv")
     public String exportCSV(@RequestParam(name = "separator", defaultValue = ";") String separator) {
 
         // If a ticket is defined, check if programmatically

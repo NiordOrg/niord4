@@ -133,15 +133,21 @@ first.
 |===
 
 On the _Edit_ tab, when the browser window is 1080 pixels wide or narrower, the header also has a
-*Preview* button, which opens the live preview in a panel from the right.
+*Preview* button, which opens the live preview in a panel from the right. On a phone the state of the
+message and the buttons stand on lines of their own below the title.
 
 [#editor-live-preview]
 ==== Live Preview and Status
 
 To the right of the fields, the _Live preview_ shows the message as it will be printed and shown
 to readers, and it changes as you type. The language buttons above it (such as _EN_) choose which
-language version it shows. Click a part of the preview, such as its references or its details, to
-open the matching field on the left.
+language version it shows. When the message has no title in that language, the preview shows the title
+of a language it has, and a dimmed flag after the title says which, as in the
+<<message-details,message panel>>. The flag is only a mark: you can still verify and publish the
+message. Click a part of the preview, such as its references or its details, to
+open the matching field on the left. The ID of a message it refers to is a link, as it is wherever
+Niord shows a message to you, except on the _Changes_ and _Data_ tabs of a
+<<compare-messages,comparison>>: click the ID to read that message.
 
 image::EditorLivePreview.png[The live preview with the message's status above it, 279]
 
@@ -161,7 +167,8 @@ button too, but Niord refuses the change ("Could not revert to draft").
 The buttons are disabled while the message has unsaved changes: as soon as you change it, until it
 is saved or reloaded. If you change a field back to what it was, they are enabled again, as *Save*
 is disabled again. A message that has never been saved, or the result of a template that you have
-not saved yet, keeps them disabled until it is saved. The statuses are described in
+not saved yet, keeps them disabled until it is saved. They are also disabled while a file is
+uploading, and while a status change is still running, of this message or of one you have just left. The statuses are described in
 <<status-editor-page>>.
 
 image::EditorStatusFlow.png[The status steps of a verified message, 274]
@@ -177,7 +184,8 @@ you have changed since the message was opened.
 Click a row to open it. An open row says "editing…" and shows the field's editor below it; click
 the row again to close it. You can also work with the keyboard: with a row selected, the right
 arrow opens it, the left arrow closes it, Space or Enter opens or closes it, and the up and down
-arrows move to the previous or next row. Tab and Shift+Tab move between the inputs of an open row.
+arrows move to the previous or next row. Tab reaches the rows at the first one, _Type_, or at the one
+you last moved to with the arrows. Tab and Shift+Tab move between the inputs of an open row.
 *Expand all fields* and *Collapse all fields* in the _Actions_ menu open or close every row.
 
 image::EditorFieldAreasCollapsed.png[The Areas field when closed, 494]
@@ -203,13 +211,15 @@ _Categories_ are always shown. The others are shown or left out according to how
 administrator has set up the domain: a general set of fields, one set for NWs and one for NMs, and
 fields switched on or off by the message's areas, categories and message series. A message in a
 firing area, for example, also offers the part types _Prohibition_ and _Signals_. The fields that
-are shown can change while you work, for example when you choose another area. _References_ and
-_Charts_ are always shown on a message that has references or charts, and _Event dates_ on a part that has them.
+are shown can change while you work, for example when you choose another area. _References_, _Charts_,
+_Attachments_, _Publication_, _Source_ and _Layout_ are always shown on a message that has something in them,
+and _Event dates_ on a part that has them.
 
 To use a field that is not shown, click *Manage optional fields…* below the panels. The menu lists
 the fields the domain's set-up leaves out; a dot marks the ones you have added (_Layout_ in the picture).
 Choose a field to show it, and choose it again to hide it. The menu stays open, so you can choose several.
-Your choice lasts while the message is open: when you open it again, the fields follow the domain's set-up again.
+Your choice lasts while the message is open, also when you save it. When you go on to another message and open
+this one again, the fields follow the domain's set-up again.
 
 Most entries are fields. Three of them are part types instead (<<message-parts>>): _Prohibition_
 and _Signals_ add a button for that part type to the head of each part, and _Part Types_ adds the
@@ -227,18 +237,47 @@ a type and a message series, and that the publish-from date is not after the pub
 something is missing, a message says what, such as "Please specify the message series", and
 nothing is saved. The server checks more, such as how large the positions are
 (<<position-editor-limits>>). When it refuses the message, the text "The message was not saved:" is
-followed by the reason, and your changes stay in the editor.
+followed by the reason, and your changes stay in the editor. The reason comes from the server and is
+in English. If your session has ended, the message is not saved either, and Niord says how to keep your
+changes (<<session-expired>>). If the connection breaks while a message is being saved, Niord says "Error
+saving message", though the server may have stored it. Your changes stay in the editor: click *Save* again
+when the connection is back, and the same message is saved with them.
+
+If you click *Save* just after you have changed the number, the type, the message series, an area or a
+category, Niord first makes the ID, the title and the promulgations that follow from it, so the save can take
+a moment longer. If that fails, the message is saved all the same, and a notice asks you to check its ID and
+promulgations.
 
 * Saving a _Verified_ message makes it a _Draft_ again, because it must be verified anew. Niord
   asks you first: "Saving a verified message reverts it to Draft. Continue?".
 * The first time a message is saved, the _Status_, _Comments_ and _History_ tabs appear, as do the
   Reload button and the print, compare and tag actions of the _Actions_ menu.
 * Saving from the _Status_, _Comments_ or _History_ tab keeps you on that tab.
+* A promulgation channel that is ticked but has no text is not stored, and its box is unticked again. Niord
+  names the channel after the save, such as "Not stored, because it has no text: Audio", and again when you
+  verify or publish the message. See
+  <<promulgation-editor-field>>.
 
-Your changes are kept when you switch between the four tabs. If you leave the editor, or open
+While a file or a thumbnail is uploading, the header says "Uploading a file…". You can go on editing. If
+you click *Save* then, Niord waits until the file is uploaded and saves the message with it; the header
+says "Saving when the file is uploaded…" until then. If the upload fails, a message says so, and your other
+changes are saved.
+
+Your changes are kept when you switch between the four tabs. If a file is still uploading, the tab
+changes when the upload has ended. If you leave the editor, or open
 another message in it, while there are unsaved changes, Niord asks whether to leave without
-saving. A new message, a copy or the result of a template that you have not saved yet counts, even
-when you have not changed a field. Closing the browser tab asks too.
+saving. So it does when the browser's Back button would bring another message back, such as the original
+of a copy. A new message, a copy or the result of a template that you have not saved yet counts, even
+when you have not changed a field. Closing the browser tab asks too. Niord also asks while a file is still uploading, because the file is
+not added if you go on; so do *Clear* and the Reload button. The same goes for a message ID you have typed in the
+_References_ field, while Niord still looks it up.
+
+While a save is still running, the question says that the message is still being saved. If you go on, the
+save goes on too, and Niord tells you how it went, naming the message by its ID, or by its title while it has
+none; what you write in the other message stays. If the save fails, the changes are lost. If you open the
+same message again before its save has ended, Niord waits for the save and then shows the message as it is
+stored. The Reload button is disabled while the message is being saved. While Niord fetches the message you
+open, the page shows a progress bar and no message.
 
 If two editors change the same message at the same time, the one who saves last wins: the
 earlier save is overwritten without a warning. Agree with your colleagues who works on a message,
@@ -308,8 +347,9 @@ In the open _ID_ field:
 * *Number* is shown for a series with manual numbering: type the number, and the ID is made from
   it.
 * *ID* shows the short ID. For a series with manual numbering and no fixed format, you type the
-  whole ID here instead. It must not be the ID of a published, expired or cancelled message of
-  another series: Niord then refuses to verify or publish the message. For a series without
+  whole ID here instead. A message in a series with manual numbering needs its ID, or the number the
+  ID is made from, before you can verify it. The ID must not be the ID of a published, expired or
+  cancelled message of another series: Niord then refuses to verify or publish the message. For a series without
   numbering, it is left out.
 
 Until a message is published, its ID shows the message's type, such as "Preliminary NM".
@@ -337,9 +377,16 @@ for example to cancel an earlier notice, but a navigational warning can use it t
 Click *Add reference* to add a row. In each row:
 
 * *Message ID*: the short ID or the UID of the other message. As you type, matching messages are
-  suggested; you can also type an ID that is not suggested.
+  suggested; choose one, or type the whole ID. A part of an ID, such as "NM-470" for "NM-470-26", or
+  the ID of a message Niord does not find, is not a reference: when you leave the field, a line in
+  red under it says so, and the row is left out when you save the message. When the message is saved, a
+  notice names the text that was left out. Until then the text stays in its row, also when you move the row,
+  switch to another tab or run a template on the message. If you click *Save* while Niord is still looking for the ID, it saves when
+  the answer has come. If the ID could not be looked up, because the connection was broken, *Save* looks it
+  up again. If that fails too, nothing is saved, and a notice names the ID: try again, or clear the ID.
 * The type of the reference: _(reference)_, _(repetition)_, _(repetition with new time)_,
-  _(cancelled)_ or _(updated repetition)_. It says how the two messages relate.
+  _(cancelled)_ or _(updated repetition)_. It says how the two messages relate. A _(cancelled)_ reference
+  saved with the UID of a published, cancelled or expired message is shown with that message's short ID.
 * *Description*: an optional text in each language.
 
 Drag a row by its handle to change the order, and click the bin to remove it. In the closed row,
@@ -366,7 +413,7 @@ The _Dates_ field holds the dates that rule when the message is in force:
   follow-up dates in the Messages list, which marks a message whose follow-up date has passed (see
   <<messages,Messages>>).
 
-The closed row shows the publish dates and, when the message has a follow-up date, that date with
+The closed row shows the publish dates, with a dash before a publish-to date that stands alone, and, when the message has a follow-up date, that date with
 the number of days until it, such as _in 43 days_. From the follow-up day itself the follow-up date
 is shown in red, and the row counts the days since instead: _today_, _yesterday_, _3 days ago_. A
 message with a follow-up date and no publish dates shows _No publish dates_ before it.
@@ -381,8 +428,10 @@ published messages.
 The _Areas_ field places the message in one or more areas. Administrators keep the areas in a tree
 (see link:../admin-manual/manual.html#areas[Areas]): the firing area "EK D 371 Marstal Bugt", for
 example, lies in "The Baltic Sea", which lies in "Denmark". Type in the field to search the areas,
-or click the magnifier to pick from the tree. The title of the message names the area together
-with the areas above it.
+or click the magnifier to pick from the tree. Both offer the active areas of the current domain; an area
+shown in the tree only because it holds one of them cannot be ticked. An area the message already has
+stays until you remove it, also when it is no longer offered. The title of the message names the area
+together with the areas above it.
 
 Below the areas:
 
@@ -391,7 +440,9 @@ Below the areas:
 * *Compute from locations* chooses the areas from the message's positions. It is enabled when the
   message has positions.
 * *Vicinity*: the inputs below the buttons, one per language with its flag, for the precise place, such
-  as the name of a harbour. It is part of the title.
+  as the name of a harbour. It is part of the title. When you enter an empty input and another
+  language has a text, that text is copied into it and selected: type to replace it, or leave it as
+  it is.
 
 [#categories-editor-field]
 ==== Categories Field
@@ -401,10 +452,13 @@ image::EditorFieldCategories.png[The Categories field of a navigational warning,
 The _Categories_ field gives the message one or more categories, such as "Light unlit". System
 administrators keep the categories in a tree (see
 link:../sysadmin-manual/manual.html#categories[Categories]). Type to search, or click the magnifier
-to pick from the tree.
+to pick from the tree. Both offer the active categories of the current domain, in the same way as the
+<<areas-editor-field,areas>>, and a category the message already has stays until you remove it.
+A category can show fields that the message does not normally have; they appear when you choose it.
 
 Some categories are _message templates_. When the message has one, *Run template…* opens the
-template with the message filled in, so you can let the template write the message again; see
+template with the message filled in, so you can let the template write the message again. The button is
+disabled while a file is uploading. See
 <<message-template-execution,Message Template Execution>>.
 
 [#message-parts]
@@ -520,7 +574,8 @@ is a text editor with a toolbar, like a word processor:
 |===
 |Tool|What it does
 
-|Paragraph style (_Normal_)|Normal text or a heading.
+|Paragraph style (_Normal_)|Normal text or a heading. _Heading 1_ is the largest and _Heading 4_ the smallest, while you write
+as well as in the message.
 |Bold, Italic|Bold or italic text.
 |Text colour, Highlight|The colour of the text, or of its background.
 |Align left, Align centre, Align right, Justify|The alignment of a paragraph.
@@ -597,13 +652,18 @@ image::TextEditorToolLocationDialog.png[The Format Message Locations dialog, 500
   description, or by its type in words (such as _Point_ or _Area_) when it has none there. The
   map shows them. Only the positions that make sense in a text are listed: for an area with a
   hole, only its outer edge. An affected area drawn around a position is left out.
-* *Layout*: _List (numbered)_, _List (bullet)_, _Table_, _From-to Table_ or _Text_.
+* *Layout*: _List (numbered)_, _List (bullet)_, _Table_, _From-to Table_ or _Text_. A from-to table
+  sets the first half of the positions beside the second half, so it needs an even number of
+  positions; with an odd number the result is empty.
 * The list below the layouts sets the format of the coordinates: _3 Decimals_, _2 Decimals_,
-  _1 Decimal_, _Seconds_ or _Navtex_.
+  _1 Decimal_, _Seconds_ or _Navtex_. The last digit is rounded to the nearest, also with _Seconds_.
 * *Result*: a preview of what will be inserted.
 
-Click *Insert* to insert the result at the cursor. Niord remembers your layout and format for the
-next time.
+Click *Insert* to insert the result at the cursor. The button can be used once there is a result to
+insert. Niord remembers your layout and format for the next time.
+
+The inserted positions are ordinary text: when you change the positions of the part afterwards, the
+text stays as it is. Delete the old positions from the text and insert them again.
 
 [#insert-time]
 ===== image:TextEditorToolTime.png[Insert time, 16] Insert Time
@@ -615,7 +675,7 @@ image::TextEditorToolTimeDialog.png[The Format Message Time dialog, 320]
 
 * *Message Part*: which part's event dates to use, when the message has several parts.
 * *Time Intervals*: tick the intervals to insert, or use _all_ and _none_. With none ticked, the
-  result is "Until further notice".
+  result is "Until further notice", in the language of the description.
 * *Include time zone*: whether the time zone is written after the times. Niord remembers your
   choice.
 * *Result*: a preview of what will be inserted.
@@ -636,11 +696,12 @@ image::SampleNM3.png[A notice to mariners with its two attachments listed, 507]
 
 Click *Upload attachments* to choose files, or drop them on the field. Files chosen or dropped
 together are uploaded one after the other and added in the order you picked them. The message shows
-its attachments in the order of the rows.
+its attachments in the order of the rows. You can click *Save* before the upload has ended: Niord waits for
+the files (<<saving-a-message>>).
 
-An upload can be at most 50 MB. The files uploaded while a message is edited can be at most 200 and take at most
+An upload must be smaller than 50 MB. The files uploaded while a message is edited can be at most 200 and take at most
 500 MB together; for a copy of a message, the files that came with it count too. Niord refuses a file above
-these limits, and the field says that it could not be uploaded. An upload is also refused while the files of all the messages being edited fill the
+these limits, and a message names the file and gives the reason. An upload is also refused while the files of all the messages being edited fill the
 space the server has for them; ask your system administrator when that happens.
 
 For the same reason a copy of a message with files may not open: the editor shows _The message could not be loaded._
@@ -682,10 +743,21 @@ A channel is _mandatory_, _optional_ or _on by default_. A mandatory channel tha
 a warning sign on its tab, and the message cannot be verified or published until it is ticked; once
 ticked, it cannot be unticked.
 
+A channel needs its text: a channel that is ticked without one is not stored when you save, and its box is
+unticked again. After the save, Niord names the channel. NAVTEX is stored without a text when a transmitter
+is ticked, and SafetyNET when an area is chosen. When a mandatory channel lacks its text, *Verify* and
+*Publish* say so: tick the channel, write its text or click *Generate*, and save. For any other channel
+that was not stored, the question before you verify or publish the message names it again, also when you have
+saved the message several times since. Niord stops naming it when you have saved the channel with its text, or
+when you leave the editor or open another message. You can go on without the text: the message is then not sent
+through that channel.
+
 Messages made from a template usually get their promulgation texts from the template. Read them,
 and correct them where needed, before the message is published. For a message written by hand,
 *Generate* writes a first proposal of a channel's text from the message, which you then correct;
-*Generate All* does so for every ticked channel. Niord asks before it replaces a text.
+*Generate All* does so for every ticked channel. Niord asks before it replaces a text. When the
+message has no text in the channel's language, there is nothing to write from: Niord says so, and a
+text the channel already has stays.
 
 The channels of the base product:
 
@@ -743,7 +815,8 @@ It opens _Update Message Publication_:
 image::MessagePublications.png[The Update Message Publication dialog, 360]
 
 * In the upper box, choose the publication; while the box is empty it says "Select publication".
-  Only released publications that may be cited from the current domain are offered. If the cursor
+  Only released publications that may be cited from the current domain are offered. Where two
+  editions of an issue have the same name, the edition stands after it, such as ", edition 2". If the cursor
   is in a publication already cited, that one is chosen, and you change it.
 * The box below it is shown when the publication takes parameters, such as the numbers of the
   lights in the list of lights. Type them separated by commas; while the box is empty it says
@@ -771,7 +844,10 @@ image::MessageSourcesField.png[The Add message sources dialog, 400]
 
 *Filter* the list of sources and tick the ones to add. Each appears under *Selection*, where you
 give the *Date* of the information; the bin, *Remove*, takes it off again. *Add selection* writes the
-sources and their dates into the field, in every language.
+sources and their dates into the field, in every language, with that language's word for "and"
+before the last one. It writes a source's abbreviation, or its name when it has no abbreviation.
+A source that has neither in a language is written into that language's text with its abbreviation or
+name in the deployment's default language.
 
 [#layout-editor-field]
 ==== Layout Field
@@ -805,14 +881,16 @@ image::EditorStatusPage.png[The Status page of a verified message, 800]
 
 On the left, _Rendered message_ shows the message as readers will see it, with its promulgations.
 The language buttons in its corner choose the language it is shown in, whatever language you use
-Niord in.
+Niord in. A dimmed flag after the title says that the message has no title in that language, as in
+the <<editor-live-preview,live preview>>.
 
 On the right, the status panel shows the message's status and the buttons for what can be done
 with it now, and the _Publications_ panel shows the publications the message is in
 (<<message-publications-panel>>). The buttons are shown to editors only. Like the buttons above
 the live preview, they are disabled while the message has unsaved changes, until it is saved or
 reloaded; changing a field back to what it was enables them again (see
-<<editor-status-flow,Live Preview and Status>>).
+<<editor-status-flow,Live Preview and Status>>). They are disabled too while a file is
+uploading and while a status change is running.
 
 [#message-statuses]
 ==== Statuses
@@ -890,11 +968,18 @@ Niord checks every minute for verified messages whose publish-from date has come
 published messages whose publish-to date has passed.
 
 Verifying and publishing need the same things: a type, a message series, a title in at least one
-language, and every mandatory promulgation channel ticked. If something is missing, a message
-names it, such as "Cannot publish — missing: Title", and the status is not changed. An ID you gave
+language, every mandatory promulgation channel ticked and, in a series numbered by hand, an ID (or
+the number the ID is made from). If something is missing, a message names it, such as "Cannot verify
+or publish — missing: Title", and the status is not changed. A mandatory channel without a text is named as
+such: "Audio (tick it and write its text)". A channel that is not mandatory holds nothing back: the question
+before you verify or publish says "Not stored, because it has no text: Audio" (<<promulgation-editor-field>>). An ID you gave
 by hand must also be free: when a published, expired or cancelled message of another series has the
 same ID, Niord says so and the status is not changed. A number or an ID that Niord gives itself is
-never refused for this.
+never refused for this. If Niord refuses a status change for any other reason, a message gives the
+reason. While the status of the open message is being changed, its fields cannot be edited. If you go on
+to another message while a status change is still running, Niord tells you how it
+went and names the message it is about, and the message you opened stays as it is, with what you write
+in it.
 
 What else happens when the status changes:
 
@@ -911,6 +996,17 @@ What else happens when the status changes:
 
 A user with the administrator role can edit a message in any status, published and cancelled
 included. Other editors can edit drafts and verified messages only.
+
+[#message-without-area]
+A navigational warning without an area can be verified and published, but it is missing from public lists
+that are shown by region. The question before you verify it, and the one before you publish it, therefore
+warn that the message has no area. The _Update Statuses_ dialog of the Messages page
+(<<update-selection-status-action>>) names such warnings in the question it asks.
+
+A published message keeps its ID and a title. When a save would empty the ID, or the title in every
+language, nothing is saved, and Niord says why: "A published message must keep its ID" or "A published
+message must keep a title". Both can be changed, and an older published message that has no ID or no title
+already can still be saved.
 
 [#verify-message]
 ==== Verifying a Message
@@ -931,10 +1027,9 @@ A verified message is published in one of two ways:
   date, and Niord publishes the message at that time. To publish it at once instead, clear its
   publish-from date and save it, verify it again, and publish it.
 
-If Niord cannot publish a message at its publish-from date, for example because the message has no
-short ID in a series whose IDs are given by hand, or because a message of another series has been
-published with the same ID meanwhile, the message is not published and becomes a draft
-again. Niord sends one mail about it to the user who created the message and the user who last changed
+If Niord cannot publish a message at its publish-from date, for example because a message of
+another series has been published with the same ID meanwhile, the message is not published and
+becomes a draft again. Niord sends one mail about it to the user who created the message and the user who last changed
 it, at the e-mail addresses of their logins. Check the message, verify it again, and publish it. If it
 still fails, ask a system administrator: the cause is in the server log. When Niord is only held up,
 for example because somebody else is publishing in the same series, the message stays verified, Niord
@@ -962,7 +1057,9 @@ image::CancelMessageDialog.png[The Cancel message dialog of a notice to mariners
 
 For a notice to mariners, tick *Create cancellation message* to write the notice that announces the
 cancellation: after cancelling, Niord opens a new, unsaved copy of the message with a _(cancelled)_
-reference to it.
+reference to it. If you have gone on to another message before the cancellation is done, Niord only
+tells you that the message was cancelled. To write the notice then, open the cancelled message, copy it
+with a reference to it (<<copy-message>>), and set the type of the reference to _(cancelled)_.
 
 The dialog has two buttons named _Cancel_: the red one cancels the message; the other closes the
 dialog and leaves the message as it is.
@@ -976,11 +1073,13 @@ once publishes a _cancellation warning_ in the same series:
 * Its title is "Cancellation of" followed by the ID of the cancelled warning, such as "Cancellation
   of NW-012-26".
 * It has the cancelled warning's areas, categories and charts, no parts, and one reference: a
-  _(cancelled)_ reference to the cancelled warning.
+  _(cancelled)_ reference to the cancelled warning. It shows the warning's short ID, and a click on it
+  opens exactly that warning, also when a message of another series has the same short ID.
 * It has no publish-to date, so it stays in force until it is cancelled in turn.
 
 You cannot turn this off. The dialog says when one will be published, and the cancellation warning
 cannot be changed afterwards: the editor shows it with a note that says so, and offers no _Copy_.
+While the cancellation warning is published, the note also tells you to cancel it to retire it.
 Cancelling a cancellation warning publishes no further warning, nor does a message cancelled with
 *Also cancel the referenced messages* (<<publish-message>>). To find cancellation warnings, pick
 _Cancellation warnings_ in the Type filter of the Messages page (<<type-filter>>); cancel one there
@@ -1004,8 +1103,11 @@ image::CopyMessageDialog.png[The Copy Message dialog of a notice to mariners, 28
 
 For a notice to mariners, tick *Include reference to copied message* to give the copy a reference
 to the original. Click *Copy Message*: the copy opens on the _Edit_ tab as a new draft that is not
-saved yet, with its promulgations prepared anew. The copy keeps only the promulgation channels your
-own domain uses.
+saved yet, with its promulgations prepared anew, and without the original's publish dates, event dates
+and follow-up date. The copy keeps only the promulgation channels your
+own domain uses, and its NAVTEX heading holds the placeholders of its message series again, not the
+original's date and number. If you choose another message series before the first save, the copy is
+saved with the heading of that series.
 
 [#message-publications-panel]
 ==== Publications Panel
@@ -1057,6 +1159,13 @@ and the message, which starts with a line that names you as its sender. When you
 the e-mail was sent is shown under _My mails..._ in the Actions menu of the Messages page (see
 <<my-mails-action>>).
 
+While a comment, a reply or a change is being sent, its button is greyed out, so that it is sent only
+once. The field empties, or the reply or change closes, when the comment is saved. If it could not be
+saved, an error is shown and your text stays, so you can try again. If you typed more while it was
+being sent, the field keeps all of its text. For a new comment or a reply, remove the part that
+is already sent before you send the rest. For a change, leave the whole text and save again: it
+replaces the text that was saved.
+
 You can find messages with comments, or with comments not yet acknowledged, with the Comments
 filter of the Messages page (see <<messages,Messages>>).
 
@@ -1069,11 +1178,13 @@ and by whom.
 image::EditorHistoryPage.png[The History page comparing two versions, 800]
 
 The table lists the versions with their *Version* number, when they were *Created*, the *User* who
-saved them ("System" for a change Niord made itself, such as publishing at the publish-from date)
-and the *Status* the message had.
+saved them (for an imported message, first the person who imported it; "System" for a change Niord made
+itself, such as publishing at the publish-from date)
+and the *Status* the message had. The newest version is at the top. The first saved version is
+number 1, and each later one gets the next number.
 
-Tick a version to see the message's data as it was saved then, and the attachments it had. Tick a
-second version to compare the two: the data is shown with what was _Added_, _Changed_ and
+Tick a version to see the message's data as it was saved then, and the attachments it had; click an
+attachment to open it. Tick a second version to compare the two: the data is shown with what was _Added_, _Changed_ and
 _Removed_ in their own colours. You can tick at most two versions; untick one to choose another.
 
 [#editor-actions]

@@ -37,7 +37,23 @@ public class SystemPublicationIssueDescVo extends PublicationIssueDescVo {
     /** Where the document is actually fetchable: the external link, or the repository URL. */
     private String href;
 
-    /** GENERATED or UPLOADED, or absent when the language has no file. */
+    /**
+     * What readers of this language get: `LINK`, a link given for it, or `FILE`, a file of the issue. Absent when
+     * the language has no document. A stored link to the language's own file, as carried-over issues have, is `FILE`.
+     */
+    private String servedBy;
+
+    /**
+     * The language whose row this language's file is filed under, also behind a link; absent without a file.
+     *
+     * Languages with the same answer have one file, and an upload in any of them replaces it for all.
+     */
+    private String fileHeldBy;
+
+    /**
+     * GENERATED or UPLOADED; absent when the language has no file, where it shares one that is filed under another
+     * language, and on a file carried over from the previous system.
+     */
     private String fileSource;
 
     /** Whether a publish will leave this file alone rather than regenerating over it. */
@@ -75,6 +91,22 @@ public class SystemPublicationIssueDescVo extends PublicationIssueDescVo {
 
     public void setHref(String href) {
         this.href = href;
+    }
+
+    public String getServedBy() {
+        return servedBy;
+    }
+
+    public void setServedBy(String servedBy) {
+        this.servedBy = servedBy;
+    }
+
+    public String getFileHeldBy() {
+        return fileHeldBy;
+    }
+
+    public void setFileHeldBy(String fileHeldBy) {
+        this.fileHeldBy = fileHeldBy;
     }
 
     public String getFileSource() {

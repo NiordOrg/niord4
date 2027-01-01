@@ -19,6 +19,8 @@ package org.niord.core.publication.series;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageSeries;
 import org.niord.core.message.Reference;
@@ -36,6 +38,7 @@ import org.niord.model.message.ReferenceType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
 import org.niord.test.ITTest;
+import org.niord.test.PdfFixtures;
 import org.niord.test.Tx;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -88,6 +91,9 @@ public class IssuePublishITTest extends ITTest {
 
     @Autowired
     IssueCurationService curation;
+
+    @Autowired
+    IssueFileService files;
 
     @Autowired
     IssueAuditService auditService;
@@ -761,6 +767,61 @@ public class IssuePublishITTest extends ITTest {
                 "is no longer ACTIVE");
     }
 
+    /**
+     * The next issue has an edition from its first moment, as an issue made by hand has.
+     *
+     * Without one, a name that prints the edition had nothing in its place.
+     */
+    @Test
+    @Transactional
+    public void theNextIssueOfAWeeklySeriesIsItsPeriodsFirstEdition() {
+        assertNextEdition(numbered(NumberingScheme.ISO_WEEK_YEAR), "7", "1");
+    }
+
+    /** A running edition number goes one up with each issue. */
+    @Test
+    @Transactional
+    public void theNextIssueOfARunningSeriesTakesTheNextNumber() {
+        assertNextEdition(numbered(NumberingScheme.EDITION_SEQUENCE), "7", "8");
+    }
+
+    /** An edition written in words is nothing to count from: the highest number in the series is, or nothing is. */
+    @Test
+    @Transactional
+    public void aRunningNumberAfterAnEditionInWordsContinuesFromTheHighest() {
+        PublicationSeries s = numbered(NumberingScheme.EDITION_SEQUENCE);
+        Date stamp = new Date(1_700_000_000_000L);
+        for (String edition : List.of("4", "12", "9")) {
+            stamp = new Date(stamp.getTime() - 7 * 24 * 3600_000L);
+            publishedIssue(s, stamp, null, PublicWindowSource.DERIVED, IssueStatus.PUBLISHED).setEdition(edition);
+        }
+        assertNextEdition(s, "Summer", "13");
+        assertNextEdition(numbered(NumberingScheme.EDITION_SEQUENCE), "Summer", "1");
+    }
+
+    private PublicationSeries numbered(NumberingScheme scheme) {
+        PublicationSeries s = series(SeriesCadence.WEEKLY, TimeRelation.PUBLISHED_IN_INTERVAL,
+                ReleaseMode.MANUAL_GATE, NextIssueCreation.AUTO_ON_PUBLISH, SeriesStatus.ACTIVE);
+        s.setNumberingScheme(scheme);
+        s.getDescs().get(0).setNameSuggestionPattern("No ${edition}, ${year}");
+        return s;
+    }
+
+    /** Publishes an issue with this edition, and reads the edition and the name of the issue it opens. */
+    private void assertNextEdition(PublicationSeries s, String edition, String expected) {
+        Date stamp = new Date(1_700_000_000_000L);
+        PublicationIssue i = issue(s, new Date(stamp.getTime() - 7 * 24 * 3600_000L));
+        i.setEdition(edition);
+        em.flush();
+        var result = publishService.publish(i.getId(),
+                new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS, null, stamp));
+        em.flush();
+        em.clear();
+        PublicationIssue next = issues.findByPublicId(result.successorId());
+        assertEquals(expected, next.getEdition(), "the edition after " + edition);
+        assertEquals("No " + expected + ", 2023", next.getDescs().get(0).getName(), "and the name that prints it");
+    }
+
     private void assertNoSuccessor(PublicationSeries s, String why) {
         Date stamp = new Date(1_700_000_000_000L);
         // An IN_FORCE_AT_CUTOFF issue has NO lower bound -- 531 production issues
@@ -773,6 +834,36 @@ public class IssuePublishITTest extends ITTest {
         var result = publishService.publish(i.getId(),
                 new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS, null, stamp));
         assertNull(result.successorId(), "a successor was created for a series that " + why);
+    }
+
+    /**
+     * The first release of an uploaded document replaces nothing, so its entry preserves nothing.
+     *
+     * The upload stays where it is and no document is written over it. An archived copy of it made the history
+     * offer a "replaced document" on an issue that had only ever had one.
+     */
+    @Test
+    @Transactional
+    public void theFirstReleaseOfAnUploadedDocumentReplacesNothing() {
+        PublicationSeries s = series(SeriesCadence.NONE, TimeRelation.PUBLISHED_IN_INTERVAL,
+                ReleaseMode.MANUAL_GATE, NextIssueCreation.MANUAL, SeriesStatus.ACTIVE);
+        s.setContentMode(ContentMode.UPLOADED_FILE);
+        s.setTimeRelation(null);
+        s.setAliveAtCutoff(null);
+        s.setCriteria(null);
+        s.setReportId(null);
+        PublicationIssue i = issue(s, null);
+        em.flush();
+        files.upload(i, "da", "tables.pdf", PdfFixtures.bytesWithHeader("tables"), null);
+
+        publishService.publish(i.getId(),
+                new IssuePublishService.PublishRequest(IssuePublishService.PublishRequest.ALL_WARNINGS, null, null));
+        em.flush();
+
+        IssueAuditEntry published = auditService.forIssue(i).stream()
+                .filter(e -> e.getAction() == AuditAction.PUBLISHED).findFirst().orElseThrow();
+        assertNull(published.toVo().getArchive(), "the history offers a replaced document on a first release");
+        assertTrue(store.exists(i.getDescs().get(0).getFilePath()), "the uploaded document is where it was");
     }
 
     /** Step 15. Exactly one PUBLISHED entry, carrying the warnings nobody acknowledged. */
@@ -1040,7 +1131,7 @@ public class IssuePublishITTest extends ITTest {
      */
     @Test
     public void theAuditVocabularyIsClosedAndSpecific() {
-        assertEquals(33, AuditAction.values().length, "the audit vocabulary changed size");
+        assertEquals(34, AuditAction.values().length, "the audit vocabulary changed size");
         assertTrue(List.of(AuditAction.values()).containsAll(
                         List.of(AuditAction.LINK_SET, AuditAction.LINK_CLEARED,
                                 AuditAction.INTERVAL_CHANGED, AuditAction.NAME_CHANGED,
@@ -1059,6 +1150,9 @@ public class IssuePublishITTest extends ITTest {
                                 // team's screens and appears on another's, and the
                                 // question afterwards is always who and why.
                                 AuditAction.OWNER_TRANSFERRED,
+                                // An edit of a one-off's own settings, which names
+                                // the settings it changed in the detail.
+                                AuditAction.SETTINGS_CHANGED,
                                 // The three per-edition overrides, each its own
                                 // action because each is a separate surprise to
                                 // whoever opens the history. The printed numbering
@@ -1698,6 +1792,49 @@ public class IssuePublishITTest extends ITTest {
         for (int n = 0; n < rows.size(); n++) {
             assertEquals(Integer.valueOf(n), rows.get(n).getSortIndex(), "the amended order is not dense from 0");
         }
+    }
+
+    /**
+     * The document has area headings when its messages are SORTED by area, whichever way the sort was decided: by the
+     * series, by its domain where the series names none, or by the default, areas, where neither does. The preview,
+     * the release and the amendment all ask the same. FAILS where the series' own value alone is asked: a series
+     * that leaves the order to its domain got a document in area order without the headings.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            // the series' sort, the domain's sort, whether the document has area headings
+            ",,true",
+            ",AREA DESC,true",
+            ",PUBLISH_DATE DESC,false",
+            "AREA,PUBLISH_DATE DESC,true",
+            "PUBLISH_DATE,AREA ASC,false"
+    })
+    @Transactional
+    public void thedocumentHasAreaHeadingsWhenTheResolvedSortIsByArea(String seriesSort, String domainSort,
+                                                                      boolean headings) {
+        PublicationSeries s = series(SeriesCadence.WEEKLY, TimeRelation.PUBLISHED_IN_INTERVAL,
+                ReleaseMode.MANUAL_GATE, NextIssueCreation.MANUAL, SeriesStatus.ACTIVE);
+        s.setMessageSortBy(seriesSort);
+        s.getDomain().setMessageSortOrder(domainSort);
+        PublicationIssue i = issue(s, new Date(1_698_900_000_000L));
+        em.flush();
+
+        StubIssueRenderService.reset();
+        publishService.preview(i.getId());
+        assertEquals(headings, StubIssueRenderService.lastRequest().areaHeadings(), "the preview's area headings");
+
+        StubIssueRenderService.reset();
+        publishService.publish(i.getId(), new IssuePublishService.PublishRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, null, new Date(1_699_300_000_000L)));
+        em.flush();
+        assertEquals(headings, StubIssueRenderService.lastRequest().areaHeadings(), "the release's area headings");
+        assertEquals(headings, "AREA".equals(i.getSnapshotSortBy()),
+                "the headings and the sort the header records say different things");
+
+        StubIssueRenderService.reset();
+        publishService.amend(i.getId(), new IssuePublishService.AmendRequest(
+                IssuePublishService.PublishRequest.ALL_WARNINGS, null, "printed again"));
+        assertEquals(headings, StubIssueRenderService.lastRequest().areaHeadings(), "the amendment's area headings");
     }
 
     /** The uids of the given messages among an issue's frozen rows, in printed order. */

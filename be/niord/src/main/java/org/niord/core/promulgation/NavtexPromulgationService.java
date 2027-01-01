@@ -116,7 +116,23 @@ public class NavtexPromulgationService extends BasePromulgationService {
     public void onCopyMessage(SystemMessageVo message, PromulgationType type) throws PromulgationException {
         NavtexMessagePromulgationVo navtex = message.promulgation(NavtexMessagePromulgationVo.class, type.getTypeId());
 
-        // When copying a message with a NAVTEX promulgation, reset the preamble
+        // The copied preamble may hold the original's date and number: the copy starts from the preamble of its
+        // message series, with the tokens left for its own publication
+        if (navtex != null) {
+            MessageSeries messageSeries = message.getMessageSeries() == null ? null
+                    : messageSeriesService.findBySeriesId(message.getMessageSeries().getSeriesId());
+            navtex.setPreamble(messageSeries == null ? null : messageSeries.getNavtexFormat());
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The preamble is only emptied: it is given when the message is created, from the series the import resolves.
+     */
+    @Override
+    public void onImportMessage(SystemMessageVo message, PromulgationType type) throws PromulgationException {
+        NavtexMessagePromulgationVo navtex = message.promulgation(NavtexMessagePromulgationVo.class, type.getTypeId());
         if (navtex != null) {
             navtex.setPreamble(null);
         }
@@ -125,6 +141,8 @@ public class NavtexPromulgationService extends BasePromulgationService {
     /** {@inheritDoc} */
     @Override
     public void onCreateMessage(Message message, PromulgationType type) throws PromulgationException {
+        dropPreambleOfAnotherSeries(message, type);
+
         // A created message comes from an editor, an import, the firing run or the cancellation warning: a
         // transmitter this deployment lacks is dropped with a WARN, never a reason to refuse it
         checkNavtexPromulgation(message, type, false);
@@ -169,6 +187,23 @@ public class NavtexPromulgationService extends BasePromulgationService {
                         .trim();
                 navtex.setText(text);
             }
+        }
+    }
+
+    /**
+     * Empties a preamble that is the one of another message series, so that the message gets its own series'. An
+     * editor's copy starts with the preamble of the original's series, and the editor may choose another series
+     * before the first save.
+     */
+    private void dropPreambleOfAnotherSeries(Message message, PromulgationType type) {
+        NavtexMessagePromulgation navtex = message.promulgation(NavtexMessagePromulgation.class, type.getTypeId());
+        if (navtex == null || StringUtils.isBlank(navtex.getPreamble()) || message.getMessageSeries() == null
+                || navtex.getPreamble().equals(message.getMessageSeries().getNavtexFormat())) {
+            return;
+        }
+        if (messageSeriesService.getAllMessageSeries().stream()
+                .anyMatch(series -> navtex.getPreamble().equals(series.getNavtexFormat()))) {
+            navtex.setPreamble(null);
         }
     }
 

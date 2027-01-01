@@ -1,5 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Location } from '@angular/common';
+import { SpyLocation } from '@angular/common/testing';
 
 import { provideNiordIcons } from '../../icons/niord-icons';
 import { provideTestTransloco } from '../../testing/transloco-testing';
@@ -115,6 +117,23 @@ describe('Dialog', () => {
     expect(fixture.componentInstance.open()).toBe(true);
     expect(q('.dialog-panel')).not.toBeNull();
     expect(fixture.componentInstance.closedCount()).toBe(0);
+  });
+
+  it("the browser's Back closes it for good, so it can be opened again", async () => {
+    TestBed.configureTestingModule({ providers: [{ provide: Location, useClass: SpyLocation }] });
+    const fixture = await setup();
+    fixture.componentInstance.open.set(true);
+    await fixture.whenStable();
+
+    (TestBed.inject(Location) as SpyLocation).simulateUrlPop('');
+    await fixture.whenStable();
+    expect(q('.dialog-panel')).toBeNull();
+    expect(fixture.componentInstance.open()).toBe(false);
+    expect(fixture.componentInstance.closedCount()).toBe(1);
+
+    fixture.componentInstance.open.set(true);
+    await fixture.whenStable();
+    expect(q('.dialog-panel')).not.toBeNull();
   });
 
   it('exposes the modal ARIA contract with aria-labelledby bound to the rendered title id', async () => {

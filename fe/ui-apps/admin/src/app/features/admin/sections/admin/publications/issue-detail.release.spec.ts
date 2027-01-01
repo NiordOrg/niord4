@@ -86,6 +86,8 @@ const facade = {
   // edit panel. The panel pushes it on every change, closed panel included --
   // an undefined push is what puts the screen back on the period on file.
   setPreviewPeriod: vi.fn(),
+  readSettled: signal(true),
+  answersThisPeriod: signal(true),
   // Why the typed period cannot be read, when it cannot: nothing is asked in
   // either state, so the panel is what has to say so.
   periodProblem: signal<PeriodProblem | undefined>(undefined),
@@ -110,6 +112,7 @@ const facade = {
   amending: signal(false),
   lastActionError: signal<string | undefined>(undefined),
   lastActionMessage: signal<string | undefined>(undefined),
+  lastActionDetails: signal<Readonly<Record<string, unknown>>>({}),
   curatable: signal(true),
   acknowledgeableWarnings: signal<readonly PublishCheck[]>([]),
   informationalWarnings: signal<readonly PublishCheck[]>([]),
@@ -151,11 +154,6 @@ const facade = {
   omissionCount: signal(0),
   omissionsBounded: signal(false),
   publishedSinceRelease: signal([]),
-  // The successor probe: what the period a release would open is called. Its own
-  // fetch, outside the workbench chain, so an empty answer costs a sentence and
-  // never the screen.
-  successorDescs: signal([]),
-  probeSuccessor: vi.fn(),
 };
 
 /** The new-tab opener, so a spec never reaches for a ticket or for window.open. */
@@ -1214,6 +1212,27 @@ describe('IssueDetail — releasing and withdrawing', () => {
 
     expect(panel()).not.toBeNull();
     expect(facade.publish).not.toHaveBeenCalled();
+  });
+
+  /** The refusal was the dialog's: on the page it would point at warnings that are not there. */
+  it('forgets a refused release when its dialog is closed', async () => {
+    const { fixture } = setup({ status: 'OPEN' }, SERIES_WITH_REPORT);
+    facade.clearError.mockImplementation(() => facade.lastActionError.set(undefined));
+    click(fixture, 'admin.publications.issue.publish');
+    await fixture.whenStable();
+    facade.lastActionError.set('WARNING_NOT_ACKNOWLEDGED');
+    await fixture.whenStable();
+    expect(text(fixture)).toContain('WARNING_NOT_ACKNOWLEDGED');
+
+    [...panel()!.querySelectorAll<HTMLButtonElement>('button')]
+      .find((b) => b.textContent.trim() === 'admin.publications.publish.cancel')!
+      .click();
+    await fixture.whenStable();
+
+    expect(panel()).toBeNull();
+    expect(text(fixture)).not.toContain('WARNING_NOT_ACKNOWLEDGED');
+    expect(text(fixture)).not.toContain('admin.publications.publish.acknowledgeToContinue');
+    facade.clearError.mockReset();
   });
 
   /**

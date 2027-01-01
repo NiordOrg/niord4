@@ -276,14 +276,14 @@ leeway (`AuthService.currentFreshToken()`); otherwise it is refused in the brows
 
 A ticketed request is not the session's at all: a request whose `HttpContext` sets
 `TICKETED_REQUEST` (`core/interceptors/ticketed-request.ts`) has the one-time ticket in its address
-as its one credential, as when the browser opens a download address itself, and both interceptors
-send it as it is — no bearer, no `NiordDomain` header, no refresh, and no `sessionExpired()` when a
+as its one credential, as when the browser opens a download address itself, and the auth and domain
+interceptors send it as it is — no bearer, no `NiordDomain` header, no refresh, and no `sessionExpired()` when a
 spent ticket is refused with 401. The prints are fetched this way (`MessagePrintService`), so the
 backend answers them as the ticket's user, role and domain.
 
 ### Interceptor scoping
 
-Both interceptors gate on `isNiordBackendRequest(url)`, which matches the URL against `apiBaseUrl`
+The interceptors gate on `isNiordBackendRequest(url)`, which matches the URL against `apiBaseUrl`
 and `map.wmsUrl` through `urlMatchesPrefix`. A raw `startsWith` would be suffix-confusable — a
 bare-origin prefix would also match `https://api.example.invalid.evil.com/…` and leak the bearer
 token — so the character after the prefix must be `/`, `?` or `#`, unless the prefix already ends in
@@ -294,9 +294,10 @@ overlay excludes `apiBaseUrl` but not `map.wmsUrl`, so a setting could move the 
 other origin its tiles are requested without the token or the domain header, and a protected WMS
 there fails to load rather than receive every signed-in user's token.
 
-The interceptors only attach headers; they never rewrite URLs. Services build absolute backend URLs
-themselves from `apiBaseUrl`, which is why the relative order of the two is immaterial beyond having
-the token on the request when the domain header is added.
+Two of the interceptors attach headers, and `strictQueryInterceptor` encodes the query values in full; none
+moves a request to another address. Services build absolute backend URLs themselves from `apiBaseUrl`, which
+is why the interceptors' relative order is immaterial beyond having the token on the request when the domain
+header is added.
 
 ### One-time tickets for downloads
 
@@ -334,10 +335,12 @@ Domain filter travels as `searchDomain` on the address, so it never selects the 
 **Every request to the backend carries `NiordDomain: <sessionDomainId>`** when a session domain
 exists — including anonymous requests. This is the multi-tenancy channel.
 
-**Switching the domain reloads the browser**
-(`window.location.href = window.location.pathname + window.location.search`), deliberately, so every domain-scoped slice starts clean. It lands on the address the reader is on unless
+**Switching the domain reloads the browser**, deliberately, so every domain-scoped slice starts clean.
+The new domain travels on the address as `?domain=<id>` and is taken in by the start-up, so a user who
+answers the browser's question about unsaved changes with "stay" is still in the old one. It lands on the address the reader is on unless
 the deepest activated route declares another with `data: { onDeskChange: '<address>' }` — how a page
-addressed inside one desk sends a desk change somewhere that still means something. The rule, that
+addressed inside one desk sends a desk change somewhere that still means something — or the page asks for a
+role the reader does not hold in the new domain, which lands on its message list. The rule, that
 contract, and the one-shot
 `sessionStorage` mark a screen can read afterwards, are in
 [features/shell-and-auth.md](./features/shell-and-auth.md) → _Session domain_. That mark is a plain
@@ -406,7 +409,8 @@ translation on screen. The branding file is best-effort: a 404 or a timeout leav
 set, so the footer shows only what the country branded — never a Dictionary row that happens to
 carry a footer key.
 
-- Only the **`web` and `message`** dictionaries reach the UI. They are fetched from the anonymous
+- Only the **`web` and `message`** dictionaries reach the UI (and `template` for a content-only
+  language, below). They are fetched from the anonymous
   `dictionaries/dictionary/{name}/entries` endpoints, so they resolve before login and before a
   domain exists.
 - Only a **non-empty** value in the requested language overrides; a blank must never blank out a
@@ -418,6 +422,14 @@ carry a footer key.
   shows. There is no fall-through to another language: an edited English row never replaces the
   app's own Danish. A missing flag counts as false, so against an older backend every non-empty row
   overrides as before; a row an administrator edited loses the flag and wins.
+- **A content-only language takes every value the Dictionary has in it, `asAdded` or not.** The rule
+  above protects the app's own newer text, and in a language without a bundle there is none: what lies
+  underneath is another language's bundle. So `fetchForContentLanguage` takes the language's own rows
+  first (an edited one before an added one), and reads the `template` dictionary beside the two, for the
+  words the message templates put into a text (`term.and`). Another language's row counts only as above.
+  This is what puts the phrases of Insert time and the "and" of Add sources in the language of the
+  text. The translation is kept for the session: `refreshActiveLanguage()` renews the active language
+  only, so an edited value of a content-only language shows after a reload.
 - The override fetch is capped at 5 s and every failure degrades to the compiled bundle alone. i18n
   can never break or hang the app.
 

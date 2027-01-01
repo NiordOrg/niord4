@@ -1093,6 +1093,14 @@ describe('PublicationSeriesApiService', () => {
     });
   });
 
+  it('publishChecklist asks for the rows in the language it was given', () => {
+    service.publishChecklist('i-1', false, undefined, 'da').subscribe();
+    expect(paramsOf(`${API_BASE}/publication-issues/issue/i-1/publish-checklist`)).toEqual({
+      allowFuture: 'false',
+      lang: 'da',
+    });
+  });
+
   /**
    * The count the rail was computed over travels with the rail.
    *
@@ -1921,6 +1929,7 @@ describe('the contract vocabularies', () => {
       'SERIES_ACTIVATED',
       'SERIES_RETIRED',
       'OWNER_TRANSFERRED',
+      'SETTINGS_CHANGED',
     ];
     sameVocabulary(ISSUE_AUDIT_ACTIONS, backend);
     sameVocabulary(AUDIT_ACTIONS, backend);

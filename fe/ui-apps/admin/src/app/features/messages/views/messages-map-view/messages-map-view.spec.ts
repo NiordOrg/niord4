@@ -33,6 +33,7 @@ globalThis.ResizeObserver ??= ResizeObserverStub;
 @Component({ selector: 'app-ol-map', template: `<ng-content />` })
 class StubOlMap {
   readonly view = input<unknown>(undefined);
+  readonly controlTips = input<unknown>();
   readonly viewChange = output<unknown>();
 }
 @Component({ selector: 'app-base-map-layers', template: `` })
@@ -73,6 +74,7 @@ const facade = {
     loading: signal(false),
     hasMore: signal(false),
     error: signal<unknown>(null),
+    moreFailed: signal(false),
     indexIncomplete: signal(false),
     loadMore: vi.fn(),
     retry: vi.fn(),

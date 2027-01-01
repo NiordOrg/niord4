@@ -618,6 +618,103 @@ public class CompilationResolutionITTest extends ITTest {
                 "the missing stretch is not between the weeks it separates");
     }
 
+    /** The one missing stretch of a survey, as its two ends; empty when nothing is missing */
+    private static List<Date> missingEnds(CompilationResolver.Survey survey) {
+        return survey.missing().stream().flatMap(m -> java.util.stream.Stream.of(m.intervalFrom(), m.cutoff()))
+                .toList();
+    }
+
+    /** The estate with nothing after week 3: neither the withdrawn week nor the open one */
+    private Estate estateThatStopsAtWeek3() {
+        Estate e = estate();
+        e.open().setStatus(IssueStatus.RETIRED);
+        em.flush();
+        return e;
+    }
+
+    /**
+     * Whole periods that have passed since the last published week, with nothing published for them, are missing.
+     *
+     * The weekly closed at hour 72 and nothing followed. Two whole weeks and a bit later the compilation closes: the
+     * two weeks are one missing stretch, and the bit is a week still running, which is no gap.
+     */
+    @Test
+    @Transactional
+    public void wholePeriodsThatPassedWithNothingPublishedAreReportedMissing() {
+        Estate e = estateThatStopsAtWeek3();
+
+        Interval window = new Interval(T0, at(72 + 15 * 24));
+        CompilationResolver.Survey survey = compilations.survey(e.source(), window);
+
+        assertEquals(List.of(at(72), at(72 + 14 * 24)), missingEnds(survey));
+        assertFalse(survey.complete());
+        assertTrue(compilations.resolve(e.source(), window, Set.of(), Set.of())
+                .warning(ResolutionWarningCode.SOURCE_ISSUES_INCOMPLETE).isPresent(), "the release is asked about it");
+
+        assertEquals(List.of(), missingEnds(compilations.survey(e.source(), new Interval(T0, at(72 + 6 * 24)))),
+                "a week that is not over is not missing");
+    }
+
+    /** A period that has not passed yet is not missing, however far ahead the compilation closes */
+    @Test
+    @Transactional
+    public void aPeriodStillToComeIsNotReportedMissing() {
+        Estate e = estateThatStopsAtWeek3();
+        Date lastClose = new Date(System.currentTimeMillis() - 10 * 24 * HOUR);
+        e.week3().setCutoffStampedAt(lastClose);
+        em.flush();
+
+        CompilationResolver.Survey survey = compilations.survey(e.source(),
+                new Interval(T0, new Date(System.currentTimeMillis() + 60 * 24 * HOUR)));
+
+        assertEquals(List.of(lastClose, new Date(lastClose.getTime() + 7 * 24 * HOUR)).stream()
+                .map(Date::getTime).map(t -> t / (2 * HOUR)).toList(),
+                missingEnds(survey).stream().map(Date::getTime).map(t -> t / (2 * HOUR)).toList(),
+                "the one week that has passed, and none of the weeks to come");
+    }
+
+    /** A later issue covers the weeks since the last one: a published double week, or an open one with its own close */
+    @Test
+    @Transactional
+    public void aPeriodALaterIssueCoversIsNotMissing() {
+        Estate e = estateThatStopsAtWeek3();
+        Interval window = new Interval(T0, at(72 + 15 * 24));
+        PublicationIssue later = issue(e.source(), at(72), at(72 + 21 * 24), IssueStatus.PUBLISHED);
+        em.flush();
+        assertEquals(List.of(), missingEnds(compilations.survey(e.source(), window)), "published after the window");
+
+        later.setStatus(IssueStatus.OPEN);
+        later.setCutoffStampedAt(null);
+        later.setIntervalTo(at(72 + 21 * 24));
+        em.flush();
+        assertEquals(List.of(), missingEnds(compilations.survey(e.source(), window)), "open, and closing later");
+
+        later.setIntervalTo(null);
+        em.flush();
+        assertEquals(List.of(at(72), at(72 + 14 * 24)), missingEnds(compilations.survey(e.source(), window)),
+                "an open issue with no close covers nothing yet, and the weeks have passed");
+    }
+
+    /**
+     * A window that holds no source issue at all is measured from the last one before it; a source that has published
+     * nothing, or that is no longer producing, has nothing missing.
+     */
+    @Test
+    @Transactional
+    public void aWindowWithoutASourceIssueIsMeasuredFromTheLastOneBeforeIt() {
+        Estate e = estateThatStopsAtWeek3();
+        Interval window = new Interval(at(72 + 10 * 24), at(72 + 30 * 24));
+
+        assertEquals(List.of(at(72 + 7 * 24), at(72 + 28 * 24)),
+                missingEnds(compilations.survey(e.source(), window)), "the weeks that closed in the window");
+        assertEquals(List.of(), missingEnds(compilations.survey(e.source(), new Interval(at(-900), at(-100)))),
+                "before the first issue nothing is missing");
+
+        e.source().setStatus(SeriesStatus.RETIRED);
+        em.flush();
+        assertEquals(List.of(), missingEnds(compilations.survey(e.source(), window)), "a retired source series");
+    }
+
     /** The survey reads in cut-off order, so the panel reads as the period does. */
     @Test
     @Transactional

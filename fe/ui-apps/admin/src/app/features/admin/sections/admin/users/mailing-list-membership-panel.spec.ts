@@ -82,6 +82,20 @@ describe('MailingListMembershipPanel', () => {
     expect(el.querySelector('.status-dot.is-inactive')).toBeNull();
   });
 
+  it('a list whose change runs emits nothing, and its button says so and keeps the focus', () => {
+    const { fixture, el, emitted } = setup([list('a'), list('b')], new Set());
+    fixture.componentRef.setInput('busyIds', new Set(['a']));
+    fixture.detectChanges();
+
+    const [busy, free] = [...el.querySelectorAll<HTMLButtonElement>('tbody button')];
+    expect(busy.getAttribute('aria-disabled')).toBe('true');
+    expect(busy.disabled).toBe(false);
+    expect(free.hasAttribute('aria-disabled')).toBe(false);
+    busy.click();
+    free.click();
+    expect(emitted.map((toggle) => toggle.list.mailingListId)).toEqual(['b']);
+  });
+
   it('does not emit on its own — the host owns the API calls', () => {
     const { el, emitted } = setup([list('a')], new Set(['a']));
     // Rendering alone produces no intent; only a click does.

@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { of, Subject, throwError } from 'rxjs';
+import { type Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { AuthFacade } from '../../../core/auth/facades/auth.facade';
@@ -29,7 +29,7 @@ import {
 import { MessagesApiService } from '../../messages/services/api/messages-api.service';
 import { PromulgationsApiService } from '../../messages/services/api/promulgations-api.service';
 import { MessageGeometryService } from '../../messages/services/message-geometry.service';
-import { EditorFacade } from './editor-facade';
+import { EditorFacade, type SavedMessage } from './editor-facade';
 import { TemplateMessageStore } from './template-message-store';
 
 /** A GeoJSON point feature carrying an `n` = readable-coordinate count for the reindex mock. */
@@ -86,9 +86,12 @@ function setup(opts?: {
     ),
     adjustEditableMessage: vi.fn((message: Message) => of(message)),
     deleteRepoFile: vi.fn(() => of('ok')),
+    searchMessageIds: vi.fn<(text: string) => Observable<{ messageId: string }[]>>(() => of([])),
   };
   const promulgationsApi = {
-    getPromulgationType: vi.fn((typeId: string) => of({ typeId } as PromulgationType)),
+    getPromulgationType: vi.fn(
+      (typeId: string): Observable<PromulgationType> => of({ typeId } as PromulgationType),
+    ),
     generatePromulgation: vi.fn(),
     reformat: vi.fn(),
   };
@@ -99,14 +102,16 @@ function setup(opts?: {
     clear: vi.fn(),
   };
   const areasApi = {
-    intersectingAreas: vi.fn(() => of([] as MessageArea[])),
-    getByIds: vi.fn(() => of([] as AreaRef[])),
+    intersectingAreas: vi.fn((): Observable<MessageArea[]> => of([] as MessageArea[])),
+    getByIds: vi.fn((): Observable<AreaRef[]> => of([] as AreaRef[])),
     areaToFeatureCollection: vi.fn(
       (): MessageGeometryFeatureCollection => ({ type: 'FeatureCollection', features: [] }),
     ),
   };
   const chartsApi = {
-    intersectingCharts: vi.fn(() => of([] as ComputedMessageChart[])),
+    intersectingCharts: vi.fn(
+      (): Observable<ComputedMessageChart[]> => of([] as ComputedMessageChart[]),
+    ),
   };
   // The coordinate serializer is mocked so the reindex threads by each feature's `n` property —
   // the real serializer is unit-tested against the reindex util separately.
@@ -161,6 +166,12 @@ const draft: Message = { id: 'm-1', status: 'DRAFT' };
 const published: Message = { id: 'm-2', status: 'PUBLISHED' };
 
 describe('EditorFacade', () => {
+  /** A user edit the way the form makes one: patch the content, then mark the touch. */
+  function editShortId(facade: EditorFacade, shortId: string): void {
+    facade.patchMessage({ shortId });
+    facade.markUserTouched();
+  }
+
   describe('editable()', () => {
     it('is true for DRAFT and VERIFIED', () => {
       const { facade } = setup();
@@ -236,12 +247,6 @@ describe('EditorFacade', () => {
   });
 
   describe('hasUnsavedChanges (an edit, or a load the database does not hold)', () => {
-    /** A user edit the way the form makes one: patch the content, then mark the touch. */
-    function editShortId(facade: EditorFacade, shortId: string): void {
-      facade.patchMessage({ shortId });
-      facade.markUserTouched();
-    }
-
     it('a copy has unsaved changes before any field is touched', () => {
       const { facade } = setup();
       facade.loadCopy('src', 'REFERENCE');
@@ -672,6 +677,65 @@ describe('EditorFacade', () => {
       expect(facade.userTouched()).toBe(false);
     });
 
+    describe('the result of a template', () => {
+      /** What a template wrote, with the fields the message had before it got the category. */
+      const written: Message = {
+        id: 't',
+        status: 'DRAFT',
+        mainType: 'NW',
+        shortId: 'NW-1',
+        autoTitle: false,
+        categories: [{ id: 9 }],
+        descs: [{ lang: 'en', title: 'Written by the template' }],
+        parts: [{ type: 'DETAILS', descs: [{ lang: 'en', details: 'Light unlit.' }] }],
+        promulgations: [
+          {
+            type: { typeId: 'navtex', serviceId: 'navtex', name: 'NAVTEX' },
+            promulgate: true,
+            text: 'LIGHT UNLIT',
+          } as BasePromulgation,
+        ],
+        editorFields: { charts: false },
+      };
+
+      it.each(['saved', 'new'] as const)(
+        'shows the fields of its category at once and keeps what it wrote (%s message)',
+        (kind) => {
+          const { facade, api } = setup({ template: written });
+          api.adjustEditableMessage.mockImplementationOnce((message) =>
+            of({
+              ...message,
+              shortId: 'OTHER',
+              descs: [{ lang: 'en', title: 'Other' }],
+              parts: [],
+              promulgations: [],
+              editorFields: { charts: true, source: true },
+            }),
+          );
+          if (kind === 'saved') {
+            facade.templateExecuted({ ...written, created: 'x' });
+          } else {
+            facade.loadFromTemplate();
+          }
+
+          const message = facade.message();
+          expect(message?.editorFields).toEqual({ charts: true, source: true });
+          expect(message?.shortId).toBe('NW-1');
+          expect(message?.descs).toEqual(written.descs);
+          expect(message?.parts?.[0].descs).toEqual(written.parts?.[0].descs);
+          expect(message?.promulgations).toEqual(written.promulgations);
+          expect(facade.hasUnsavedChanges()).toBe(true);
+          expect(facade.userTouched()).toBe(false);
+        },
+      );
+    });
+
+    it('a seed without categories asks for nothing', () => {
+      const { facade, api } = setup({ template: { id: '', mainType: 'NM' } });
+      facade.loadFromTemplate();
+      expect(api.adjustEditableMessage).not.toHaveBeenCalled();
+    });
+
     it('a load failure flips loadStatus to error and toasts', () => {
       const { facade, api, notify } = setup();
       api.editableDetails.mockReturnValueOnce(throwError(() => new Error('boom')));
@@ -729,6 +793,124 @@ describe('EditorFacade', () => {
       facade.retryLoad();
       expect(api.editableDetails).toHaveBeenLastCalledWith('m-7');
       expect(facade.loadStatus()).toBe('loaded');
+    });
+  });
+
+  describe('another message is asked for', () => {
+    const first: Message = { id: 'first', status: 'DRAFT', created: 'x', shortId: 'one' };
+    const second: Message = { id: 'second', status: 'DRAFT', created: 'x', shortId: 'two' };
+
+    /** The first message is open, and the read of whatever is opened next is still on its way. */
+    function openFirst() {
+      const ctx = setup({ editableResult: first });
+      ctx.facade.loadExisting('first');
+      const answer = new Subject<Message | null>();
+      return { ...ctx, answer };
+    }
+
+    type Ctx = ReturnType<typeof openFirst>;
+    const loads: [string, (ctx: Ctx) => void][] = [
+      [
+        'another message',
+        ({ facade, api, answer }) => {
+          api.editableDetails.mockReturnValueOnce(answer);
+          facade.loadExisting('second');
+        },
+      ],
+      [
+        'a copy',
+        ({ facade, api, answer }) => {
+          api.copyMessageTemplate.mockReturnValueOnce(answer);
+          facade.loadCopy('first');
+        },
+      ],
+      [
+        'a new message',
+        ({ facade, api, answer }) => {
+          api.newMessageTemplate.mockReturnValueOnce(answer);
+          facade.createMessage('NW');
+        },
+      ],
+    ];
+
+    it.each(loads)('%s: the message open before is not shown while it is read', (_name, load) => {
+      const ctx = openFirst();
+      load(ctx);
+      expect(ctx.facade.message()).toBeUndefined();
+      expect(ctx.facade.loadedBaseline()).toBeUndefined();
+      expect(ctx.facade.hasUnsavedChanges()).toBe(false);
+      expect(ctx.facade.loadStatus()).toBe('loading');
+    });
+
+    it.each(loads)(
+      '%s: its late answer does not replace the message gone back to, nor what is typed in it',
+      (_name, load) => {
+        const ctx = openFirst();
+        load(ctx);
+        ctx.facade.loadExisting('first');
+        editShortId(ctx.facade, 'typed');
+
+        ctx.answer.next(second);
+        expect(ctx.facade.message()?.id).toBe('first');
+        expect(ctx.facade.message()?.shortId).toBe('typed');
+        expect(ctx.facade.hasUnsavedChanges()).toBe(true);
+      },
+    );
+
+    it('a failed read shows its error, and its Retry reads the message asked for', () => {
+      const ctx = openFirst();
+      loads[0][1](ctx);
+      ctx.answer.error(new HttpErrorResponse({ status: 500 }));
+      expect(ctx.facade.loadStatus()).toBe('error');
+      expect(ctx.facade.message()).toBeUndefined();
+
+      ctx.facade.retryLoad();
+      expect(ctx.facade.message()?.id).toBe('second');
+    });
+
+    it('a new message opened again from its own seed is kept until the answer comes', () => {
+      const seed: Message = { id: 'tmp', status: 'DRAFT', mainType: 'NW', shortId: 'mine' };
+      const { facade, api } = setup();
+      facade.applyLoaded(seed, { dirty: true });
+      const answer = new Subject<Message | null>();
+      api.newMessageTemplate.mockReturnValueOnce(answer);
+
+      facade.createMessage('NW', seed);
+      expect(facade.hasUnsavedChanges()).toBe(true);
+      answer.error(new Error('offline'));
+      expect(facade.message()?.shortId).toBe('mine');
+      expect(facade.hasUnsavedChanges()).toBe(true);
+    });
+
+    it("a template's result stays when the read of another message is answered after it", () => {
+      const ctx = openFirst();
+      loads[0][1](ctx);
+      ctx.facade.templateExecuted({ ...first, shortId: 'result' });
+
+      ctx.answer.next(second);
+      expect(ctx.facade.message()?.shortId).toBe('result');
+    });
+
+    it('returning to the same message ends no save: its answer is still applied', () => {
+      const { facade, api } = openFirst();
+      editShortId(facade, 'typed');
+      const saved = new Subject<Message>();
+      api.saveMessage.mockReturnValueOnce(saved as never);
+      const told: unknown[] = [];
+      facade.save().subscribe((result) => told.push(result));
+      facade.loadExisting('first');
+
+      saved.next({ ...first });
+      saved.complete();
+      expect(told).toMatchObject([{ open: true }]);
+    });
+
+    it('an answer about a message is not taken for one that replaced it without a load', () => {
+      const { facade } = openFirst();
+      const shown = facade.watchShown();
+      expect(shown()).toBe(true);
+      facade.applyLoaded(second);
+      expect(shown()).toBe(false);
     });
   });
 
@@ -815,7 +997,7 @@ describe('EditorFacade', () => {
       );
 
       let result: Message | undefined;
-      facade.save().subscribe((message) => (result = message));
+      facade.save().subscribe(({ message }) => (result = message));
 
       expect(api.saveMessage).toHaveBeenCalled();
       expect(api.editableDetails).toHaveBeenCalledWith('saved-id');
@@ -823,6 +1005,262 @@ describe('EditorFacade', () => {
       expect(facade.dirty()).toBe(false);
       expect(facade.userTouched()).toBe(false);
       expect(facade.saving()).toBe(false);
+    });
+  });
+
+  describe('a save answered after the editor went on', () => {
+    const first: Message = {
+      id: 'first',
+      status: 'DRAFT',
+      created: 'x',
+      mainType: 'NW',
+      type: 'COASTAL_WARNING',
+      messageSeries: { seriesId: 's' },
+    };
+    const second: Message = { ...first, id: 'second' };
+
+    function saveFirst() {
+      const ctx = setup({ editableResult: first });
+      const answer = new Subject<Message>();
+      ctx.api.saveMessage.mockReturnValueOnce(answer as never);
+      ctx.facade.applyLoaded(first);
+      editShortId(ctx.facade, 'A');
+      const told: unknown[] = [];
+      ctx.facade.save().subscribe((result) => told.push(result));
+      const answered = () => {
+        answer.next({ ...first });
+        answer.complete();
+      };
+      return { ...ctx, told, answered };
+    }
+
+    it('leaves the message opened since, with its unsaved edits', () => {
+      const { facade, api, told, answered } = saveFirst();
+      api.editableDetails.mockReturnValueOnce(of(second));
+      facade.loadExisting('second');
+      editShortId(facade, 'B');
+      const open = facade.message();
+
+      answered();
+      expect(told).toMatchObject([{ message: { id: 'first' }, open: false }]);
+      expect(facade.message()).toBe(open);
+      expect(facade.hasUnsavedChanges()).toBe(true);
+    });
+
+    it('does not end the save of the message opened since', () => {
+      const { facade, api, answered } = saveFirst();
+      facade.resetWorkingState();
+      api.editableDetails.mockReturnValueOnce(of(second));
+      facade.loadExisting('second');
+      editShortId(facade, 'B');
+      api.saveMessage.mockReturnValueOnce(new Subject<Message>() as never);
+      facade.save().subscribe();
+
+      answered();
+      expect(facade.saving()).toBe(true);
+    });
+
+    it('does not bring the message back after the editor was left', () => {
+      const { facade, answered } = saveFirst();
+      facade.resetWorkingState();
+
+      answered();
+      expect(facade.message()).toBeUndefined();
+      expect(facade.loadStatus()).toBe('idle');
+    });
+
+    it('is waited for when the same message is opened again, and then read', () => {
+      const { facade, api, told, answered } = saveFirst();
+      facade.resetWorkingState();
+      facade.loadExisting('first');
+      expect(api.editableDetails).not.toHaveBeenCalled();
+      expect(facade.loadStatus()).toBe('loading');
+      expect(facade.message()).toBeUndefined();
+
+      api.editableDetails.mockImplementation(() => of({ ...first, shortId: 'A' }));
+      answered();
+      expect(told).toMatchObject([{ open: false }]);
+      expect(facade.loadStatus()).toBe('loaded');
+      expect(facade.message()?.shortId).toBe('A');
+      // The next save starts from what the first one stored.
+      editShortId(facade, 'C');
+      expect(facade.loadedBaseline()?.shortId).toBe('A');
+    });
+
+    it('holds nothing back when it fails: the message is read as it is stored', () => {
+      const { facade, api } = setup({ editableResult: first });
+      const answer = new Subject<Message>();
+      api.saveMessage.mockReturnValueOnce(answer as never);
+      facade.applyLoaded(first);
+      editShortId(facade, 'A');
+      facade.save().subscribe({ error: () => undefined });
+      facade.resetWorkingState();
+      facade.loadExisting('first');
+      expect(api.editableDetails).not.toHaveBeenCalled();
+
+      answer.error(new Error('refused'));
+      expect(facade.message()?.id).toBe('first');
+      expect(facade.message()?.shortId).toBeUndefined();
+    });
+
+    it('reads nothing for a message that was left again while it waited', () => {
+      const { facade, api, answered } = saveFirst();
+      facade.resetWorkingState();
+      facade.loadExisting('first');
+      api.editableDetails.mockReturnValueOnce(of(second));
+      facade.loadExisting('second');
+
+      answered();
+      expect(facade.message()?.id).toBe('second');
+      // The message opened since, and the save's own read.
+      expect(api.editableDetails.mock.calls).toEqual([['second'], ['first']]);
+    });
+  });
+
+  describe('onlySaveRunning (what leaving now would interrupt nothing of)', () => {
+    const only = (facade: EditorFacade) =>
+      (facade as unknown as { onlySaveRunning: () => boolean }).onlySaveRunning();
+
+    it('holds while the save runs, until something is typed or it is answered', () => {
+      const { facade, api } = setup();
+      const answer = new Subject<Message>();
+      api.saveMessage.mockReturnValueOnce(answer as never);
+      facade.applyLoaded({ ...draft, created: 'x' });
+      editShortId(facade, 'A');
+      expect(only(facade)).toBe(false);
+      facade.save().subscribe();
+      expect(only(facade)).toBe(true);
+      editShortId(facade, 'B');
+      expect(only(facade)).toBe(false);
+    });
+
+    it('does not speak for an unsaved copy opened while the save of another message runs', () => {
+      const { facade, api } = setup();
+      api.saveMessage.mockReturnValueOnce(new Subject<Message>() as never);
+      facade.applyLoaded({ ...draft, created: 'x' });
+      editShortId(facade, 'A');
+      facade.save().subscribe();
+      facade.loadCopy('m-9');
+      expect(facade.hasUnsavedChanges()).toBe(true);
+      expect(only(facade)).toBe(false);
+    });
+  });
+
+  describe('channels a save does not store', () => {
+    const channel = (typeId: string, promulgate: boolean, extra: object = {}) => ({
+      type: { typeId, serviceId: typeId, name: typeId.toUpperCase() },
+      promulgate,
+      ...extra,
+    });
+
+    function saveAnswered(sent: object[], stored: object[]) {
+      const { facade, api } = setup();
+      facade.applyLoaded({ ...draft, promulgations: sent } as Message);
+      api.editableDetails.mockReturnValueOnce(of({ ...draft, promulgations: stored } as Message));
+      const told: unknown[] = [];
+      facade.save().subscribe((result) => told.push(result));
+      return told;
+    }
+
+    it('names each channel ticked without a text that came back unticked or not at all', () => {
+      expect(
+        saveAnswered(
+          [
+            channel('audio', true, { text: '  ' }),
+            channel('country', true),
+            channel('navtex', true),
+          ],
+          [channel('audio', false), channel('navtex', true)],
+        ),
+      ).toMatchObject([{ channelsWithoutText: ['AUDIO', 'COUNTRY'] }]);
+    });
+
+    it('names none that was stored, was not ticked, or has a text', () => {
+      expect(
+        saveAnswered(
+          [channel('audio', true, { text: 'A' }), channel('twitter', false)],
+          [channel('twitter', false)],
+        ),
+      ).toMatchObject([{ channelsWithoutText: [] }]);
+    });
+
+    describe('are named again when the message is verified or published', () => {
+      const audio = (promulgate: boolean, text?: string) => channel('audio', promulgate, { text });
+      const answer = (api: ReturnType<typeof setup>['api'], id: string, stored: object[]) =>
+        api.editableDetails.mockReturnValueOnce(
+          of({ ...draft, id, created: 'x', promulgations: stored } as Message),
+        );
+
+      function afterSave() {
+        const { facade, api } = setup();
+        facade.applyLoaded({ ...draft, promulgations: [audio(true)] } as Message);
+        answer(api, draft.id, [audio(false)]);
+        facade.save().subscribe();
+        return { facade, api };
+      }
+
+      it('after the save, and still after the status change has reloaded the message', () => {
+        const { facade, api } = afterSave();
+        expect(facade.channelsWithoutText()).toEqual(['AUDIO']);
+        answer(api, draft.id, [audio(false)]);
+        facade.reload();
+        expect(facade.channelsWithoutText()).toEqual(['AUDIO']);
+      });
+
+      it('not when the reload brings a text another editor gave the channel', () => {
+        const { facade, api } = afterSave();
+        answer(api, draft.id, [audio(true, 'A')]);
+        facade.reload();
+        expect(facade.channelsWithoutText()).toEqual([]);
+      });
+
+      const saveAgain = ({ facade, api }: ReturnType<typeof afterSave>, stored: object[]) => {
+        answer(api, draft.id, stored);
+        facade.save().subscribe();
+        return facade.channelsWithoutText();
+      };
+
+      it('after later saves too, with what those leave out, each channel once', () => {
+        const opened = afterSave();
+        expect(saveAgain(opened, [audio(false)])).toEqual(['AUDIO']);
+
+        opened.facade.patchMessage({
+          promulgations: [audio(true), channel('twitter', true)],
+        } as unknown as Partial<Message>);
+        const unticked = [audio(false), channel('twitter', false)];
+        expect(saveAgain(opened, unticked)).toEqual(['AUDIO', 'TWITTER']);
+      });
+
+      it('not once a save has stored the channel, also when it is unticked after that', () => {
+        const opened = afterSave();
+        expect(saveAgain(opened, [audio(true, 'A')])).toEqual([]);
+        expect(saveAgain(opened, [audio(false)])).toEqual([]);
+      });
+
+      it('not when the message has the channel no more', () => {
+        expect(saveAgain(afterSave(), [])).toEqual([]);
+      });
+
+      it('not for another message', () => {
+        const { facade, api } = afterSave();
+        answer(api, 'm-2', [audio(false)]);
+        facade.loadExisting('m-2');
+        expect(facade.channelsWithoutText()).toEqual([]);
+      });
+
+      it('not when the message is opened again after the editor was left', () => {
+        const { facade, api } = afterSave();
+        facade.resetWorkingState();
+        answer(api, draft.id, [audio(false)]);
+        facade.loadExisting(draft.id);
+        expect(facade.channelsWithoutText()).toEqual([]);
+      });
+
+      it('when a stored message holds such a channel', () => {
+        const { facade } = setup();
+        facade.applyLoaded({ ...draft, promulgations: [audio(true)] } as Message);
+        expect(facade.channelsWithoutText()).toEqual(['AUDIO']);
+      });
     });
   });
 
@@ -1069,6 +1507,30 @@ describe('EditorFacade', () => {
       expect(facade.message()?.status).toBe('VERIFIED');
     });
 
+    it('says that it runs until it is answered, failed, or something else is loaded', () => {
+      const { facade, api } = setup();
+      facade.applyLoaded({ ...draft, created: 'x' });
+      const reload = () => {
+        const answer = new Subject<Message | null>();
+        api.editableDetails.mockReturnValueOnce(answer);
+        facade.reload();
+        expect(facade.reloading()).toBe(true);
+        return answer;
+      };
+
+      const answered = reload();
+      answered.next({ ...draft, created: 'x' });
+      answered.complete();
+      expect(facade.reloading()).toBe(false);
+
+      reload().error(new Error('offline'));
+      expect(facade.reloading()).toBe(false);
+
+      reload();
+      facade.loadExisting('m-9');
+      expect(facade.reloading()).toBe(false);
+    });
+
     it('is a no-op when no message is loaded', () => {
       const { facade, api } = setup();
       facade.reload();
@@ -1126,6 +1588,244 @@ describe('EditorFacade', () => {
     });
   });
 
+  describe('the answer to the first save of a new message is lost', () => {
+    const fresh: Message = {
+      id: 'new-1',
+      status: 'DRAFT',
+      mainType: 'NW',
+      type: 'COASTAL_WARNING',
+      messageSeries: { seriesId: 's' },
+      editRepoPath: 'temp/own',
+      revision: 1,
+    };
+    const stored: Message = {
+      ...fresh,
+      created: '2026-01-02',
+      editRepoPath: 'temp/other',
+      revision: 2,
+    };
+    const inUse = () => throwError(() => new HttpErrorResponse({ status: 409 }));
+    const noAnswer = () => throwError(() => new HttpErrorResponse({ status: 0 }));
+
+    function save(facade: EditorFacade) {
+      const told = { saved: [] as unknown[], errors: [] as unknown[] };
+      facade.save().subscribe({
+        next: (result) => told.saved.push(result),
+        error: (error: unknown) => told.errors.push(error),
+      });
+      return told;
+    }
+
+    it('the next save updates the stored message with what was typed since', () => {
+      const { facade, api } = setup({ editableResult: stored });
+      facade.applyLoaded(fresh, { dirty: true });
+      api.saveMessage.mockImplementationOnce(noAnswer);
+      expect(save(facade).errors).toHaveLength(1);
+
+      editShortId(facade, 'typed since');
+      api.saveMessage.mockImplementationOnce(inUse);
+      const told = save(facade);
+      expect(told.errors).toEqual([]);
+      expect(told.saved).toHaveLength(1);
+      // An update, with the message's own edit folder and revision: they hold the files uploaded here.
+      expect(api.saveMessage).toHaveBeenCalledTimes(3);
+      expect(api.saveMessage.mock.calls[1][0].created).toBeUndefined();
+      expect(api.saveMessage.mock.calls[2][0]).toMatchObject({
+        id: 'new-1',
+        created: '2026-01-02',
+        shortId: 'typed since',
+        editRepoPath: 'temp/own',
+        revision: 1,
+      });
+      expect(facade.saving()).toBe(false);
+      expect(facade.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('so it does when only the read after the save failed', () => {
+      const { facade, api } = setup({ editableResult: stored });
+      facade.applyLoaded(fresh, { dirty: true });
+      api.editableDetails.mockImplementationOnce(noAnswer);
+      expect(save(facade).errors).toHaveLength(1);
+      expect(facade.hasUnsavedChanges()).toBe(true);
+
+      api.saveMessage.mockImplementationOnce(inUse);
+      expect(save(facade).errors).toEqual([]);
+      expect(api.saveMessage.mock.calls[2][0].created).toBe('2026-01-02');
+    });
+
+    it('an ID in use at the first save is refused as before, however often Save is pressed', () => {
+      const { facade, api } = setup({ editableResult: stored });
+      facade.applyLoaded(fresh, { dirty: true });
+      for (const press of [1, 2, 3]) {
+        api.saveMessage.mockImplementationOnce(inUse);
+        expect(save(facade).errors).toMatchObject([{ status: 409 }]);
+        expect(api.saveMessage).toHaveBeenCalledTimes(press);
+        expect(api.saveMessage.mock.calls[press - 1][0].created).toBeUndefined();
+      }
+      expect(api.editableDetails).not.toHaveBeenCalled();
+      expect(facade.hasUnsavedChanges()).toBe(true);
+    });
+
+    it('a stored message that could not be read is still found at a later save', () => {
+      const { facade, api } = setup({ editableResult: stored });
+      facade.applyLoaded(fresh, { dirty: true });
+      api.saveMessage.mockImplementationOnce(noAnswer);
+      save(facade);
+      api.saveMessage.mockImplementationOnce(inUse);
+      api.editableDetails.mockImplementationOnce(noAnswer);
+      expect(save(facade).errors).toHaveLength(1);
+
+      api.saveMessage.mockImplementationOnce(inUse);
+      expect(save(facade).errors).toEqual([]);
+      expect(api.saveMessage.mock.calls[3][0].created).toBe('2026-01-02');
+    });
+
+    it('what is typed is kept when the stored message cannot be read', () => {
+      const { facade, api } = setup({ editableResult: stored });
+      facade.applyLoaded(fresh, { dirty: true });
+      api.saveMessage.mockImplementationOnce(noAnswer);
+      save(facade);
+      editShortId(facade, 'typed since');
+
+      api.saveMessage.mockImplementationOnce(inUse);
+      api.editableDetails.mockReturnValueOnce(of(null));
+      expect(save(facade).errors).toMatchObject([{ status: 409 }]);
+      api.saveMessage.mockImplementationOnce(inUse);
+      api.editableDetails.mockImplementationOnce(noAnswer);
+      expect(save(facade).errors).toMatchObject([{ status: 0 }]);
+      expect(api.saveMessage).toHaveBeenCalledTimes(3);
+      expect(facade.message()?.shortId).toBe('typed since');
+      expect(facade.hasUnsavedChanges()).toBe(true);
+    });
+  });
+
+  describe('a save while the message is still to be adjusted', () => {
+    const manual: Message = {
+      id: 'm-1',
+      status: 'PUBLISHED',
+      created: 'x',
+      mainType: 'NM',
+      type: 'PERMANENT_NOTICE',
+      number: 97,
+      shortId: 'A/97',
+      messageSeries: { seriesId: 's', numberSequenceType: 'MANUAL', shortFormat: 'A/n' },
+    };
+    const other: Message = { ...manual, id: 'm-2', number: 5, shortId: 'A/5' };
+
+    /** The number is typed, and its adjust is answered by hand. */
+    function typed(number = 82) {
+      const ctx = setup({ admin: true, editableResult: manual });
+      const answers: Subject<Message>[] = [];
+      ctx.api.adjustEditableMessage.mockImplementation(() => {
+        const answer = new Subject<Message>();
+        answers.push(answer);
+        return answer;
+      });
+      ctx.facade.applyLoaded(manual);
+      ctx.facade.patchMessage({ number });
+      ctx.facade.markUserTouched();
+      const answer = (index: number, shortId: string) => {
+        answers[index].next({ id: 'm-1', shortId } as Message);
+        answers[index].complete();
+      };
+      const saved: SavedMessage[] = [];
+      const save = () => ctx.facade.save().subscribe((result) => saved.push(result));
+      return { ...ctx, answers, answer, save, saved };
+    }
+
+    it('asks at once for what waits for the typing to stop, and saves the ID made from the number', () => {
+      const { facade, api, answers, answer, save, saved } = typed();
+      facade.adjustDebounced();
+      save();
+      expect(answers).toHaveLength(1);
+      expect(facade.saving()).toBe(true);
+      expect(facade.onlySaveRunning()).toBe(true);
+      expect(api.saveMessage).not.toHaveBeenCalled();
+
+      answer(0, 'A/82');
+      expect(api.saveMessage).toHaveBeenCalledTimes(1);
+      expect(api.saveMessage.mock.calls[0][0]).toMatchObject({ number: 82, shortId: 'A/82' });
+      expect(saved).toMatchObject([{ open: true, adjusted: true }]);
+      expect(facade.saving()).toBe(false);
+    });
+
+    it('waits for one on its way, and for one that supersedes it meanwhile', () => {
+      const { facade, api, answer, save } = typed();
+      facade.adjustDebounced();
+      facade.flushAdjust();
+      save();
+      facade.adjust().subscribe();
+      answer(0, 'A/old');
+      expect(api.saveMessage).not.toHaveBeenCalled();
+      answer(1, 'A/82');
+      expect(api.saveMessage.mock.calls[0][0].shortId).toBe('A/82');
+    });
+
+    it('saves the message with its ID also when another one is opened meanwhile', () => {
+      const { facade, api, answer, save, saved } = typed();
+      facade.adjustDebounced();
+      save();
+      api.editableDetails.mockReturnValueOnce(of(other));
+      facade.loadExisting('m-2');
+      answer(0, 'A/82');
+      expect(api.saveMessage.mock.calls[0][0]).toMatchObject({
+        id: 'm-1',
+        number: 82,
+        shortId: 'A/82',
+      });
+      expect(saved).toMatchObject([{ open: false, adjusted: true }]);
+      expect(facade.message()?.shortId).toBe('A/5');
+    });
+
+    it('asks again at the save when the adjust before it failed', () => {
+      const { facade, api, answers, answer, save, saved } = typed();
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      facade.adjustDebounced();
+      facade.flushAdjust();
+      answers[0].error(new Error('down'));
+      save();
+      expect(answers).toHaveLength(2);
+      answer(1, 'A/82');
+      expect(api.saveMessage.mock.calls[0][0].shortId).toBe('A/82');
+      expect(saved).toMatchObject([{ adjusted: true }]);
+      log.mockRestore();
+    });
+
+    it('saves all the same when it fails, and tells that the message was not adjusted', () => {
+      const { facade, api, answers, save, saved } = typed();
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      facade.adjustDebounced();
+      save();
+      answers[0].error(new Error('down'));
+      expect(api.saveMessage).toHaveBeenCalledTimes(1);
+      expect(saved).toMatchObject([{ adjusted: false }]);
+      log.mockRestore();
+    });
+
+    it.each([
+      ['a category', (facade: EditorFacade) => facade.setCategories([{ id: 1 } as never])],
+      ['an area', (facade: EditorFacade) => facade.setAreas([{ id: 1 } as never])],
+      ['a series', (facade: EditorFacade) => void facade.adjust().subscribe()],
+    ])('waits after a change of %s', (_what, change) => {
+      const { facade, api, answer, save } = typed();
+      change(facade);
+      save();
+      expect(api.saveMessage).not.toHaveBeenCalled();
+      answer(0, 'A/82');
+      expect(api.saveMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('stores the promulgations of a type chosen just before', () => {
+      const { facade, api, answers, save } = typed();
+      facade.adjust({ inclPromulgations: true }).subscribe();
+      save();
+      const promulgations = [{ type: { typeId: 'navtex' } }] as BasePromulgation[];
+      answers[0].next({ id: 'm-1', shortId: 'A/82', promulgations } as Message);
+      answers[0].complete();
+      expect(api.saveMessage.mock.calls[0][0].promulgations).toEqual(promulgations);
+    });
+  });
+
   describe('fireAdjust error handling', () => {
     it('a failed adjust is swallowed and does not corrupt the working copy', () => {
       const { facade, api } = setup({ editor: true });
@@ -1174,6 +1874,25 @@ describe('EditorFacade', () => {
       expect(reference?.descs?.find((d) => d.lang === 'en')?.description).toBe('see also');
     });
 
+    it('setReferenceField forgets the short ID shown when the reference gets another message', () => {
+      const { facade } = setup({ editor: true });
+      facade.applyLoaded({
+        ...editableDraft,
+        references: [
+          {
+            messageId: 'b68a7546-740a-459a-a0bc-5970f5472fff',
+            shortId: 'NW-014-26',
+            type: 'UPDATE',
+          },
+        ],
+      });
+      facade.setReferenceField(0, { type: 'CANCELLATION' });
+      expect(facade.message()?.references?.[0].shortId).toBe('NW-014-26');
+      facade.setReferenceField(0, { messageId: 'NW-042-26' });
+      expect(facade.message()?.references?.[0]).toMatchObject({ messageId: 'NW-042-26' });
+      expect(facade.message()?.references?.[0].shortId).toBeUndefined();
+    });
+
     it('moveReference reorders; removeReference drops the row', () => {
       const { facade } = setup({ editor: true });
       facade.applyLoaded(editableDraft);
@@ -1187,6 +1906,141 @@ describe('EditorFacade', () => {
 
       facade.removeReference(0);
       expect(facade.message()?.references?.map((r) => r.messageId)).toEqual(['A']);
+    });
+
+    describe('a text typed for the ID', () => {
+      const FAILED = { text: 'NW-470-26', answer: 'failed' as const };
+
+      function withRows(count: number) {
+        const ctx = setup({ editor: true });
+        ctx.facade.applyLoaded(editableDraft);
+        for (let row = 0; row < count; row++) {
+          ctx.facade.addReference();
+        }
+        const texts = () => ctx.facade.referenceRows().map(({ typed }) => typed?.text);
+        return { ...ctx, texts };
+      }
+
+      it('is kept beside the message, and is in nothing that is sent', () => {
+        const { facade, api, texts } = withRows(1);
+        facade.setReferenceTyped(0, FAILED);
+        expect(texts()).toEqual(['NW-470-26']);
+        facade.adjust().subscribe();
+        facade.save().subscribe();
+        for (const [sent] of [
+          ...api.adjustEditableMessage.mock.calls,
+          ...api.saveMessage.mock.calls,
+        ]) {
+          expect(JSON.stringify(sent)).not.toContain('NW-470-26');
+        }
+      });
+
+      it('follows its row, and each row keeps its key', () => {
+        const { facade, texts } = withRows(3);
+        facade.setReferenceTyped(0, FAILED);
+        const keys = facade.referenceRows().map(({ key }) => key);
+        facade.moveReference(0, 2);
+        expect(texts()).toEqual([undefined, undefined, 'NW-470-26']);
+        expect(facade.referenceRows().map(({ key }) => key)).toEqual([keys[1], keys[2], keys[0]]);
+        facade.removeReference(0);
+        expect(texts()).toEqual([undefined, 'NW-470-26']);
+      });
+
+      it('stays with a draft that the template page puts back, and goes with any other load', () => {
+        const { facade, texts } = withRows(1);
+        facade.setReferenceTyped(0, FAILED);
+        facade.applyLoaded({ ...facade.message()! }, { dirty: true });
+        expect(texts()).toEqual(['NW-470-26']);
+
+        facade.applyLoaded({ ...editableDraft, references: [{ messageId: 'NW-1-26' }] });
+        expect(texts()).toEqual([undefined]);
+        facade.setReferenceTyped(0, FAILED);
+        facade.resetWorkingState();
+        expect(facade.failedLookUps()).toEqual([]);
+      });
+
+      it.each(['stored', 'new'] as const)(
+        'stays with its row in the result of a template run on the message (%s message)',
+        (kind) => {
+          const { facade, api, texts } = withRows(2);
+          facade.setReferenceField(0, { type: 'CANCELLATION' });
+          facade.setReferenceDesc(0, 'en', 'Cancelled');
+          facade.setReferenceTyped(0, FAILED);
+          facade.setReferenceTyped(1, { text: 'NW-99', answer: 'unknown' });
+          // The server answers with a copy, which spells an empty field its own way. The template gave the
+          // second reference a type and wrote a third.
+          const [first, second] = structuredClone(facade.message()!.references!);
+          const result = {
+            ...structuredClone(facade.message()!),
+            mainType: 'NW',
+            references: [
+              { ...first, messageId: null },
+              { ...second, type: 'UPDATE' },
+              { messageId: 'NW-1-26' },
+            ],
+          } as unknown as Message;
+          if (kind === 'stored') {
+            facade.templateExecuted({ ...result, created: 'x' });
+          } else {
+            facade.createMessage('NW', result);
+          }
+          expect(texts()).toEqual(['NW-470-26', undefined, undefined]);
+
+          api.searchMessageIds.mockReturnValue(of([{ messageId: 'NW-470-26' }]));
+          facade.lookUpAgain();
+          expect(facade.message()?.references?.[0]).toMatchObject({
+            messageId: 'NW-470-26',
+            type: 'CANCELLATION',
+          });
+        },
+      );
+
+      it('goes with a reload, and with another message that has the same reference', () => {
+        const { facade, api, texts } = withRows(1);
+        const same = () => structuredClone(facade.message()!);
+        facade.setReferenceTyped(0, FAILED);
+        facade.templateExecuted({ ...same(), id: 'other' });
+        expect(texts()).toEqual([undefined]);
+
+        facade.setReferenceTyped(0, FAILED);
+        api.editableDetails.mockReturnValueOnce(of(same()));
+        facade.reload();
+        expect(texts()).toEqual([undefined]);
+      });
+
+      it('is looked up again only while it is not known, and not where its field does so', () => {
+        const { facade, api } = withRows(3);
+        facade.setReferenceTyped(0, FAILED);
+        facade.setReferenceTyped(1, { text: 'NW-99', answer: 'unknown' });
+        facade.setReferenceTyped(2, { text: 'NW-471-26' });
+        const byField = facade.trackUploads('references', facade.awaitsLookUp);
+        api.searchMessageIds.mockReturnValue(new Subject());
+        facade.lookUpAgain();
+        expect(api.searchMessageIds.mock.calls.map(([text]) => text)).toEqual(['NW-470-26']);
+
+        byField();
+        api.searchMessageIds.mockClear();
+        facade.lookUpAgain();
+        expect(api.searchMessageIds.mock.calls.map(([text]) => text)).toEqual([
+          'NW-470-26',
+          'NW-471-26',
+        ]);
+      });
+
+      it('keeps what is typed in its place while it is looked up again', () => {
+        const { facade, api, texts } = withRows(1);
+        facade.setReferenceTyped(0, FAILED);
+        const answer = new Subject<{ messageId: string }[]>();
+        api.searchMessageIds.mockReturnValue(answer);
+        facade.lookUpAgain();
+        expect(facade.uploading()).toBe(true);
+        facade.setReferenceTyped(0, { text: 'NW-471-26', answer: 'failed' });
+        answer.next([{ messageId: 'NW-470-26' }]);
+        answer.complete();
+        expect(facade.uploading()).toBe(false);
+        expect(texts()).toEqual(['NW-471-26']);
+        expect(facade.message()?.references?.[0].messageId).toBe('');
+      });
     });
 
     it('reference mutations are no-ops on a PUBLISHED message for a non-admin editor', () => {
@@ -1216,10 +2070,13 @@ describe('EditorFacade', () => {
       expect(api.adjustEditableMessage).toHaveBeenCalledTimes(1);
     });
 
-    it('setCategories replaces the list and marks dirty WITHOUT adjusting', () => {
+    it('setCategories replaces the list, marks dirty and asks for the fields the category shows', () => {
       const { facade, api } = setup({ editor: true });
       facade.applyLoaded(editableDraft);
       api.adjustEditableMessage.mockClear();
+      api.adjustEditableMessage.mockImplementationOnce((message) =>
+        of({ ...message, editorFields: { charts: true } }),
+      );
 
       facade.setCategories([{ id: 3, descs: [{ lang: 'en', name: 'Firing exercises' }] }]);
 
@@ -1227,7 +2084,32 @@ describe('EditorFacade', () => {
       expect(categories?.[0]?.id).toBe(3);
       expect(facade.dirty()).toBe(true);
       expect(facade.userTouched()).toBe(true);
-      expect(api.adjustEditableMessage).not.toHaveBeenCalled();
+      expect(api.adjustEditableMessage).toHaveBeenCalledTimes(1);
+      expect(facade.message()?.editorFields).toEqual({ charts: true });
+    });
+
+    it('a category chosen while the type is still re-deriving does not lose its promulgations', () => {
+      const { facade, api } = setup({ editor: true });
+      facade.applyLoaded(editableDraft);
+      const typeAnswer = new Subject<Message>();
+      const categoryAnswer = new Subject<Message>();
+      api.adjustEditableMessage.mockReturnValueOnce(typeAnswer).mockReturnValueOnce(categoryAnswer);
+
+      facade.adjust({ inclPromulgations: true }).subscribe();
+      facade.setCategories([{ id: 3 }]);
+      const navtex: BasePromulgation = {
+        type: { typeId: 'navtex', serviceId: 'navtex', name: 'NAVTEX' },
+        promulgate: false,
+      };
+      typeAnswer.next({ ...editableDraft, promulgations: [navtex] });
+      categoryAnswer.next({ ...editableDraft, promulgations: [navtex] });
+      categoryAnswer.complete();
+      expect(facade.message()?.promulgations).toEqual([navtex]);
+
+      // Answered: the next one leaves the promulgations alone again.
+      facade.patchPromulgation('navtex', { promulgate: true });
+      facade.setCategories([{ id: 4 }]);
+      expect(facade.message()?.promulgations?.[0].promulgate).toBe(true);
     });
 
     it('membership mutations are no-ops on a PUBLISHED message for a non-admin editor', () => {
@@ -1409,6 +2291,38 @@ describe('EditorFacade', () => {
       expect(features[0].properties?.['startCoordIndex']).toBe(1);
       expect(facade.dirty()).toBe(true);
       expect(api.adjustEditableMessage).not.toHaveBeenCalled();
+    });
+
+    it('what was asked for the message open before is not put in the one open now', () => {
+      const { facade, areasApi, chartsApi, promulgationsApi, geometry } = setup({ editor: true });
+      const areas = new Subject<MessageArea[]>();
+      const charts = new Subject<ComputedMessageChart[]>();
+      const locations = new Subject<AreaRef[]>();
+      const type = new Subject<PromulgationType>();
+      geometry.getFeatures.mockReturnValue([pointFeature(1)]);
+      areasApi.intersectingAreas.mockReturnValue(areas);
+      chartsApi.intersectingCharts.mockReturnValue(charts);
+      areasApi.getByIds.mockReturnValue(locations);
+      areasApi.areaToFeatureCollection.mockReturnValue(areaLocationCollection());
+      promulgationsApi.getPromulgationType.mockReturnValue(type);
+      const promulgations = [
+        { type: { typeId: 'n', requirement: 'OPTIONAL' }, promulgate: false },
+      ] as unknown as BasePromulgation[];
+      facade.applyLoaded({ ...geoDraft(), id: 'first', areas: [{ id: 3 }], promulgations });
+      facade.computeAreas();
+      facade.computeCharts();
+      facade.copyAreaLocations();
+      facade.setPromulgate('n', true);
+
+      facade.applyLoaded({ ...geoDraft(), id: 'second', promulgations });
+      const before = facade.message();
+      areas.next([{ id: 9, descs: [{ lang: 'en', name: 'Baltic' }] }] as MessageArea[]);
+      charts.next([{ chartNumber: '101', scale: 50000 }] as ComputedMessageChart[]);
+      locations.next([{ id: 3 }] as AreaRef[]);
+      type.next({ typeId: 'n', messageTypes: ['COASTAL_WARNING'] } as PromulgationType);
+
+      expect(facade.message()).toBe(before);
+      expect(facade.dirty()).toBe(false);
     });
 
     it('copyAreaLocations is a no-op when no area is selected (no fetch)', () => {
@@ -1778,6 +2692,80 @@ describe('EditorFacade', () => {
       facade.addAttachments([]);
 
       expect(facade.message()?.attachments).toHaveLength(1);
+      expect(facade.userTouched()).toBe(false);
+    });
+
+    it('tells which field uploads, and forgets a field that is gone', () => {
+      const { facade } = setup();
+      const files = signal(false);
+      const picture = signal(true);
+      const filesGone = facade.trackUploads('attachments', files);
+      const pictureGone = facade.trackUploads('layout', picture);
+      expect(facade.uploading()).toBe(true);
+      expect(facade.uploadingIn('attachments')).toBe(false);
+      expect(facade.uploadingIn('layout')).toBe(true);
+
+      // A new instance of the row takes the place before the old one says that it is gone.
+      const next = signal(true);
+      facade.trackUploads('attachments', next);
+      filesGone();
+      expect(facade.uploadingIn('attachments')).toBe(true);
+      next.set(false);
+
+      pictureGone();
+      expect(facade.uploading()).toBe(false);
+      expect(facade.uploadingIn('layout')).toBe(false);
+    });
+
+    it('asks before leaving about a file, or about a message ID while only a look-up runs', () => {
+      const { facade } = setup();
+      const lookUp = signal(true);
+      const file = signal(true);
+      facade.trackUploads('references', lookUp);
+      expect(facade.uploading()).toBe(true);
+      expect(facade.uploadingFile()).toBe(false);
+      expect(facade.uploadLeaveQuestion()).toBe('editor.header.lookupLeaveConfirm');
+
+      facade.trackUploads('attachments', file);
+      expect(facade.uploadingFile()).toBe(true);
+      expect(facade.uploadLeaveQuestion()).toBe('editor.header.uploadLeaveConfirm');
+
+      file.set(false);
+      facade.trackUploads('layout', signal(true));
+      expect(facade.uploadingFile()).toBe(true);
+      expect(facade.uploadLeaveQuestion()).toBe('editor.header.uploadLeaveConfirm');
+    });
+
+    it('uploadsEnded waits until no upload runs in any field', async () => {
+      const { facade } = setup();
+      const first = signal(true);
+      const second = signal(true);
+      facade.trackUploads('attachments', first);
+      facade.trackUploads('layout', second);
+      let ended = false;
+      const waiting = facade.uploadsEnded().then(() => (ended = true));
+
+      first.set(false);
+      TestBed.tick();
+      await Promise.resolve();
+      expect(ended).toBe(false);
+
+      second.set(false);
+      TestBed.tick();
+      await waiting;
+      expect(ended).toBe(true);
+    });
+
+    it('an upload answered for an edit folder given up since is not added', () => {
+      const { facade } = setup({ editor: true });
+      facade.applyLoaded(loadedWithAttachments([att()]));
+
+      facade.addAttachments([att({ path: 'messages/other/3/late.png', fileName: 'late.png' })]);
+      facade.addAttachments([att({ path: 'messages/uid-1/2/late.png', fileName: 'late.png' })]);
+      facade.setThumbnail('messages/other/3/custom_thumb_256.png');
+
+      expect(facade.message()?.attachments).toHaveLength(1);
+      expect(facade.message()?.thumbnailPath).toBeUndefined();
       expect(facade.userTouched()).toBe(false);
     });
 

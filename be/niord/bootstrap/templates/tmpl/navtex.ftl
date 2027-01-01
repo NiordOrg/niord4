@@ -19,7 +19,7 @@
         <#list message.references as ref>
             <#if ref.type == 'CANCELLATION'>
                 <@line format="navtex">
-                    ${text('cancellation.message',ref.messageId)}.
+                    ${text('cancellation.message',ref.shortId!ref.messageId)}.
                 </@line>
             </#if>
         </#list>

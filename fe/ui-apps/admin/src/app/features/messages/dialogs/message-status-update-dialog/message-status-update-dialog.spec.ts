@@ -2,19 +2,20 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { of, throwError } from 'rxjs';
+import { NEVER, of, Subject, throwError, type Observable } from 'rxjs';
 
 import { TranslocoService } from '@jsverse/transloco';
 
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { LocaleFormatService } from '../../../../core/main-shell/services/locale-format.service';
 import { NotificationService } from '../../../../core/notifications/notification.service';
-import { ConfirmService } from '../../../../shared/services/confirm.service';
+import { ConfirmService, type ConfirmOptions } from '../../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { MessageDescriptionService } from '../../services/message-description.service';
 import { MessageListFacade } from '../../services/message-list.facade';
 import { MessageSelectionService } from '../../services/message-selection.service';
 import { MessagesApiService } from '../../services/api/messages-api.service';
+import { TagsApiService } from '../../services/api/tags-api.service';
 import { MessageStatusUpdateDialog } from './message-status-update-dialog';
 import type { Message, MessageStatus } from '../../models/message.model';
 
@@ -34,6 +35,10 @@ interface SetupOptions {
   readonly updateError?: boolean;
   /** What the PUT fails with, when it fails with something other than a plain error. */
   readonly updateFailure?: unknown;
+  /** What the server holds, by id, when the dialog reads the messages again. */
+  readonly now?: Readonly<Record<string, Message | null>>;
+  /** What the search of a tag answers, when the dialog reads rows that came without their details. */
+  readonly tagged?: Observable<{ data: readonly Message[]; total: number }>;
 }
 
 interface DialogAccess {
@@ -46,6 +51,7 @@ interface DialogAccess {
   applyBulk: (option: { from: MessageStatus; to: MessageStatus }) => void;
   save: () => void;
   close: () => void;
+  saving: () => boolean;
   rowReasons: () => ReadonlyMap<string, readonly GateReasonView[]>;
 }
 
@@ -55,14 +61,31 @@ interface GateReasonView {
   readonly date?: string | number;
 }
 
+/** What the backend answers a status change with: the changed messages. */
+const UPDATED = [{ id: 'a', status: 'VERIFIED', shortId: 'NM-001-26' }] as Message[];
+
 function setup(opts: SetupOptions = {}) {
-  const updateStatuses = vi.fn(() => {
+  const getMessageAllLanguages = vi.fn((id: string): Observable<Message | null> => {
+    const now = opts.now?.[id];
+    return now === undefined ? throwError(() => new Error('gone')) : of(now);
+  });
+  const updateStatuses = vi.fn((): Observable<Message[]> => {
     if (opts.updateFailure !== undefined) {
       return throwError(() => opts.updateFailure);
     }
-    return opts.updateError ? throwError(() => new Error('boom')) : of(undefined);
+    return opts.updateError ? throwError(() => new Error('boom')) : of(UPDATED);
   });
-  const api = { updateStatuses } as unknown as MessagesApiService;
+  const searchMessages = vi.fn<MessagesApiService['searchMessages']>(
+    () => opts.tagged ?? of({ data: [], total: 0 }),
+  );
+  const api = {
+    updateStatuses,
+    getMessageAllLanguages,
+    searchMessages,
+  } as unknown as MessagesApiService;
+  const createTempMessageTag = vi.fn<(ids: readonly string[]) => Observable<{ tagId: string }>>(
+    () => of({ tagId: 'temp-1' }),
+  );
 
   const refresh = vi.fn();
   const list = { refresh } as unknown as MessageListFacade;
@@ -84,6 +107,7 @@ function setup(opts: SetupOptions = {}) {
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: MessagesApiService, useValue: api },
+      { provide: TagsApiService, useValue: { createTempMessageTag } },
       { provide: MessageListFacade, useValue: list },
       { provide: MessageSelectionService, useValue: selection },
       { provide: NotificationService, useValue: notifications },
@@ -105,9 +129,9 @@ function setup(opts: SetupOptions = {}) {
   // `confirmNeutral` so `save()` resolves synchronously (the mounted <app-confirm>
   // is never rendered in this spec — the request-bus is driven directly).
   const confirmService = fixture.debugElement.injector.get(ConfirmService);
-  const confirmNeutral = vi.fn();
+  const confirmNeutral = vi.fn<(options: ConfirmOptions) => void>();
   vi.spyOn(confirmService, 'confirmNeutral').mockImplementation((options) => {
-    confirmNeutral();
+    confirmNeutral(options);
     options.accept?.();
   });
   const comp = fixture.componentInstance;
@@ -117,6 +141,9 @@ function setup(opts: SetupOptions = {}) {
     comp,
     access: comp as unknown as DialogAccess,
     updateStatuses,
+    getMessageAllLanguages,
+    searchMessages,
+    createTempMessageTag,
     refresh,
     applyStatusUpdates,
     success,
@@ -298,6 +325,149 @@ describe('MessageStatusUpdateDialog — the cancellation-warning note', () => {
   });
 });
 
+describe('MessageStatusUpdateDialog — navigational warnings without an area', () => {
+  const warning = 'messages.statusUpdate.noAreaWarning';
+  const area = { id: 1 } as NonNullable<Message['areas']>[number];
+  /** A row of a list or table search, which carries its details. */
+  const listed = (id: string, status: MessageStatus, extra: Partial<Message> = {}): Message =>
+    titled(id, status, { mainType: 'NW', created: PAST, ...extra });
+  /** A row of the map's search, which carries neither areas nor any other detail. */
+  const mapped = (id: string, status: MessageStatus, extra: Partial<Message> = {}): Message =>
+    titled(id, status, { mainType: 'NW', ...extra });
+
+  it('names those set to Verified or Published, by ID or else title, and refuses nothing', () => {
+    const { comp, access, confirmNeutral, updateStatuses, createTempMessageTag } = setup();
+    comp.open([
+      listed('a', 'DRAFT'),
+      listed('b', 'VERIFIED', { shortId: 'NW-002-26', areas: [] }),
+      listed('c', 'DRAFT', { shortId: 'NW-003-26', areas: [area] }),
+      listed('d', 'DRAFT', { shortId: 'NM-004-26', mainType: 'NM' }),
+    ]);
+    access.setTarget('a', 'VERIFIED');
+    access.setTarget('b', 'PUBLISHED');
+    access.setTarget('c', 'VERIFIED');
+    access.setTarget('d', 'VERIFIED');
+
+    access.save();
+
+    expect(confirmNeutral.mock.lastCall![0].warning).toBe(warning);
+    expect(confirmNeutral.mock.lastCall![0].details).toEqual(['Title', 'NW-002-26']);
+    expect(updateStatuses).toHaveBeenCalledTimes(1);
+    expect(updateStatuses.mock.lastCall).toEqual([
+      [
+        { messageId: 'a', status: 'VERIFIED' },
+        { messageId: 'b', status: 'PUBLISHED' },
+        { messageId: 'c', status: 'VERIFIED' },
+        { messageId: 'd', status: 'VERIFIED' },
+      ],
+    ]);
+    expect(createTempMessageTag).not.toHaveBeenCalled();
+  });
+
+  it('says nothing for another change, for a row left as it is, or when all have an area', () => {
+    const { comp, access, confirmNeutral } = setup();
+    comp.open([
+      listed('a', 'DRAFT'),
+      listed('b', 'VERIFIED'),
+      listed('c', 'PUBLISHED'),
+      listed('d', 'DRAFT'),
+      listed('e', 'DRAFT', { areas: [area] }),
+    ]);
+    access.setTarget('a', 'DELETED');
+    access.setTarget('b', 'DRAFT');
+    access.setTarget('c', 'CANCELLED');
+    access.setTarget('e', 'VERIFIED');
+
+    access.save();
+
+    expect(confirmNeutral.mock.lastCall![0].warning).toBeUndefined();
+    expect(confirmNeutral.mock.lastCall![0].details).toBeUndefined();
+  });
+
+  it('reads the areas of rows that came from the map in one search, and names those without', () => {
+    const tagged = of({
+      data: [listed('a', 'DRAFT', { areas: [area] }), listed('b', 'DRAFT')],
+      total: 2,
+    });
+    const s = setup({ tagged });
+    s.comp.open([
+      mapped('a', 'DRAFT', { shortId: 'NW-001-26' }),
+      mapped('b', 'DRAFT', { shortId: 'NW-002-26' }),
+      mapped('c', 'DRAFT', { mainType: 'NM' }),
+      mapped('d', 'DRAFT'),
+    ]);
+    s.access.setTarget('a', 'VERIFIED');
+    s.access.setTarget('b', 'VERIFIED');
+    s.access.setTarget('c', 'VERIFIED');
+
+    s.access.save();
+
+    expect(s.createTempMessageTag.mock.calls).toEqual([[['a', 'b']]]);
+    expect(s.searchMessages).toHaveBeenCalledTimes(1);
+    expect(s.searchMessages.mock.lastCall![0]).toBe('tag=temp-1');
+    expect(s.getMessageAllLanguages).not.toHaveBeenCalled();
+    expect(s.confirmNeutral).toHaveBeenCalledTimes(1);
+    expect(s.confirmNeutral.mock.lastCall![0].details).toEqual(['NW-002-26']);
+    expect(s.updateStatuses).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads every page of the search when there are more rows than one page holds', () => {
+    const s = setup();
+    const rows = Array.from({ length: 1001 }, (_, i) => mapped(`m${i}`, 'DRAFT'));
+    s.comp.open(rows);
+    s.access.applyBulk({ from: 'DRAFT', to: 'VERIFIED' });
+
+    s.access.save();
+
+    expect(s.searchMessages.mock.calls.map((call) => call[1])).toEqual([0, 1]);
+  });
+
+  it('does not ask again for a row the search does not find', () => {
+    const s = setup();
+    s.comp.open([mapped('a', 'DRAFT')]);
+    s.access.setTarget('a', 'VERIFIED');
+
+    s.access.save();
+
+    expect(s.createTempMessageTag).toHaveBeenCalledTimes(1);
+    expect(s.confirmNeutral.mock.lastCall![0].warning).toBeUndefined();
+  });
+
+  it('asks nothing and changes nothing when the areas cannot be read, and can be tried again', () => {
+    const s = setup({ tagged: throwError(() => new Error('down')) });
+    s.comp.open([mapped('a', 'DRAFT')]);
+    s.access.setTarget('a', 'VERIFIED');
+
+    s.access.save();
+
+    expect(s.notifyError).toHaveBeenCalledWith('messages.statusUpdate.toast.error');
+    expect(s.confirmNeutral).not.toHaveBeenCalled();
+    expect(s.updateStatuses).not.toHaveBeenCalled();
+    expect(s.access.visible()).toBe(true);
+    expect(s.access.saving()).toBe(false);
+    expect(s.access.targets().get('a')).toBe('VERIFIED');
+
+    s.access.save();
+    expect(s.createTempMessageTag).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks nothing when the dialog was closed while the areas were read', () => {
+    const answer = new Subject<{ data: readonly Message[]; total: number }>();
+    const s = setup({ tagged: answer });
+    s.comp.open([mapped('a', 'DRAFT')]);
+    s.access.setTarget('a', 'VERIFIED');
+    s.access.save();
+    expect(s.access.saving()).toBe(true);
+
+    s.access.close();
+    answer.next({ data: [listed('a', 'DRAFT')], total: 1 });
+    answer.complete();
+
+    expect(s.confirmNeutral).not.toHaveBeenCalled();
+    expect(s.updateStatuses).not.toHaveBeenCalled();
+  });
+});
+
 describe('MessageStatusUpdateDialog — save', () => {
   it('builds updates keyed on UUID id and drops invalid transitions', () => {
     const { comp, access, updateStatuses, confirmNeutral } = setup();
@@ -333,7 +503,8 @@ describe('MessageStatusUpdateDialog — save', () => {
     expect(success).toHaveBeenCalledWith('messages.statusUpdate.toast.success');
     // The Selection tab reads snapshot status → patch it so the badge recolours even if the
     // message drops out of the active filter after the change.
-    expect(applyStatusUpdates).toHaveBeenCalledWith([{ messageId: 'a', status: 'VERIFIED' }]);
+    // It takes the messages the backend answered with, whose publish gave them an ID and dates.
+    expect(applyStatusUpdates).toHaveBeenCalledWith(UPDATED);
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(access.visible()).toBe(false);
   });
@@ -392,6 +563,22 @@ describe('MessageStatusUpdateDialog — save', () => {
 
     expect(notifyError).toHaveBeenCalledWith('messages.statusUpdate.toast.refused', { detail });
     expect(access.rowReasons().size).toBe(0);
+  });
+
+  it('a 400 with a detail toasts that nothing was changed, with the backend reason', () => {
+    const detail = 'Message must be assigned a short ID';
+    const { comp, access, notifyError } = setup({
+      updateFailure: new HttpErrorResponse({ status: 400, error: { status: 400, detail } }),
+    });
+    comp.open([titled('a', 'VERIFIED')]);
+    access.setTarget('a', 'PUBLISHED');
+
+    access.save();
+
+    expect(notifyError).toHaveBeenCalledExactlyOnceWith('messages.statusUpdate.toast.refused', {
+      detail,
+    });
+    expect(access.visible()).toBe(true);
   });
 
   it('a 500 with a detail toasts the old error key', () => {
@@ -560,6 +747,22 @@ describe('MessageStatusUpdateDialog — the publish gate (MSG10)', () => {
     expect(access.rowReasons().get('a')).toEqual([{ code: 'SHORT_ID_TAKEN' }]);
   });
 
+  it('marks a row without an ID in a series numbered by hand, in words', async () => {
+    const { fixture, comp, access } = setup({
+      updateFailure: refusedWith([{ messageId: 'a', reasons: [{ code: 'SHORT_ID_MISSING' }] }]),
+    });
+    comp.open([titled('a', 'DRAFT')]);
+    access.setTarget('a', 'VERIFIED');
+
+    access.save();
+    await fixture.whenStable();
+
+    expect(access.rowReasons().get('a')).toEqual([{ code: 'SHORT_ID_MISSING' }]);
+    expect(document.querySelector('[data-testid="status-row-reasons"]')?.textContent).toContain(
+      'messages.statusUpdate.reason.shortIdMissing',
+    );
+  });
+
   it('a 409 whose refusals name no row of the dialog falls back to the detail toast', () => {
     const { comp, access, notifyError } = setup({
       updateFailure: refusedWith([{ messageId: 'elsewhere', reasons: ['NO_TITLE'] }]),
@@ -653,5 +856,138 @@ describe('MessageStatusUpdateDialog — the publish gate (MSG10)', () => {
       'No title',
       `Scheduled for on ${FAR_FUTURE}; it cannot be published before then`,
     ]);
+  });
+});
+
+describe('MessageStatusUpdateDialog — a refusal because a message has changed since', () => {
+  const detail = 'Invalid status transition PUBLISHED -> VERIFIED for message a';
+  const refusal = new HttpErrorResponse({ status: 409, error: { status: 409, detail } });
+
+  it('takes over the status the messages have now, and keeps the choices that still fit', () => {
+    const now = {
+      a: titled('a', 'PUBLISHED', { shortId: 'NW-1-26' }),
+      b: titled('b', 'DRAFT'),
+      c: titled('c', 'DELETED'),
+    };
+    const { comp, access, getMessageAllLanguages, applyStatusUpdates, refresh, notifyError } =
+      setup({ updateFailure: refusal, now });
+    comp.open([
+      titled('a', 'DRAFT'),
+      titled('b', 'DRAFT'),
+      titled('c', 'DRAFT'),
+      titled('d', 'DRAFT'),
+    ]);
+    for (const id of ['a', 'b', 'c']) {
+      access.setTarget(id, 'VERIFIED');
+    }
+
+    access.save();
+
+    expect(notifyError).toHaveBeenCalledExactlyOnceWith('messages.statusUpdate.toast.refused', {
+      detail,
+    });
+    expect(getMessageAllLanguages.mock.calls.map(([id]) => id)).toEqual(['a', 'b', 'c']);
+    expect(access.rows().map((row) => [row.id, row.status, row.shortId])).toEqual([
+      ['a', 'PUBLISHED', 'NW-1-26'],
+      ['b', 'DRAFT', undefined],
+      ['d', 'DRAFT', undefined],
+    ]);
+    expect([...access.targets()]).toEqual([['b', 'VERIFIED']]);
+    expect(applyStatusUpdates).toHaveBeenCalledExactlyOnceWith([now.a, now.b, now.c]);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(access.visible()).toBe(true);
+    expect(access.saving()).toBe(false);
+  });
+
+  it('leaves a message that cannot be read again as it was', () => {
+    const { comp, access, refresh } = setup({ updateFailure: refusal, now: { b: null } });
+    comp.open([titled('a', 'DRAFT'), titled('b', 'DRAFT')]);
+    access.setTarget('a', 'VERIFIED');
+    access.setTarget('b', 'VERIFIED');
+    access.save();
+    expect(access.rows().map((row) => row.status)).toEqual(['DRAFT', 'DRAFT']);
+    expect(access.targets().size).toBe(2);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(access.saving()).toBe(false);
+  });
+
+  it('keeps Update closed until the messages have been read', () => {
+    const { comp, access, getMessageAllLanguages } = setup({ updateFailure: refusal });
+    getMessageAllLanguages.mockReturnValue(NEVER);
+    comp.open([titled('a', 'DRAFT')]);
+    access.setTarget('a', 'VERIFIED');
+    access.save();
+    expect(access.saving()).toBe(true);
+  });
+
+  it('reads nothing again when the rows are marked with what they lack, or on another fault', () => {
+    for (const updateFailure of [
+      new HttpErrorResponse({
+        status: 409,
+        error: { detail, refusals: [{ messageId: 'a', reasons: ['NO_TITLE'] }] },
+      }),
+      new HttpErrorResponse({ status: 500 }),
+    ]) {
+      const { comp, access, getMessageAllLanguages } = setup({ updateFailure });
+      comp.open([titled('a', 'DRAFT')]);
+      access.setTarget('a', 'VERIFIED');
+      access.save();
+      expect(getMessageAllLanguages).not.toHaveBeenCalled();
+      expect(access.saving()).toBe(false);
+      TestBed.resetTestingModule();
+    }
+  });
+});
+
+describe('MessageStatusUpdateDialog — an answer that comes late', () => {
+  /** The dialog closed while its change runs, and opened again for message b with a choice made. */
+  function reopened(now?: Record<string, Message>) {
+    const env = setup({ now });
+    const answer = new Subject<Message[]>();
+    env.updateStatuses.mockReturnValueOnce(answer);
+    env.comp.open([titled('a', 'DRAFT')]);
+    env.access.setTarget('a', 'VERIFIED');
+    env.access.save();
+    env.access.close();
+    env.comp.open([titled('a', 'DRAFT'), titled('b', 'DRAFT')]);
+    env.access.setTarget('b', 'DELETED');
+    return { ...env, answer };
+  }
+
+  it('is told, and leaves the dialog opened since for another selection open', () => {
+    const { access, answer, success, applyStatusUpdates, refresh } = reopened();
+    answer.next(UPDATED);
+    expect(success).toHaveBeenCalledTimes(1);
+    expect(applyStatusUpdates).toHaveBeenCalledWith(UPDATED);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(access.visible()).toBe(true);
+    expect([...access.targets()]).toEqual([['b', 'DELETED']]);
+  });
+
+  it('marks no row of that dialog, does not speak of marked rows, and does not end its saving', () => {
+    const { access, answer, notifyError, updateStatuses } = reopened();
+    updateStatuses.mockReturnValueOnce(NEVER);
+    access.save();
+    const detail = 'a: no title';
+    answer.error(
+      new HttpErrorResponse({
+        status: 409,
+        error: { detail, refusals: [{ messageId: 'a', reasons: ['NO_TITLE'] }] },
+      }),
+    );
+    expect(access.rowReasons().size).toBe(0);
+    expect(access.saving()).toBe(true);
+    expect(notifyError).toHaveBeenCalledExactlyOnceWith('messages.statusUpdate.toast.refused', {
+      detail,
+    });
+  });
+
+  it('brings the selection up to date after a late refusal, and not the rows of that dialog', () => {
+    const now = { a: titled('a', 'PUBLISHED') };
+    const { access, answer, applyStatusUpdates } = reopened(now);
+    answer.error(new HttpErrorResponse({ status: 409, error: { detail: 'Invalid' } }));
+    expect(applyStatusUpdates).toHaveBeenCalledWith([now.a]);
+    expect(access.rows().map((row) => row.status)).toEqual(['DRAFT', 'DRAFT']);
+    expect([...access.targets()]).toEqual([['b', 'DELETED']]);
   });
 });

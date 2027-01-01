@@ -90,6 +90,13 @@ class MessageExportViewerTest {
         assertTrue(viewer.contains("Object.hasOwn(PART_TYPE_TEXTS, part.type)"), "the row reads the map");
     }
 
+    /** The reference of a cancellation warning holds a UID; its short ID is what a reader is shown */
+    @Test
+    void aReferenceIsShownByItsShortIdWhereItHasOne() throws IOException {
+        assertTrue(viewer().contains("element('span', null, ref.shortId || ref.messageId)"),
+                "the references row shows the short ID, else the ID the reference holds");
+    }
+
     @Test
     void theTextsOfTheExportsLanguageReplaceTheEnglishWords() throws IOException {
         assertTrue(viewer().contains("}, JSON.parse('<<PART-TYPE-TEXTS>>'));"),

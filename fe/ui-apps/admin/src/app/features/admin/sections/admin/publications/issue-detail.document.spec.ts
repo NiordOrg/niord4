@@ -51,6 +51,7 @@ interface DocumentRow {
   fileName?: string;
   href?: string;
   uploaded: boolean;
+  originKey?: string;
   sticky: boolean;
   editable: boolean;
 }
@@ -148,6 +149,8 @@ const facade = {
   // edit panel. The panel pushes it on every change, closed panel included --
   // an undefined push is what puts the screen back on the period on file.
   setPreviewPeriod: vi.fn(),
+  readSettled: signal(true),
+  answersThisPeriod: signal(true),
   // Why the typed period cannot be read, when it cannot: no request goes out in
   // either state, so the panel is what has to say so.
   periodProblem: signal<PeriodProblem | undefined>(undefined),
@@ -172,6 +175,7 @@ const facade = {
   amending: signal(false),
   lastActionError: signal(undefined),
   lastActionMessage: signal(undefined),
+  lastActionDetails: signal<Readonly<Record<string, unknown>>>({}),
   curatable: signal(true),
   acknowledgeableWarnings: signal([]),
   informationalWarnings: signal([]),
@@ -209,11 +213,6 @@ const facade = {
   omissionCount: signal(0),
   omissionsBounded: signal(false),
   publishedSinceRelease: signal([]),
-  // The successor probe: what the period a release would open is called. Its own
-  // fetch, outside the workbench chain, so an empty answer costs a sentence and
-  // never the screen.
-  successorDescs: signal([]),
-  probeSuccessor: vi.fn(),
 };
 
 /**
@@ -329,6 +328,248 @@ function setup(issue?: Partial<PublicationIssue>, apiBaseUrl = '/rest') {
   return { fixture, facade, detail, confirm: host.injector.get(ConfirmService) };
 }
 
+/** One file for every language is served in each of them, and named in the one it was uploaded in. */
+it('names a shared file in every language that serves it', () => {
+  const href = '/rest/repo/file/publications/i-1/list.pdf';
+  const { fixture } = setup({
+    descs: [
+      {
+        lang: 'da',
+        name: 'Fyrliste',
+        fileName: 'list.pdf',
+        fileSource: 'UPLOADED',
+        href,
+        servedBy: 'FILE',
+        fileHeldBy: 'da',
+      },
+      { lang: 'en', name: 'List of lights', href, servedBy: 'FILE', fileHeldBy: 'da' },
+    ],
+  });
+
+  const rows = [...fixture.nativeElement.querySelectorAll('[data-testid="issue-document-row"]')];
+  expect(rows.map((row) => row.textContent)).toEqual([
+    expect.stringContaining('list.pdf'),
+    expect.stringContaining('list.pdf'),
+  ]);
+  expect(rows.map((row) => row.textContent).join()).not.toContain('/rest/repo');
+});
+
+/** The language that holds the shared file can have a link beside it; the others still serve the file. */
+it('names a shared file where the language it was uploaded in has a link', () => {
+  const link = 'https://example.org/list';
+  const { fixture } = setup({
+    descs: [
+      {
+        lang: 'da',
+        name: 'Fyrliste',
+        fileName: 'list.pdf',
+        fileSource: 'UPLOADED',
+        link,
+        href: link,
+        servedBy: 'LINK',
+        fileHeldBy: 'da',
+      },
+      {
+        lang: 'en',
+        name: 'List of lights',
+        href: '/rest/repo/file/publications/i-1/list.pdf',
+        servedBy: 'FILE',
+        fileHeldBy: 'da',
+      },
+    ],
+  });
+  hostSeries.set({
+    seriesId: 's-1',
+    contentMode: 'UPLOADED_FILE',
+    languageSpecific: false,
+  } as PublicationSeries);
+  fixture.detectChanges();
+
+  const [danish, english] = [
+    ...fixture.nativeElement.querySelectorAll('[data-testid="issue-document-row"]'),
+  ] as HTMLElement[];
+  expect(danish.textContent).toContain(link);
+  expect(english.textContent).toContain('list.pdf');
+  expect(english.textContent).not.toContain('/rest/repo');
+});
+
+/** One file for every language has one upload control, in the language that holds the file. */
+it('offers one upload control where one file serves every language', () => {
+  const href = '/rest/repo/file/publications/i-1/list.pdf';
+  const { fixture, facade } = setup({
+    descs: [
+      { lang: 'da', name: 'Fyrliste' },
+      { lang: 'en', name: 'List of lights' },
+    ],
+  });
+  const controls = () =>
+    [
+      ...fixture.nativeElement.querySelectorAll('[data-testid="issue-document-controls"] > div'),
+    ] as HTMLElement[];
+  const uploads = () => controls().map((row) => row.querySelector('input[type="file"]') !== null);
+  const series = { seriesId: 's-1', contentMode: 'UPLOADED_FILE' } as PublicationSeries;
+
+  hostSeries.set({ ...series, languageSpecific: true });
+  fixture.detectChanges();
+  expect(uploads()).toEqual([true, true]);
+
+  hostSeries.set({ ...series, languageSpecific: false });
+  fixture.detectChanges();
+  expect(uploads()).toEqual([true, false]);
+  expect(controls()[0].textContent).toContain(
+    'admin.publications.oneOff.detail.oneFileForAllLanguages',
+  );
+
+  facade.issue.set({
+    publicId: 'i-1',
+    status: 'PUBLISHED',
+    descs: [
+      { lang: 'da', name: 'Fyrliste', href, servedBy: 'FILE', fileHeldBy: 'en' },
+      {
+        lang: 'en',
+        name: 'List of lights',
+        fileName: 'list.pdf',
+        fileSource: 'UPLOADED',
+        href,
+        servedBy: 'FILE',
+        fileHeldBy: 'en',
+      },
+    ],
+  } as PublicationIssue);
+  fixture.detectChanges();
+  expect(uploads()).toEqual([false, true]);
+});
+
+/** What the document controls say and offer, for each way the languages can hold their files. */
+describe('IssueDetail — files the languages share, and files of their own', () => {
+  const ONE_FILE = 'admin.publications.oneOff.detail.oneFileForAllLanguages';
+  const file = (lang: string, fileName: string, heldBy = lang) => ({
+    lang,
+    name: lang,
+    fileName,
+    href: `/rest/repo/file/i-1/${fileName}`,
+    servedBy: 'FILE' as const,
+    fileHeldBy: heldBy,
+    fileSource: heldBy === lang ? ('UPLOADED' as const) : undefined,
+    fileSourceSticky: true,
+  });
+
+  function open(
+    status: PublicationIssue['status'],
+    languageSpecific: boolean,
+    descs: PublicationIssue['descs'],
+  ) {
+    const ctx = setup({ status, descs });
+    hostSeries.set({
+      seriesId: 's-1',
+      contentMode: 'UPLOADED_FILE',
+      languageSpecific,
+    } as PublicationSeries);
+    ctx.fixture.detectChanges();
+    const controls = [
+      ...ctx.fixture.nativeElement.querySelectorAll(
+        '[data-testid="issue-document-controls"] > div',
+      ),
+    ] as HTMLElement[];
+    const uploads = controls.map((row) => row.querySelector('input[type="file"]') !== null);
+    return { ...ctx, controls, uploads };
+  }
+
+  it('shows each file of an issue released with a file per language', () => {
+    // Carried over: nothing says where either file came from.
+    const carried = [file('da', 'da.pdf'), file('en', 'en.pdf')].map((desc) => ({
+      ...desc,
+      fileSource: undefined,
+    }));
+    const { uploads, controls } = open('PUBLISHED', false, carried);
+
+    expect(uploads).toEqual([true, true]);
+    expect(controls[0].textContent).not.toContain(ONE_FILE);
+  });
+
+  it('does not say one file where two are held', () => {
+    const { controls } = open('OPEN', false, [file('da', 'da.pdf'), file('en', 'en.pdf')]);
+
+    expect(controls.map((row) => row.textContent).join()).not.toContain(ONE_FILE);
+  });
+
+  it('offers one control for a released file its languages share', () => {
+    const { uploads, controls } = open('PUBLISHED', true, [
+      file('da', 'list.pdf'),
+      file('en', 'list.pdf', 'da'),
+    ]);
+
+    expect(uploads).toEqual([true, false]);
+    expect(controls[0].textContent).toContain(ONE_FILE);
+  });
+
+  it('says where a shared file came from in every language that shares it', () => {
+    const { detail } = open('PUBLISHED', false, [
+      file('da', 'list.pdf'),
+      file('en', 'list.pdf', 'da'),
+    ]);
+
+    expect(detail.documentRows().map((row) => row.originKey)).toEqual([
+      'admin.publications.issue.fileUploaded',
+      'admin.publications.issue.fileUploaded',
+    ]);
+  });
+
+  it.each([
+    ['one file for every language', false],
+    ['a file per language', true],
+  ])('lets a shared released file be replaced under its own name, with %s', (_case, specific) => {
+    const { detail, facade } = open('PUBLISHED', specific, [
+      file('da', 'list.pdf'),
+      file('en', 'list.pdf', 'da'),
+    ]);
+
+    chooseFile(detail, 'da', 'list.pdf');
+    expect(detail.fileNameConflict('da')).toBeUndefined();
+    expect(facade.uploadFile).toHaveBeenCalledTimes(1);
+  });
+
+  /** A released address does not move, so replacing it asks about no other language's name. */
+  it('lets each of two released files of one name be replaced', () => {
+    const { detail, facade } = open('PUBLISHED', true, [
+      { ...file('da', 'list.pdf'), href: '/rest/repo/file/a/list.pdf' },
+      { ...file('en', 'list.pdf'), href: '/rest/repo/file/b/list.pdf' },
+    ]);
+
+    chooseFile(detail, 'en', 'list.pdf');
+    expect(facade.uploadFile).toHaveBeenCalledTimes(1);
+  });
+
+  /** Withdrawn, each language can leave the file it shares, so the shared name is the others'. */
+  it('asks another name of a language that leaves a shared file after a withdrawal', () => {
+    const { detail, facade } = open('RETIRED', true, [
+      file('da', 'list.pdf'),
+      { ...file('en', 'list.pdf'), fileSource: undefined },
+    ]);
+
+    chooseFile(detail, 'en', 'list.pdf');
+    expect(facade.uploadFile).not.toHaveBeenCalled();
+    chooseFile(detail, 'en', 'english.pdf');
+    expect(facade.uploadFile).toHaveBeenCalledTimes(1);
+  });
+
+  /** With a file per language, the language gets a file of its own, under a name of its own. */
+  it('keeps the name of a file that other languages keep', () => {
+    const { detail, facade } = open('OPEN', true, [file('da', 'list.pdf'), file('en', 'list.pdf')]);
+
+    chooseFile(detail, 'en', 'list.pdf');
+    expect(facade.uploadFile).not.toHaveBeenCalled();
+    expect(detail.fileNameConflict('en')).toBe('list.pdf');
+  });
+});
+
+function chooseFile(detail: Internals, lang: string, name: string) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  Object.defineProperty(input, 'files', { value: [new File(['pdf'], name)], configurable: true });
+  detail.onFileChosen(lang, { target: input } as unknown as Event);
+}
+
 describe('IssueDetail — the document panel', () => {
   /**
    * A row per CONFIGURED language, not per existing desc.
@@ -340,7 +581,14 @@ describe('IssueDetail — the document panel', () => {
   it('lists every configured language, including one the issue has no desc for', () => {
     const { detail } = setup({
       descs: [
-        { lang: 'da', name: 'Uge 1', fileName: 'EfS.pdf', href: '/rest/repo/file/x/EfS.pdf' },
+        {
+          lang: 'da',
+          name: 'Uge 1',
+          fileName: 'EfS.pdf',
+          href: '/rest/repo/file/x/EfS.pdf',
+          servedBy: 'FILE',
+          fileHeldBy: 'da',
+        },
       ],
     });
 
@@ -363,7 +611,14 @@ describe('IssueDetail — the document panel', () => {
       {
         status: 'PUBLISHED',
         descs: [
-          { lang: 'da', name: 'Uge 1', fileName: 'EfS.pdf', href: '/rest/repo/file/x/EfS.pdf' },
+          {
+            lang: 'da',
+            name: 'Uge 1',
+            fileName: 'EfS.pdf',
+            href: '/rest/repo/file/x/EfS.pdf',
+            servedBy: 'FILE',
+            fileHeldBy: 'da',
+          },
         ],
       },
       'https://niord.example.org/rest',
@@ -390,7 +645,14 @@ describe('IssueDetail — the document panel', () => {
       {
         status: 'OPEN',
         descs: [
-          { lang: 'da', name: 'Uge 1', fileName: 'EfS.pdf', href: '/rest/repo/file/x/EfS.pdf' },
+          {
+            lang: 'da',
+            name: 'Uge 1',
+            fileName: 'EfS.pdf',
+            href: '/rest/repo/file/x/EfS.pdf',
+            servedBy: 'FILE',
+            fileHeldBy: 'da',
+          },
         ],
       },
       'https://niord.example.org/rest',
@@ -422,7 +684,14 @@ describe('IssueDetail — the document panel', () => {
     const { fixture } = setup({
       status: 'PUBLISHED',
       descs: [
-        { lang: 'da', name: 'Uge 1', fileName: 'EfS.pdf', href: '/rest/repo/file/x/EfS.pdf' },
+        {
+          lang: 'da',
+          name: 'Uge 1',
+          fileName: 'EfS.pdf',
+          href: '/rest/repo/file/x/EfS.pdf',
+          servedBy: 'FILE',
+          fileHeldBy: 'da',
+        },
       ],
     });
     const root = fixture.nativeElement as HTMLElement;
@@ -468,6 +737,61 @@ describe('IssueDetail — the document panel', () => {
     const pending = root.querySelector('[data-testid="issue-document-regenerating"]')!;
     expect(pending.textContent).toContain('admin.publications.issue.documentsGenerating');
     expect(root.querySelectorAll('[data-testid="issue-document-row"]').length).toBe(0);
+  });
+
+  /**
+   * Nothing is generated where every document was uploaded, so the card keeps
+   * its rows: neither a release nor an amend writes a document over an upload.
+   */
+  it('announces no generation where every document is an uploaded one', async () => {
+    const uploaded = {
+      descs: [
+        {
+          lang: 'da',
+          name: 'Uge 1',
+          fileName: 'EfS.pdf',
+          href: '/rest/repo/file/x/EfS.pdf',
+          fileSource: 'UPLOADED',
+          fileSourceSticky: true,
+        },
+      ],
+    } as const;
+    const { fixture } = setup({ status: 'OPEN', ...uploaded });
+    const root = fixture.nativeElement as HTMLElement;
+    const rows = root.querySelectorAll('[data-testid="issue-document-row"]').length;
+
+    facade.working.set(true);
+    facade.publishing.set(true);
+    await fixture.whenStable();
+    expect(root.querySelector('[data-testid="issue-document-regenerating"]')).toBeNull();
+    expect(root.querySelectorAll('[data-testid="issue-document-row"]').length).toBe(rows);
+
+    facade.publishing.set(false);
+    facade.issue.set({ publicId: 'i-1', status: 'PUBLISHED', ...uploaded } as PublicationIssue);
+    facade.amending.set(true);
+    await fixture.whenStable();
+    expect(root.querySelector('[data-testid="issue-document-regenerating"]')).toBeNull();
+    expect(root.querySelectorAll('[data-testid="issue-document-row"]').length).toBe(rows);
+  });
+
+  /** One uploaded document does not stop the other language's from being generated. */
+  it('announces the generation where only one of the documents is uploaded', async () => {
+    const { fixture } = setup({
+      status: 'OPEN',
+      descs: [
+        { lang: 'da', name: 'Uge 1', fileSource: 'UPLOADED', fileSourceSticky: true },
+        { lang: 'en', name: 'Week 1' },
+      ],
+    });
+    facade.working.set(true);
+    facade.publishing.set(true);
+    await fixture.whenStable();
+
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="issue-document-regenerating"]',
+      )?.textContent,
+    ).toContain('admin.publications.issue.documentsGenerating');
   });
 
   /**
@@ -545,8 +869,17 @@ describe('IssueDetail — the document panel', () => {
           fileName: 'EfS.pdf',
           fileSource: 'UPLOADED',
           fileSourceSticky: true,
+          servedBy: 'FILE',
+          fileHeldBy: 'da',
         },
-        { lang: 'en', name: 'Week 1', fileName: 'NtM.pdf', fileSource: 'GENERATED' },
+        {
+          lang: 'en',
+          name: 'Week 1',
+          fileName: 'NtM.pdf',
+          fileSource: 'GENERATED',
+          servedBy: 'FILE',
+          fileHeldBy: 'en',
+        },
       ],
     });
 
@@ -568,7 +901,7 @@ describe('IssueDetail — the document panel', () => {
   /** The box starts on the stored value, so an edit is an edit and not a retype. */
   it('seeds the link box from the issue', () => {
     const { detail } = setup({
-      descs: [{ lang: 'da', name: 'Uge 1', link: 'https://example.test/a.pdf' }],
+      descs: [{ lang: 'da', name: 'Uge 1', link: 'https://example.test/a.pdf', servedBy: 'LINK' }],
     });
 
     expect(detail.linkDraft('da')).toBe('https://example.test/a.pdf');
@@ -584,7 +917,7 @@ describe('IssueDetail — the document panel', () => {
    */
   it('drops the draft after saving so the stored value takes over', () => {
     const { detail, facade } = setup({
-      descs: [{ lang: 'da', name: 'Uge 1', link: 'https://example.test/a.pdf' }],
+      descs: [{ lang: 'da', name: 'Uge 1', link: 'https://example.test/a.pdf', servedBy: 'LINK' }],
     });
 
     detail.onLinkInput('da', '  https://example.test/b.pdf  ');
@@ -644,16 +977,6 @@ describe('IssueDetail — the document panel', () => {
 
     expect(facade.uploadFile).not.toHaveBeenCalled();
   });
-
-  function chooseFile(detail: Internals, lang: string, name: string) {
-    const input = document.createElement('input');
-    input.type = 'file';
-    Object.defineProperty(input, 'files', {
-      value: [new File(['pdf'], name)],
-      configurable: true,
-    });
-    detail.onFileChosen(lang, { target: input } as unknown as Event);
-  }
 
   /**
    * A name another language already holds is refused before anything is sent.
@@ -779,6 +1102,25 @@ describe('IssueDetail — the document panel', () => {
 });
 
 describe('IssueDetail — the edit panel', () => {
+  /**
+   * A refused save keeps the panel and what was typed in it.
+   *
+   * A new edition is opened with an empty period, and the server refuses a period
+   * that another issue covers: the dates have to be corrected, not typed again.
+   */
+  it('stays open with what was typed until the server has saved it', () => {
+    const { detail, facade } = setup({ descs: [{ lang: 'da', name: 'Uge 1' }] });
+
+    detail.toggleEditing();
+    detail.onEditionInput('2');
+    detail.saveEdit();
+    expect(detail.editing()).toBe(true);
+
+    const saved = facade.edit.mock.calls[0][1] as unknown as () => void;
+    saved();
+    expect(detail.editing()).toBe(false);
+  });
+
   /**
    * The panel is closed until asked for.
    *
@@ -918,7 +1260,11 @@ describe('IssueDetail — the edit panel', () => {
     // bound was not touched, so nothing but the one bound is sent.
     const expected = Date.UTC(2026, 2, 4, 18, 45);
     expect(wallClockIn(SESSION_ZONE, new Date(expected))).toBe('2026-03-04 14:45:00');
-    expect(facade.edit).toHaveBeenCalledWith({ intervalFrom: expected });
+    expect(facade.edit).toHaveBeenCalledWith(
+      { intervalFrom: expected },
+      expect.any(Function),
+      undefined,
+    );
   });
 });
 
@@ -967,7 +1313,7 @@ describe('IssueDetail — the edition', () => {
     expect(detail.editDirty()).toBe(true);
     detail.saveEdit();
 
-    expect(facade.edit).toHaveBeenCalledWith({ edition: '2' });
+    expect(facade.edit).toHaveBeenCalledWith({ edition: '2' }, expect.any(Function), undefined);
   });
 
   /** Free text, because the column is: the estate holds editions written as words. */
@@ -978,7 +1324,7 @@ describe('IssueDetail — the edition', () => {
     detail.onEditionInput('  B  ');
     detail.saveEdit();
 
-    expect(facade.edit).toHaveBeenCalledWith({ edition: 'B' });
+    expect(facade.edit).toHaveBeenCalledWith({ edition: 'B' }, expect.any(Function), undefined);
   });
 
   /**
@@ -1091,7 +1437,11 @@ describe('IssueDetail — the criteria override', () => {
     expect(detail.criteriaOverridden()).toBe(true);
 
     detail.saveEdit();
-    expect(facade.edit).toHaveBeenCalledWith({ criteriaOverride: TAILORED });
+    expect(facade.edit).toHaveBeenCalledWith(
+      { criteriaOverride: TAILORED },
+      expect.any(Function),
+      undefined,
+    );
   });
 
   /**
@@ -1116,7 +1466,11 @@ describe('IssueDetail — the criteria override', () => {
     expect(detail.criteriaOverridden()).toBe(false);
 
     detail.saveEdit();
-    expect(facade.edit).toHaveBeenCalledWith({ clearCriteriaOverride: true });
+    expect(facade.edit).toHaveBeenCalledWith(
+      { clearCriteriaOverride: true },
+      expect.any(Function),
+      undefined,
+    );
   });
 
   /**
@@ -1143,7 +1497,11 @@ describe('IssueDetail — the criteria override', () => {
     expect(detail.criteriaOverridden()).toBe(false);
 
     detail.saveEdit();
-    expect(facade.edit).toHaveBeenCalledWith({ clearCriteriaOverride: true });
+    expect(facade.edit).toHaveBeenCalledWith(
+      { clearCriteriaOverride: true },
+      expect.any(Function),
+      undefined,
+    );
   });
 
   /** Not touching the criteria sends nothing about them. */
@@ -1159,7 +1517,7 @@ describe('IssueDetail — the criteria override', () => {
     detail.onEditionInput('2');
     detail.saveEdit();
 
-    expect(facade.edit).toHaveBeenCalledWith({ edition: '2' });
+    expect(facade.edit).toHaveBeenCalledWith({ edition: '2' }, expect.any(Function), undefined);
   });
 
   /** Closing the panel drops the criteria draft with everything else. */
@@ -1308,6 +1666,7 @@ describe('IssueDetail — the period being edited', () => {
     await fixture.whenStable();
 
     detail.saveEdit();
+    (facade.edit.mock.calls[0][1] as unknown as () => void)();
     await fixture.whenStable();
 
     expect(lastPeriod()).toBeUndefined();

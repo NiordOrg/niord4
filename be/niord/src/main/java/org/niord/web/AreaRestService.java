@@ -24,6 +24,7 @@ import org.niord.core.area.AreaService;
 import org.niord.core.area.vo.SystemAreaVo;
 import org.niord.core.batch.AbstractBatchableRestService;
 import org.niord.core.geojson.JtsConverter;
+import org.niord.core.message.MessageSearchParams;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
 import org.niord.model.DataFilter;
@@ -46,6 +47,7 @@ import org.springframework.web.multipart.MultipartHttpServletRequest;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -80,7 +82,8 @@ public class AreaRestService extends AbstractBatchableRestService {
      * @param name  the search name
      * @param domain  if defined, restricts the search to the areas of the given domain
      * @param geometry  if true, only return areas with geometries
-     * @param limit the maximum number of results
+     * @param limit the maximum number of results, at most {@link MessageSearchParams#MAX_PAGE_SIZE}. The default 0 gives
+     *              none, so it is not raised to 1 as the message search does
      * @return the search result
      */
     @GetMapping(value = "/search", produces = "application/json;charset=UTF-8")
@@ -104,7 +107,7 @@ public class AreaRestService extends AbstractBatchableRestService {
                 .geometry(geometry)
                 .messageSorting(messageSorting)
                 .inactive(inactive)
-                .maxSize(limit);
+                .maxSize(Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE));
 
         log.debug(String.format("Searching for areas: %s", params));
 
@@ -118,7 +121,7 @@ public class AreaRestService extends AbstractBatchableRestService {
                 .collect(Collectors.toList());
     }
 
-    /** Returns the area with the given IDs */
+    /** Returns the areas with the given IDs, at most {@link MessageSearchParams#MAX_PAGE_SIZE} */
     @GetMapping(value = "/search/{areaIds}", produces = "application/json;charset=UTF-8")
     public List<SystemAreaVo> searchAreaIds(@PathVariable("areaIds") String areaIds,
                                       @RequestParam(name = "lang", required = false) String lang,
@@ -136,21 +139,33 @@ public class AreaRestService extends AbstractBatchableRestService {
 
         return areaService.getAreaDetails(ids).stream()
                 .map(a -> a.toVo(SystemAreaVo.class, filter))
-                .limit(limit)
+                .limit(Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE))
                 .collect(Collectors.toList());
     }
 
-    /** Returns all areas via a list of hierarchical root areas */
+    /**
+     * Returns the areas via a list of hierarchical root areas: every one of them, or those of a domain.
+     *
+     * @param lang  the language
+     * @param domain  if defined, the tree offers what the search finds for the domain. A parent the search does not find
+     *                stays when an area below it is offered, with {@code offered} false
+     * @return the root areas with their children
+     */
     @GetMapping(value = "/area-roots", produces = "application/json;charset=UTF-8")
-    public List<SystemAreaVo> getAreaRoots(@RequestParam(name = "lang", required = false) String lang) {
+    public List<SystemAreaVo> getAreaRoots(
+            @RequestParam(name = "lang", required = false) String lang,
+            @RequestParam(name = "domain", required = false) String domain) {
 
         DataFilter filter = DataFilter.get().defaultLanguage(app.getDefaultLanguage())
                 .lang(lang)
                 .fields(DataFilter.CHILDREN, DataFilter.DETAILS);
 
-        return areaService.getAreaTree().stream()
+        List<SystemAreaVo> roots = areaService.getAreaTree().stream()
                 .map(a -> a.toVo(SystemAreaVo.class, filter))
                 .collect(Collectors.toList());
+        return StringUtils.isBlank(domain)
+                ? roots
+                : SystemAreaVo.offeredTree(roots, areaService.getOfferedAreaIds(domain));
     }
 
     /**
@@ -161,6 +176,7 @@ public class AreaRestService extends AbstractBatchableRestService {
      */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
     @PermitAll // User role enforced programmatically
+    @ExportFile("areas.json")
     public List<SystemAreaVo> getAll() {
 
         // The role of the signed-in user, or of the ticket a link carries
@@ -233,9 +249,8 @@ public class AreaRestService extends AbstractBatchableRestService {
         if (!Objects.equals(areaId, areaVo.getId())) {
             throw new NiordWebException(400);
         }
-        // A body without a sibling order keeps the stored one: the editor sends none, and new Area(vo) would turn
-        // the missing value into 0, moving the area first among its siblings. Here, not in AreaService.updateAreaData,
-        // which the imports share and whose behaviour stays as it is
+        // A body without a sibling order keeps the stored one: the editor sends none. AreaService.updateAreaData keeps
+        // it as well, for the imports
         if (areaVo.getSiblingSortOrder() == null) {
             Area stored = areaService.getAreaDetails(areaId);
             if (stored != null) {

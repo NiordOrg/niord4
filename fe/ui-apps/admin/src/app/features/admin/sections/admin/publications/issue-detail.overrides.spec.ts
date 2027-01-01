@@ -76,6 +76,8 @@ const facade = {
   viewedAt: signal(undefined),
   viewedFrom: signal(undefined),
   setPreviewPeriod: vi.fn(),
+  readSettled: signal(true),
+  answersThisPeriod: signal(true),
   periodProblem: signal(undefined),
   setViewInstant: vi.fn(),
   attachSeries: vi.fn(),
@@ -98,6 +100,7 @@ const facade = {
   amending: signal(false),
   lastActionError: signal(undefined),
   lastActionMessage: signal(undefined),
+  lastActionDetails: signal<Readonly<Record<string, unknown>>>({}),
   curatable: signal(true),
   acknowledgeableWarnings: signal([]),
   informationalWarnings: signal([]),
@@ -131,8 +134,6 @@ const facade = {
   omissionCount: signal(0),
   omissionsBounded: signal(false),
   publishedSinceRelease: signal([]),
-  successorDescs: signal([]),
-  probeSuccessor: vi.fn(),
 };
 
 @Component({
@@ -154,7 +155,7 @@ interface Internals {
   overridesOpen: { (): boolean; set: (v: boolean) => void };
   overridesMounted(): boolean;
   openOverrides(): void;
-  saveOverrides(patch: Record<string, unknown>): void;
+  saveOverrides(save: { patch: Record<string, unknown>; version?: number }): void;
   documentFacts(): readonly { key: string; labelKey: string; param: string; value: string }[];
 }
 
@@ -277,12 +278,42 @@ describe('the entry point onto the tailoring drawer', () => {
   it('sends the patch through the one issue write, and closes when it lands', () => {
     const { detail } = setup({ status: 'OPEN' });
     detail.overridesOpen.set(true);
-    detail.saveOverrides({ weekLabel: '36+37' });
-    expect(facade.edit).toHaveBeenCalledWith({ weekLabel: '36+37' }, expect.any(Function));
+    detail.saveOverrides({ patch: { weekLabel: '36+37' }, version: 4 });
+    expect(facade.edit).toHaveBeenCalledWith({ weekLabel: '36+37' }, expect.any(Function), 4);
     expect(detail.overridesOpen()).toBe(true);
 
     (facade.edit.mock.calls[0][1] as () => void)();
     expect(detail.overridesOpen()).toBe(false);
+  });
+
+  /** Closed while its save ran and opened again, the drawer holds what is typed in it since. */
+  it('leaves a drawer opened since its save standing when the answer comes', () => {
+    const { fixture, detail } = setup({ status: 'OPEN' });
+    detail.openOverrides();
+    fixture.detectChanges();
+    detail.saveOverrides({ patch: { weekLabel: '36+37' }, version: 4 });
+    detail.overridesOpen.set(false);
+    fixture.detectChanges();
+    detail.openOverrides();
+    fixture.detectChanges();
+
+    (facade.edit.mock.calls[0][1] as () => void)();
+    expect(detail.overridesOpen()).toBe(true);
+  });
+
+  /** The drawer prints the sentence alone, so it may not be the one that ends in a colon. */
+  it('says a refusal without a sentence of its own in a whole one', () => {
+    const { fixture, detail } = setup({ status: 'OPEN' });
+    detail.openOverrides();
+    const refused = facade as unknown as Record<string, { set: (value?: string) => void }>;
+    refused['lastActionError'].set('SOMETHING_NEW');
+    refused['lastActionMessage'].set('a sentence of the server');
+    fixture.detectChanges();
+
+    const alert = document.querySelector('.niord-drawer-panel [role="alert"]');
+    refused['lastActionError'].set(undefined);
+    refused['lastActionMessage'].set(undefined);
+    expect(alert?.textContent?.trim()).toBe('admin.publications.issue.actionFailedPlain');
   });
 });
 

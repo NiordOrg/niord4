@@ -11,11 +11,13 @@ import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { provideTestSessionZone, wallClockIn } from '../../../../../shared/testing/zone-testing';
 import type {
+  IssueRelease,
   PublicationIssue,
   PublishCheck,
   PublishRequest,
 } from '../../../services/api/publication-series-api.service';
 import { PublishDialog } from './publish-dialog';
+import type { ReleaseDocument } from './release-document';
 
 const HOUR = 60 * 60 * 1000;
 const PERIOD_START = Date.now() - 30 * 24 * HOUR;
@@ -32,6 +34,13 @@ const ISSUE: PublicationIssue = {
   intervalTo: PERIOD_END,
 };
 
+/** A release that opens the next issue, and renames neither. */
+const OPENS_NEXT: IssueRelease = {
+  names: { en: 'Week 1' },
+  opensNext: true,
+  nextNames: { en: 'Week 2' },
+};
+
 @Component({
   imports: [PublishDialog],
   template: `
@@ -40,7 +49,9 @@ const ISSUE: PublicationIssue = {
       [issue]="issue()"
       [viewInstant]="viewInstant()"
       [memberCount]="memberCount()"
-      [opensSuccessor]="opensSuccessor()"
+      [release]="release()"
+      [selectsMessages]="selectsMessages()"
+      [document]="document()"
       [warnings]="warnings()"
       [informational]="informational()"
       [unacknowledged]="unacknowledged()"
@@ -63,8 +74,12 @@ class Host {
    */
   readonly viewInstant = signal<'now' | 'planned'>('now');
   readonly memberCount = signal(0);
-  /** Whether the release opens the next issue: a fact about the series, never a name. */
-  readonly opensSuccessor = signal(false);
+  /** What the release does to the names, at the instant the screen is read at. */
+  readonly release = signal<IssueRelease | undefined>(undefined);
+  /** Whether the series selects messages at all. */
+  readonly selectsMessages = signal(true);
+  /** Where the document of the release comes from. */
+  readonly document = signal<ReleaseDocument | undefined>('generated');
   readonly warnings = signal<readonly PublishCheck[]>([]);
   readonly informational = signal<readonly PublishCheck[]>([]);
   readonly unacknowledged = signal<readonly string[]>([]);
@@ -182,11 +197,11 @@ describe('PublishDialog', () => {
   it('opens on a sentence naming the count and the stamp, and stating the successor', async () => {
     const fixture = await setup();
     fixture.componentInstance.memberCount.set(1);
-    fixture.componentInstance.opensSuccessor.set(true);
+    fixture.componentInstance.release.set(OPENS_NEXT);
     await show(fixture);
 
     const summary = q('[data-testid="publish-summary"]')!;
-    expect(summary.textContent).toContain('admin.publications.publish.summaryNowNext');
+    expect(summary.textContent).toContain('admin.publications.publish.releaseNowNext');
     // And the one choice it asks is right there, not behind a fold.
     expect(q('#publish-cutoff-now')).not.toBeNull();
   });
@@ -244,8 +259,59 @@ describe('PublishDialog', () => {
     await show(fixture);
 
     expect(q('[data-testid="publish-summary"]')!.textContent).toContain(
-      'admin.publications.publish.summaryNowOne',
+      'admin.publications.publish.releaseNowOne',
     );
+  });
+
+  /** The document is said apart from the rest, and only where there is one. */
+  it('says where the document comes from, in a sentence of its own', async () => {
+    const fixture = await setup();
+    fixture.componentInstance.document.set('uploaded');
+    await show(fixture);
+    expect(q('[data-testid="publish-document"]')!.textContent).toBe(
+      'admin.publications.publish.document.uploaded',
+    );
+
+    fixture.componentInstance.document.set(undefined);
+    await fixture.whenStable();
+    expect(q('[data-testid="publish-document"]')).toBeNull();
+  });
+
+  /** The rail names messages and issues in it, and those names are read in the screen's language. */
+  it('asks for the checklist of the chosen cut-off in the language of the screen', async () => {
+    const fixture = await setup();
+    await pickPlanned(fixture);
+
+    const asked = railRequests();
+    expect(asked).toHaveLength(1);
+    expect(asked[0].request.params.get('lang')).toBe('en');
+    asked[0].flush({ rows: [], canPublish: true, blockingCodes: [], memberCount: 1 });
+  });
+
+  /**
+   * No count for a series that selects no messages, unless somebody added one by
+   * hand. Nor does the sentence speak of one at the other cut-off.
+   */
+  it('counts no messages for a series that selects none', async () => {
+    const fixture = await setup();
+    fixture.componentInstance.selectsMessages.set(false);
+    fixture.componentInstance.release.set(OPENS_NEXT);
+    await pickPlanned(fixture);
+    railRequests()[0].flush({
+      rows: [],
+      canPublish: true,
+      blockingCodes: [],
+      memberCount: 0,
+      release: OPENS_NEXT,
+    });
+    await fixture.whenStable();
+    const summary = () => q('[data-testid="publish-summary"]')!.textContent;
+    expect(summary()).toBe('admin.publications.publish.releasePlannedNoMessagesNext');
+
+    q<HTMLInputElement>('#publish-cutoff-now')!.click();
+    fixture.componentInstance.memberCount.set(2);
+    await fixture.whenStable();
+    expect(summary()).toBe('admin.publications.publish.releaseNowNext');
   });
 
   /** A series that opens no successor is not promised one. */
@@ -254,7 +320,7 @@ describe('PublishDialog', () => {
     await show(fixture);
 
     expect(q('[data-testid="publish-summary"]')!.textContent).toContain(
-      'admin.publications.publish.summaryNow',
+      'admin.publications.publish.releaseNow',
     );
     expect(q('[data-testid="publish-summary"]')!.textContent).not.toContain('Next');
   });
@@ -1050,24 +1116,54 @@ describe('PublishDialog, the instant it opens on', () => {
     await pickPlanned(fixture);
 
     expect(counted(fixture).headlineCount()).toBeUndefined();
-    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.summaryPlannedCounting');
+    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.releasePlannedCounting');
 
     railRequests()[0].flush({ rows: [], canPublish: true, blockingCodes: [], memberCount: 187 });
     await fixture.whenStable();
 
     expect(counted(fixture).headlineCount()).toBe(187);
-    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.summaryPlanned');
+    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.releasePlanned');
   });
 
-  /** The successor is still promised while the counting is going on. */
-  it('keeps the successor in the sentence while the count is on its way', async () => {
+  /**
+   * Whether a next issue opens is a fact about one cut-off.
+   *
+   * What the screen was told holds for the instant it is read at, so nothing is
+   * promised about the other one before the server has answered for it.
+   */
+  it('takes the names and the next issue from the answer for the chosen cut-off', async () => {
     const fixture = await setup();
-    fixture.componentInstance.opensSuccessor.set(true);
+    fixture.componentInstance.release.set(OPENS_NEXT);
     await pickPlanned(fixture);
+    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.releasePlannedCounting');
+    expect(q('[data-testid="publish-next"]')).toBeNull();
 
-    expect(counted(fixture).summaryKey()).toBe(
-      'admin.publications.publish.summaryPlannedCountingNext',
-    );
+    railRequests()[0].flush({
+      rows: [],
+      canPublish: true,
+      blockingCodes: [],
+      memberCount: 3,
+      release: { names: { en: 'Week 52' }, opensNext: false, nextNames: {} },
+    });
+    await fixture.whenStable();
+    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.releasePlanned');
+    expect(dialog(fixture).issueName()).toBe('Week 52');
+
+    q<HTMLInputElement>('#publish-cutoff-now')!.click();
+    await fixture.whenStable();
+    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.releaseNowNext');
+    expect(q('[data-testid="publish-next"]')).not.toBeNull();
+    expect(dialog(fixture).issueName()).toBe('Week 1');
+  });
+
+  /** A next issue without a name yet opens all the same; only the name is left out. */
+  it('says that a next issue opens where it has no name', async () => {
+    const fixture = await setup();
+    fixture.componentInstance.release.set({ ...OPENS_NEXT, nextNames: {} });
+    await show(fixture);
+
+    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.releaseNowNext');
+    expect(q('[data-testid="publish-next"]')).toBeNull();
   });
 
   /**
@@ -1105,7 +1201,7 @@ describe('PublishDialog, the instant it opens on', () => {
     expect(counted(fixture).headlineCount()).toBeUndefined();
     // And it says which of the two count-less states it is in: a count on its
     // way and a count nobody could work out ask different things of a reader.
-    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.summaryPlannedUnknown');
+    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.releasePlannedUnknown');
   });
 
   /**
@@ -1138,7 +1234,7 @@ describe('PublishDialog, the instant it opens on', () => {
     // Absent is "now" on the wire, exactly as it is on the release itself.
     expect(asOfNow[0].request.params.has('cutoff')).toBe(false);
     expect(counted(fixture).headlineCount()).toBeUndefined();
-    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.summaryNowCounting');
+    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.releaseNowCounting');
 
     asOfNow[0].flush({
       rows: [
@@ -1157,10 +1253,33 @@ describe('PublishDialog, the instant it opens on', () => {
     await fixture.whenStable();
 
     expect(counted(fixture).headlineCount()).toBe(3);
-    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.summaryNow');
+    expect(counted(fixture).summaryKey()).toBe('admin.publications.publish.releaseNow');
     // And the boxes are that release's, not the ones the screen was showing.
     expect(q('#publish-ack-TYPE_DRIFT')).toBeNull();
     expect(q('#publish-ack-CANCELLED_BUT_DATE_ALIVE')).not.toBeNull();
+  });
+
+  /** A row about a check that does not concern the issue is no warning to tick. */
+  it('offers no box for a row of its own rail that does not apply', async () => {
+    const fixture = await setup();
+    await pickPlanned(fixture);
+    railRequests()[0].flush({
+      rows: [
+        {
+          code: 'TYPE_DRIFT',
+          severity: 'WARN',
+          passed: false,
+          acknowledgeable: true,
+          applicable: false,
+        },
+      ],
+      canPublish: true,
+      blockingCodes: [],
+      memberCount: 0,
+    });
+    await fixture.whenStable();
+
+    expect(q('#publish-ack-TYPE_DRIFT')).toBeNull();
   });
 
   /**
@@ -1184,7 +1303,7 @@ describe('PublishDialog, the instant it opens on', () => {
  * The sentence above the button, in every shape the dialog can put it in.
  *
  * Whole wordings rather than one assembled from fragments, so the key space is
- * sixteen strings and a missing one shows up as a dotted key path on the screen
+ * twenty strings and a missing one shows up as a dotted key path on the screen
  * that publishes. Walked here rather than trusted: the shape is chosen from
  * three facts at once, and the combination nobody thought about is the one that
  * reaches a reader.
@@ -1193,14 +1312,16 @@ describe('the release summary wording', () => {
   const BUNDLES: readonly (readonly [string, Record<string, unknown>])[] = [['en', en]];
 
   /** Every key {@link PublishDialog.summaryKey} can produce, by its own rules. */
-  const SUMMARY_KEYS = ['summaryNow', 'summaryPlanned'].flatMap((base) =>
-    ['', 'Next'].flatMap((next) => [
+  const SUMMARY_KEYS = ['releaseNow', 'releasePlanned'].flatMap((base) => [
+    ...['', 'Next'].flatMap((next) => [
       `${base}${next}`,
       `${base}${next}One`,
-      `${base}Counting${next}`,
-      `${base}Unknown${next}`,
+      `${base}NoMessages${next}`,
     ]),
-  );
+    // The count and the next issue come with one answer: without it, neither is said.
+    `${base}Counting`,
+    `${base}Unknown`,
+  ]);
 
   function summary(bundle: Record<string, unknown>, key: string): string | undefined {
     const publish = (bundle['admin'] as Record<string, Record<string, Record<string, string>>>)[
@@ -1210,32 +1331,40 @@ describe('the release summary wording', () => {
   }
 
   it.each(BUNDLES)('has every summary shape in %s', (_lang, bundle) => {
+    expect(SUMMARY_KEYS).toHaveLength(16);
     const missing = SUMMARY_KEYS.filter((key) => summary(bundle, key) === undefined);
     expect(missing).toEqual([]);
   });
 
   /**
-   * The document is rendered by the release, once.
+   * Where the document comes from is a sentence of its own.
    *
-   * The sentence said "generated again" while the dialog still offered to skip
-   * the render and publish the newest preview instead. That choice is gone — a
-   * release always renders — so "again" now describes a second pass over a
-   * document that in the ordinary case does not exist yet.
+   * It differs per issue, and said inside these it was wrong for every release
+   * that uses an uploaded file or a link.
    */
-  it('promises one render rather than a repeat of one', () => {
+  it('says nothing about the document in the summary', () => {
     for (const key of SUMMARY_KEYS) {
-      expect(summary(en, key)).not.toContain('generated again');
+      expect(summary(en, key)).not.toContain('document');
     }
   });
 
+  it.each([
+    'generated',
+    'uploaded',
+    'link',
+    'uploadedAndGenerated',
+    'uploadedAndLink',
+    'generatedAndLink',
+    'uploadedGeneratedAndLink',
+  ])('has a sentence for a document that is %s', (origin) => {
+    const { document } = en.admin.publications.publish;
+    expect(document[origin as keyof typeof document]).toBeTruthy();
+  });
+
   /**
-   * The successor is stated, never named.
+   * The successor's name is a sentence of its own.
    *
-   * Its name can only be predicted from the issue's plan, and this is the dialog
-   * where the cut-off it would be chained from is still being chosen — so a
-   * period named here is named from an instant the admin may be about to
-   * decline. An issue spanning several weeks made that visible: week 36 cut off
-   * in week 38 opens week 39, and the prediction said week 37.
+   * It can open without a name, and the sentence about the release holds all the same.
    */
   it('states that a successor opens without naming it', () => {
     for (const [, bundle] of BUNDLES) {
@@ -1251,7 +1380,7 @@ describe('the release summary wording', () => {
       const publish = (bundle['admin'] as Record<string, Record<string, Record<string, string>>>)[
         'publications'
       ]['publish'];
-      expect(Object.keys(publish).filter((key) => key.startsWith('summaryChosen'))).toEqual([]);
+      expect(Object.keys(publish).filter((key) => key.startsWith('releaseChosen'))).toEqual([]);
       expect(publish['cutoffChosen']).toBeUndefined();
     }
   });

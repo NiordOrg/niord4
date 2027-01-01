@@ -29,8 +29,11 @@ import org.niord.core.NiordApp;
 import org.niord.core.mail.ScheduledMail;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageHistory;
+import org.niord.core.message.MessageKind;
+import org.niord.core.message.MessageLuceneIndex;
 import org.niord.core.message.MessageQueryService;
 import org.niord.core.message.MessageService;
+import org.niord.core.message.MessageTag;
 import org.niord.model.message.Status;
 import org.niord.test.ITTest;
 import org.niord.test.KeycloakTestTokens;
@@ -42,6 +45,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
@@ -105,11 +109,17 @@ class MessageMailRestServiceITTest extends ITTest {
     @Autowired
     MessageQueryService messageQueryService;
 
+    @Autowired
+    MessageLuceneIndex messageLuceneIndex;
+
     @PersistenceContext
     EntityManager em;
 
     /** UIDs of the messages a test committed; removed with their history in {@link #cleanup()}. */
     private final List<String> createdMessageUids = new ArrayList<>();
+
+    /** The temporary tags a test made; removed in {@link #cleanup()}, before the messages they hold. */
+    private final List<String> createdTagIds = new ArrayList<>();
 
     /** The mails a test scheduled go to addresses holding this token; removed in {@link #cleanup()}. */
     private final String mailToken = "it-mail7-" + System.nanoTime();
@@ -126,6 +136,15 @@ class MessageMailRestServiceITTest extends ITTest {
         } catch (Exception ignored) {
             // best-effort cleanup
         }
+        for (String tagId : createdTagIds) {
+            // By the entity manager: the service finds a temporary tag for its owner alone
+            Tx.requiringNew().run(() -> em
+                    .createNamedQuery("MessageTag.findTagsByTagIds", MessageTag.class)
+                    .setParameter("tagIds", Set.of(tagId))
+                    .getResultList()
+                    .forEach(em::remove));
+        }
+        createdTagIds.clear();
         for (String uid : createdMessageUids) {
             try {
                 Tx.requiringNew().run(() -> {
@@ -152,9 +171,14 @@ class MessageMailRestServiceITTest extends ITTest {
      * the status listeners, whose rows the mail never reads.
      */
     private String createCommittedPublishedMessage(String title) {
-        String uid = Tx.requiringNew().call(() -> messageService
-                .createMessage(MessageTestFactory.draftNw(title))
-                .getUid());
+        return createCommittedPublishedMessage(title, MessageKind.WARNING);
+    }
+
+    /** As {@link #createCommittedPublishedMessage(String)}, of the given kind. */
+    private String createCommittedPublishedMessage(String title, MessageKind kind) {
+        Message draft = MessageTestFactory.draftNw(title);
+        draft.setKind(kind);
+        String uid = Tx.requiringNew().call(() -> messageService.createMessage(draft).getUid());
         createdMessageUids.add(uid);
         Tx.requiringNew().run(() -> em
                 .createQuery("update Message m set m.status = :status where m.uid = :uid")
@@ -321,11 +345,80 @@ class MessageMailRestServiceITTest extends ITTest {
     }
 
     /**
-     * A free-text query the search cannot read (an unbalanced quote) is the caller's error: the mail answers 400,
-     * schedules nothing and logs no ERROR line, as the list, the print and the export do.
+     * A text that is no query (an unbalanced quote or bracket, a slash) selects for the mail what the list shows for
+     * it: the messages with the typed words. Each mail is the one the word alone gives, with no message beyond it, a
+     * text of loose signs alone mails no message rather than every one, and no ERROR line is logged.
      */
     @Test
-    void anUnreadableFreeTextQueryAnswers400WithoutAnErrorLine_andNoMailIsScheduled() {
+    void textThatIsNoQueryMailsTheMessagesTheListShowsAndNoOthers_withoutAnErrorLine() throws Exception {
+        String token = "zztok" + System.nanoTime();
+        String otherTitle = "zzother" + System.nanoTime();
+        String uid = createCommittedPublishedMessage("IT-text " + token);
+        String otherUid = createCommittedPublishedMessage(otherTitle);
+        messageLuceneIndex.recreateIndex();
+        assertEquals(List.of(uid), listedFor(token), "control: the word alone lists its message");
+        assertEquals(List.of(otherUid), listedFor(otherTitle), "control: the other message is indexed");
+
+        String plain = "plain-" + mailToken + "@example.com";
+        mailFor(token, plain);
+        String expected = scheduledMailHtml(plain).replace(plain, "RECIPIENT");
+        assertTrue(expected.contains(token), "control: the mail of the word alone holds its message");
+        assertFalse(expected.contains(otherTitle), "control: and not the other message");
+
+        Logger logger = (Logger) LoggerFactory.getLogger(MessageMailRestService.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            int n = 0;
+            for (String text : List.of(token + " \"", "\"" + token, "(" + token, "zzx/zzy " + token)) {
+                assertEquals(List.of(uid), listedFor(text), "the list shows the word's message for: " + text);
+                String address = "text" + n++ + "-" + mailToken + "@example.com";
+                mailFor(text, address);
+                assertEquals(expected, scheduledMailHtml(address).replace(address, "RECIPIENT"),
+                        "the mail holds what the list shows for: " + text);
+            }
+
+            assertEquals(List.of(), listedFor("\""), "a lone quote lists nothing");
+            String none = "none-" + mailToken + "@example.com";
+            mailFor("\"", none);
+            String empty = scheduledMailHtml(none);
+            assertFalse(empty.contains(token) || empty.contains(otherTitle), "a lone quote mails no message: " + empty);
+
+            List<ILoggingEvent> errors = appender.list.stream().filter(e -> e.getLevel() == Level.ERROR).toList();
+            assertEquals(List.of(), errors, "a text that is no query is not logged at ERROR");
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
+    /** The ids the message list shows the editor for the text */
+    private List<String> listedFor(String text) {
+        return as(accessToken("editor"))
+                .queryParam("query", text)
+                .queryParam("lang", "en")
+                .queryParam("maxSize", 1000)
+                .when().get("/rest/messages/search")
+                .then().statusCode(200)
+                .extract().path("data.id");
+    }
+
+    /** Mails the messages selected by the text to the address, which gets one mail */
+    private void mailFor(String text, String address) {
+        post(accessToken("editor"), Map.of("mailTo", List.of(address), "mailSubject", "IT"))
+                .queryParam("lang", "en")
+                .queryParam("query", text)
+                .when().post(SEND)
+                .then().statusCode(200);
+        assertEquals(1, scheduledMailsTo(address), "one mail is scheduled for: " + text);
+    }
+
+    /**
+     * A text with more words than the index takes in one query is the caller's error: the mail answers 400, schedules
+     * nothing and logs no ERROR line, as the list, the print and the export do.
+     */
+    @Test
+    void textWithTooManyWordsAnswers400WithoutAnErrorLine_andNoMailIsScheduled() {
         Logger logger = (Logger) LoggerFactory.getLogger(MessageMailRestService.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
         appender.start();
@@ -334,11 +427,12 @@ class MessageMailRestServiceITTest extends ITTest {
             post(accessToken("editor"), Map.of("mailTo", List.of("query-" + mailToken + "@example.com"),
                             "mailSubject", "IT"))
                     .queryParam("lang", "en")
-                    .queryParam("query", "nw \"")
+                    .queryParam("query", "a ".repeat(1025).trim())
                     .when().post(SEND)
-                    .then().statusCode(400);
+                    .then().statusCode(400)
+                    .body("detail", containsString("too many words"));
 
-            assertEquals(0, scheduledMailsTo(mailToken), "no mail is scheduled for a query that never ran");
+            assertEquals(0, scheduledMailsTo(mailToken), "no mail is scheduled for a search that never ran");
             List<ILoggingEvent> errors = appender.list.stream().filter(e -> e.getLevel() == Level.ERROR).toList();
             assertEquals(List.of(), errors, "a client error is not logged at ERROR");
         } finally {
@@ -443,6 +537,44 @@ class MessageMailRestServiceITTest extends ITTest {
                     "the mail holds the whole text: " + address);
             assertEquals(words, html.split(word, -1).length - 1, "every word of the text is in the mail: " + address);
         }
+    }
+
+    /**
+     * The mail of a selection as the admin app sends it: a temporary tag and both kinds of message. A search that
+     * names no kind finds the ordinary messages only, beside a tag as well.
+     */
+    @Test
+    void aMailOfATemporaryTagHoldsItsCancellationWarning_whenBothKindsAreAskedFor() {
+        String warningTitle = "zzwarning" + System.nanoTime();
+        String cancellationTitle = "zzcancellation" + System.nanoTime();
+        String warning = createCommittedPublishedMessage(warningTitle);
+        String cancellation = createCommittedPublishedMessage(cancellationTitle, MessageKind.CANCELLATION);
+        String tagId = post(accessToken("editor"), List.of(warning, cancellation))
+                .when().post("/rest/tags/temp-tag/")
+                .then().statusCode(200)
+                .extract().path("tagId");
+        createdTagIds.add(tagId);
+
+        String noKind = "no-kind-" + mailToken + "@example.com";
+        post(accessToken("editor"), Map.of("mailTo", List.of(noKind), "mailSubject", "IT"))
+                .queryParam("tag", tagId)
+                .queryParam("lang", "en")
+                .when().post(SEND)
+                .then().statusCode(200);
+        String html = scheduledMailHtml(noKind);
+        assertTrue(html.contains(warningTitle), html);
+        assertFalse(html.contains(cancellationTitle), "a search without a kind finds no cancellation warning: " + html);
+
+        String bothKinds = "both-kinds-" + mailToken + "@example.com";
+        post(accessToken("editor"), Map.of("mailTo", List.of(bothKinds), "mailSubject", "IT"))
+                .queryParam("tag", tagId)
+                .queryParam("kind", "WARNING", "CANCELLATION")
+                .queryParam("lang", "en")
+                .when().post(SEND)
+                .then().statusCode(200);
+        html = scheduledMailHtml(bothKinds);
+        assertTrue(html.contains(warningTitle), html);
+        assertTrue(html.contains(cancellationTitle), html);
     }
 
     @Test

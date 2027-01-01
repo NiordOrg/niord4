@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { disabled, form, FormField, min, required, validate } from '@angular/forms/signals';
+import { disabled, form, FormField, max, min, required, validate } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
 import type { Geometry } from 'geojson';
 
@@ -34,6 +34,8 @@ import {
   type GeometryFeatureCollection,
 } from '../../../../../shared/models/geometry.model';
 import { Chart, ChartsAdminApiService } from '../../../services/api/charts-admin-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
+import { RunningSavesService } from '../../../services/running-saves.service';
 
 export interface ChartEditorModel {
   readonly mode: 'add' | 'edit';
@@ -42,6 +44,14 @@ export interface ChartEditorModel {
 
 /** The width of the chart's text columns (number, name, datum): varchar(255). */
 const CHART_TEXT_MAX = 255;
+
+/** The bounds of the international number's and the scale's columns, 32-bit integers. */
+const CHART_NUMBER_MIN = -2147483648;
+const CHART_NUMBER_MAX = 2147483647;
+
+function wholeNumberError(value: number | null): { kind: string } | null {
+  return value === null || Number.isInteger(value) ? null : { kind: 'wholeNumber' };
+}
 
 interface ChartFormModel {
   active: boolean;
@@ -93,12 +103,15 @@ interface ChartFormModel {
 export class ChartEditor {
   private readonly api = inject(ChartsAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly runningSaves = inject(RunningSavesService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly config = inject(APP_CONFIG);
   private readonly domain = inject(DomainFacade);
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<ChartEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<ChartEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -120,6 +133,13 @@ export class ChartEditor {
     // skips null). [formField] reflects it onto the input as min="1", so the browser
     // marks a lower value the user typed.
     min(path.scale, 1);
+    // The server refuses a number its column cannot hold.
+    max(path.scale, CHART_NUMBER_MAX);
+    min(path.internationalNumber, CHART_NUMBER_MIN);
+    max(path.internationalNumber, CHART_NUMBER_MAX);
+    // The server reads both as integers and cuts a fraction without a word.
+    validate(path.scale, ({ value }) => wholeNumberError(value()));
+    validate(path.internationalNumber, ({ value }) => wholeNumberError(value()));
     // ERR7. Each text goes into a varchar(255) column; a longer one keeps Save
     // back and the counter under it says by how much, where the server would
     // refuse it.
@@ -129,6 +149,22 @@ export class ChartEditor {
   });
 
   protected readonly textMax = CHART_TEXT_MAX;
+  /** The reason under the international number; `undefined` while it is right. */
+  protected readonly internationalNumberErrorKey = computed(() => {
+    const errors = this.form.internationalNumber().errors();
+    if (errors.some(({ kind }) => kind === 'min' || kind === 'max')) {
+      return 'admin.charts.field.intNumberRange';
+    }
+    return errors.length > 0 ? 'admin.charts.field.intNumberInvalid' : undefined;
+  });
+  /** The reason under the scale; `undefined` while it is right. */
+  protected readonly scaleErrorKey = computed(() => {
+    const errors = this.form.scale().errors();
+    if (errors.some(({ kind }) => kind === 'max')) {
+      return 'admin.charts.field.scaleTooLarge';
+    }
+    return errors.length > 0 ? 'admin.charts.field.scaleInvalid' : undefined;
+  });
 
   /**
    * Net change against the opened values. Signal Forms' `dirty` tracks user
@@ -259,14 +295,20 @@ export class ChartEditor {
     };
     const request = model.mode === 'add' ? this.api.create(chart) : this.api.update(chart);
     this.saving.set(true);
-    request.subscribe({
+    this.runningSaves.track('chart', model.chart.chartNumber, request).subscribe({
       next: () => {
         this.notifications.success('admin.charts.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
-      error: () => {
-        this.saving.set(false);
-        this.notifications.error('admin.charts.toast.saveError');
+      error: (error: unknown) => {
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
+        this.refusals.tell(
+          error,
+          'admin.charts.toast.saveRefused',
+          'admin.charts.toast.saveError',
+          this.model() === model ? undefined : chart.chartNumber,
+        );
       },
     });
   }

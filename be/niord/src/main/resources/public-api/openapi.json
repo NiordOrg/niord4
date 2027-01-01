@@ -290,7 +290,7 @@
         ],
         "operationId": "searchPublications",
         "summary": "Returns the publications",
-        "description": "Lists the publications in the categories the system makes public: published issues of publication series and the other publications in use. Without from and to, the answer holds the publications that are current now. With both, those that were current at some time in the period; with only one, the period has no limit on the other side. Ordered by category priority, lowest first, then with the newest first.",
+        "description": "Lists the publications in the categories the system makes public: published issues of publication series and the other publications in use. Without from and to, the answer holds the publications that are current now. With both, those that were current at some time in the period; with only one, the period has no limit on the other side. Ordered by category priority, lowest first, then with the newest first. Publications of the same moment always come in the same order: by the sort order set in the system, lowest first and those without one last, then by name.",
         "parameters": [
           {
             "$ref": "#/components/parameters/lang"
@@ -944,8 +944,13 @@
         "properties": {
           "messageId": {
             "type": "string",
-            "description": "The id of the message referred to. It is usually the short id of the other message, which /message/{messageId} resolves as well as a message id; the model does not require any format.",
+            "description": "The id of the message referred to. It is usually the short id of the other message, which /message/{messageId} resolves as well as a message id; the model does not require any format. The reference of a cancellation warning holds the message id, which no two messages share, and gives the short id in shortId.",
             "example": "NM-497-26"
+          },
+          "shortId": {
+            "type": "string",
+            "description": "The short id of the message referred to: what to show for the reference. Given only when the reference is of the type CANCELLATION, messageId is the message id of a public message, and that message has a short id; absent otherwise, and messageId is then what to show.",
+            "example": "NW-014-26"
           },
           "type": {
             "$ref": "#/components/schemas/ReferenceType"
@@ -1551,6 +1556,11 @@
             "items": {
               "$ref": "#/components/schemas/PublicationDesc"
             }
+          },
+          "edition": {
+            "type": "string",
+            "description": "The edition of an issue of a publication series: usually a number, but it can be any text. Sent only when another edition of the issue has the same title, so that a client can tell the two apart; otherwise it is left out.",
+            "example": "2"
           }
         }
       },
@@ -1696,7 +1706,7 @@
           },
           "message": {
             "type": "string",
-            "example": "Unresolvable publication id(s): 5eab7f50-d890-42d9-8f0a-d30e078d3d5a"
+            "example": "The publication does not exist, or it is not available to you: 5eab7f50-d890-42d9-8f0a-d30e078d3d5a"
           }
         }
       },

@@ -129,11 +129,13 @@ describe('EditorFieldsService', () => {
 
       service.expandAll();
       expect(service.isExpanded('type')).toBe(true);
+      expect(service.isExpanded('promulgation')).toBe(true);
       expect(service.isExpanded('description', 0)).toBe(true);
       expect(service.isExpanded('description', 1)).toBe(true);
 
       service.collapseAll();
       expect(service.isExpanded('type')).toBe(false);
+      expect(service.isExpanded('promulgation')).toBe(false);
       expect(service.isExpanded('description', 0)).toBe(false);
       expect(service.isExpanded('description', 1)).toBe(false);
     });
@@ -217,6 +219,47 @@ describe('EditorFieldsService', () => {
       expect(service.edited('title')).toBe(true);
       // `source` slices the same descs but is unchanged — its dot must stay off.
       expect(service.edited('source')).toBe(false);
+    });
+
+    describe('attachments', () => {
+      const base: Message = {
+        id: 'm',
+        attachments: [
+          {
+            path: 'messages/m/chart.png',
+            fileName: 'chart.png',
+            display: 'BELOW',
+            descs: [{ lang: 'en', caption: 'The harbour' }],
+          },
+        ],
+      };
+      const [file] = base.attachments!;
+
+      it.each<[string, Message['attachments']]>([
+        ['a caption', [{ ...file, descs: [{ lang: 'en', caption: 'The outer harbour' }] }]],
+        ['the place in the message', [{ ...file, display: 'ABOVE' }]],
+        ['the size', [{ ...file, width: '50%' }]],
+        ['an added file', [file, { path: 'messages/m/new.pdf', fileName: 'new.pdf' }]],
+        ['a removed file', []],
+      ])('flips when the user changes %s', (_label, attachments) => {
+        const { service, facade } = setup({ message: base, baseline: base });
+        TestBed.tick();
+        expect(service.edited('attachments')).toBe(false);
+
+        facade.message.set({ ...base, attachments });
+        expect(service.edited('attachments')).toBe(true);
+      });
+
+      it('stays off for a blank caption in another language', () => {
+        const { service, facade } = setup({ message: base, baseline: base });
+        TestBed.tick();
+
+        facade.message.set({
+          ...base,
+          attachments: [{ ...file, descs: [{ lang: 'da', caption: '' }, ...(file.descs ?? [])] }],
+        });
+        expect(service.edited('attachments')).toBe(false);
+      });
     });
 
     it('flips a part-indexed per-language field for the changed part only', () => {
@@ -463,6 +506,29 @@ describe('EditorFieldsService', () => {
       expect(c.getAttribute('tabindex')).toBe('-1');
     });
 
+    it('gives the tab stop to the first label on the page, whichever registers first', () => {
+      const { service } = setup();
+      service.registerLabel(c);
+      service.registerLabel(a);
+      service.registerLabel(b);
+
+      expect([a, b, c].map((el) => el.getAttribute('tabindex'))).toEqual(['0', '-1', '-1']);
+    });
+
+    it('leaves the tab stop where the person moved it, until every label is gone', () => {
+      const { service } = setup();
+      service.registerLabel(b);
+      service.registerLabel(c);
+      service.focusNext(b);
+      service.registerLabel(a);
+      expect([a, b, c].map((el) => el.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
+
+      [a, b, c].forEach((el) => service.unregisterLabel(el));
+      service.registerLabel(b);
+      service.registerLabel(a);
+      expect([a, b].map((el) => el.getAttribute('tabindex'))).toEqual(['0', '-1']);
+    });
+
     it('focusNext / focusPrevious move the tab stop and DOM focus in document order', () => {
       const { service } = setup();
       [a, b, c].forEach((el) => service.registerLabel(el));
@@ -581,18 +647,35 @@ describe('EditorFieldsService', () => {
   });
 
   describe('opt-in session lifecycle', () => {
-    it('resets opt-ins on a fresh load (new loaded-baseline identity)', () => {
-      const base = fieldsMsg({ note: false });
+    it('keeps an added field over a save or a reload of the same message', () => {
+      const base = fieldsMsg({ source: false });
       const { service, facade } = setup({ message: base, baseline: base });
       TestBed.tick();
+      service.toggleOptIn('source');
 
-      service.toggleOptIn('note');
-      expect(service.showField('note')).toBe(true);
-
-      // A fresh load stamps a new baseline identity — the reset boundary.
-      facade.loadedBaseline.set(fieldsMsg({ note: false }));
+      facade.message.set(fieldsMsg({ source: false }));
+      facade.loadedBaseline.set(fieldsMsg({ source: false }));
       TestBed.tick();
-      expect(service.showField('note')).toBe(false);
+      expect(service.showField('source')).toBe(true);
+    });
+
+    it('drops an added field when the message is left, also when it is opened again', () => {
+      const base = fieldsMsg({ source: false });
+      const { service, facade } = setup({ message: base, baseline: base });
+      TestBed.tick();
+      service.toggleOptIn('source');
+
+      // Left: another message is open, or none. No row asks for the field meanwhile.
+      facade.loadedBaseline.set(undefined);
+      TestBed.tick();
+      facade.loadedBaseline.set(fieldsMsg({ source: false }));
+      TestBed.tick();
+      expect(service.showField('source')).toBe(false);
+
+      service.toggleOptIn('source');
+      facade.loadedBaseline.set({ ...base, id: 'm-2' });
+      TestBed.tick();
+      expect(service.showField('source')).toBe(false);
     });
 
     it('preserves an opt-in across an adjust that still hides the field', () => {

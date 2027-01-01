@@ -18,6 +18,7 @@ package org.niord.web;
 import org.niord.core.changes.ChangeAction;
 import org.niord.core.changes.ChangeKind;
 import org.niord.core.changes.ChangeRecord;
+import io.restassured.http.ContentType;
 import io.restassured.response.ValidatableResponse;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -44,6 +45,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -181,6 +184,63 @@ class UserDeleteMailingListsITTest extends ITTest {
                 .then().statusCode(200)
                 .body("availableRecipients.username", not(hasItem(LEAVER)))
                 .body("availableRecipients.username", hasItem(STAYER));
+    }
+
+    /**
+     * A page opened before the user was deleted still names the user, with the address the user had. The kept record
+     * is no recipient: the drawer's save stores the others, and Join is refused with the reason.
+     */
+    @Test
+    void aDeletedUserIsNotMadeARecipientAgain() throws Exception {
+        try (KeycloakAdminStub keycloak = KeycloakAdminStub.start().withUser(KEYCLOAK_ID, LEAVER)) {
+            pointKeycloakAt(keycloak.baseUrl());
+            deleteLeaver().statusCode(204);
+        }
+
+        given().auth().oauth2(accessToken()).contentType(ContentType.JSON)
+                .body(List.of(userBody(LEAVER), userBody(STAYER)))
+                .when().put("/rest/mailing-lists/mailing-list/" + LIST_B + "/users")
+                .then().statusCode(200)
+                .body("selectedRecipients.username", equalTo(List.of(STAYER)));
+        assertEquals(List.of(STAYER), Tx.requiringNew().call(() -> recipients(LIST_B)));
+
+        given().auth().oauth2(accessToken()).contentType(ContentType.JSON)
+                .body(Map.of("user", userBody(LEAVER), "recipient", true))
+                .when().put("/rest/mailing-lists/mailing-list/" + LIST_B + "/update-status")
+                .then().statusCode(400)
+                .body("detail", containsString("no e-mail address for the user " + LEAVER));
+        assertEquals(List.of(STAYER), Tx.requiringNew().call(() -> recipients(LIST_B)));
+    }
+
+    /** A list that already holds such a record can be read, and the record can be taken off, in both ways */
+    @Test
+    void aRecipientWithoutAnAddressCanBeTakenOffTheList() {
+        Tx.requiringNew().run(() -> user(LEAVER).setEmail(null));
+
+        given().auth().oauth2(accessToken())
+                .when().get("/rest/mailing-lists/mailing-list/" + LIST_A + "/users")
+                .then().statusCode(200)
+                .body("selectedRecipients.username", hasItem(LEAVER));
+
+        given().auth().oauth2(accessToken()).contentType(ContentType.JSON)
+                .body(Map.of("user", userBody(LEAVER), "recipient", false))
+                .when().put("/rest/mailing-lists/mailing-list/" + LIST_B + "/update-status")
+                .then().statusCode(200).body(equalTo("true"));
+        given().auth().oauth2(accessToken()).contentType(ContentType.JSON)
+                .body(List.of(userBody(STAYER)))
+                .when().put("/rest/mailing-lists/mailing-list/" + LIST_A + "/users")
+                .then().statusCode(200)
+                .body("selectedRecipients.username", equalTo(List.of(STAYER)));
+
+        Tx.requiringNew().run(() -> {
+            assertEquals(List.of(STAYER), recipients(LIST_A));
+            assertEquals(List.of(), recipients(LIST_B));
+        });
+    }
+
+    /** The user as a page read it before the user was deleted */
+    private static Map<String, Object> userBody(String username) {
+        return Map.of("username", username, "email", username + "@test.niord");
     }
 
     @Test

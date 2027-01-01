@@ -5,7 +5,10 @@ import { LanguageFlag } from '../../../../shared/components/language-flag/langua
 import { Icon } from '../../../../shared/icons/icon';
 import { partTypeLabelKey } from '../../../../shared/utils/part-type-label-key';
 import { Message, MessagePart } from '../../models/message.model';
-import { MessageDescriptionService } from '../../services/message-description.service';
+import {
+  MessageDescriptionService,
+  type ForeignLanguage,
+} from '../../services/message-description.service';
 import { MessageIdBadge } from '../message-id-badge/message-id-badge';
 import { MessagePart as MessagePartComponent } from '../message-part/message-part';
 import { MessageAttachment } from '../message-attachment/message-attachment';
@@ -16,14 +19,17 @@ import { MessagePublication } from '../message-publication/message-publication';
 import { MessageSource } from '../message-source/message-source';
 import { PromulgationList } from '../../promulgation/promulgation-list/promulgation-list';
 
-/** A language a message is shown in instead of the one asked for, as its flag is drawn. */
-export interface ForeignLanguage {
-  /** The language code, e.g. `da`. */
-  readonly lang: string;
-  /** The flag the build ships for the language; absent when it ships none. */
-  readonly flagPath?: string;
-  /** The language's own name, the flag's accessible name. */
-  readonly name: string;
+/**
+ * Whether HTML shows nothing: no character, and no element that is seen without one. The text is
+ * read from the parsed document, which runs no script and fetches nothing, and not by cutting tags
+ * out of the string, which a tag written inside another would survive.
+ */
+export function isBlankHtml(html: string | undefined): boolean {
+  if (!html) {
+    return true;
+  }
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  return (body.textContent ?? '').trim() === '' && body.querySelector('img, hr, table') === null;
 }
 
 @Component({
@@ -90,7 +96,10 @@ export class MessageDetailsRenderer {
   );
 
   readonly references = computed(() => this.message().references ?? []);
-  readonly parts = computed(() => this.message().parts ?? []);
+  /** The parts with a subject or a text to show; a blank part would leave its label standing alone. */
+  readonly parts = computed(() =>
+    (this.message().parts ?? []).filter((part) => this.hasText(part)),
+  );
   readonly charts = computed(() => this.message().charts ?? []);
   readonly allAttachments = computed(() => this.message().attachments ?? []);
 
@@ -132,6 +141,11 @@ export class MessageDetailsRenderer {
   readonly attachmentsToggleLabel = computed(() =>
     this.showAttachments() ? this.hideAttachmentsLabel() : this.showAttachmentsLabel(),
   );
+
+  private hasText(part: MessagePart): boolean {
+    const desc = this.descriptionService.getDescription(part.descs, this.language());
+    return (!part.hideSubject && !!desc?.subject) || !isBlankHtml(desc?.details);
+  }
 
   partTypeLabel(part: MessagePart): string {
     const type = part.type?.toLowerCase();

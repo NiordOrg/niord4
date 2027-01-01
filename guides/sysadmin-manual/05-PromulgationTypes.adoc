@@ -99,7 +99,8 @@ a| Whether the type is ticked for a message:
   All*, which does it for every ticked type), and when an editor creates a message from a message
   template. A NAVTEX template can, for instance, begin the text with the message's area. *Add path*
   adds a row; each row has buttons to move it up
-  or down, to pick a script resource from a list, to open it, and to remove the row. Script
+  or down, to pick a script resource from a list, to open it, and to remove the row. A path that no
+  script resource has is marked _No template or script has this path._, but can be saved. Script
   resources are described in the <<script-resources,Script Resources>> chapter.
 |===
 
@@ -186,8 +187,8 @@ non-production deployment does not post", and nothing else happens.
 === Deleting a Promulgation Type
 
 Click the bin of a row (*Delete Promulgation Type*) and confirm with *Yes*. Niord deletes only the
-type itself, so it refuses a type that something still refers to, and answers "Error deleting
-promulgation type":
+type itself, so it refuses a type that something still refers to, and the page says "The promulgation
+type was not deleted:" with the reason, which names what refers to the type and how many there are:
 
 * a type that messages have been promulgated with. Untick *Active* instead.
 * a NAVTEX type that still has transmitters, or a SafetyNET type that still has areas. Delete them
@@ -201,6 +202,8 @@ promulgation type":
 The action menu (the cog) has *Export...*, which downloads every promulgation type as a JSON file,
 and *Import...*, which uploads such a file and runs the _promulgation-type-import_ batch job (see
 <<sysadmin-lists,Working with the Sysadmin Lists>>).
+
+A file with a type whose service your Niord does not have is refused, and nothing of it is imported.
 
 The import adds the types Niord lacks. A type that exists already, by its type ID, is overwritten by
 the file: its name, active flag, requirement, priority, language, domains, restrict types and script

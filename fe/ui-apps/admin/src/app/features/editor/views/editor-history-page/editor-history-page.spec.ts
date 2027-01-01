@@ -147,7 +147,7 @@ describe('EditorHistoryPage ≤2-select cap', () => {
   });
 
   it('tells two entries with the same version number apart', () => {
-    // A message carried over from an older system can hold two entries numbered alike.
+    // The backend numbers the entries without repeats; the selection does not rely on it.
     const view = setup();
     // `created` arrives as epoch milliseconds, the way the backend sends message dates.
     const later = hist(3, '{"v":"later"}', Date.UTC(2016, 4, 2, 9));
@@ -193,5 +193,22 @@ describe('EditorHistoryPage single-revision attachment extraction (audit C4)', (
     view.toggle(hist(2, '{"attachments":[{"id":"a1"}]}'));
     view.toggle(hist(1, '{"attachments":[{"id":"a2"}]}'));
     expect(view.attachments()).toBeUndefined();
+  });
+});
+
+describe('EditorHistoryPage attachments of a revision', () => {
+  it('a click on an attachment opens its preview', () => {
+    const view = setup();
+    const fixture = lastFixture!;
+    view.toggle(
+      hist(1, '{"attachments":[{"fileName":"chart.png","type":"image/png","path":"a/chart.png"}]}'),
+    );
+    fixture.detectChanges();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('app-message-attachment-preview-dialog')).toBeNull();
+
+    host.querySelector<HTMLButtonElement>('app-message-attachment button')?.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-message-attachment-preview-dialog')).not.toBeNull();
   });
 });

@@ -23,7 +23,8 @@ package org.niord.core.message;
  * the type (and thereby the scope - local, coastal, sub-area, NAVAREA) of the warning it
  * cancels, and the S-124 {@code warningType} derivation is unaffected. The kind is deliberately
  * not part of the public {@code org.niord.model} API - it is exposed via
- * {@link org.niord.core.message.vo.SystemMessageVo} only.
+ * {@link org.niord.core.message.vo.SystemMessageVo}, and to the users of the current domain via
+ * {@link org.niord.core.message.vo.MessageWithKindVo} in the message lists and the message window.
  * <p>
  * See {@code docs/s124-cancellation-plan.md}.
  */

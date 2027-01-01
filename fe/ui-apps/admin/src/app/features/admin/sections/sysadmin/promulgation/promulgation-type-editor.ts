@@ -25,6 +25,7 @@ import { MAIN_TYPES, type MainType } from '../../../../../shared/models/main-typ
 import type { MessageType } from '../../../../messages/models/message.model';
 import { ScriptResourcesField } from '../../../components/script-resources-field/script-resources-field';
 import { PromulgationAdminApiService } from '../../../services/api/promulgation-admin-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import {
   PROMULGATION_ADMIN_PLUGINS,
   type PromulgationAdminPluginInputs,
@@ -97,12 +98,14 @@ export class PromulgationTypeEditor {
   private readonly api = inject(PromulgationAdminApiService);
   private readonly domainFacade = inject(DomainFacade);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly transloco = inject(TranslocoService);
   private readonly language = inject(LanguageService);
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<PromulgationTypeEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<PromulgationTypeEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -281,12 +284,16 @@ export class PromulgationTypeEditor {
         this.notifications.success(
           add ? 'admin.promulgation.toast.created' : 'admin.promulgation.toast.updated',
         );
-        this.saved.emit();
+        this.saved.emit(model);
       },
-      error: () => {
-        this.saving.set(false);
-        this.notifications.error(
+      error: (error: unknown) => {
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
+        this.refusals.tell(
+          error,
+          'admin.promulgation.toast.saveRefused',
           add ? 'admin.promulgation.toast.createError' : 'admin.promulgation.toast.updateError',
+          this.model() === model ? undefined : payload.typeId,
         );
       },
     });

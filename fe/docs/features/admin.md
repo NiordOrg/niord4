@@ -67,7 +67,31 @@ means closed. The form is rebuilt only when the drawer (re)opens, so a language 
 cannot wipe unsaved input. Save is gated on the serialized-baseline comparison of
 [`../angular-conventions.md`](../angular-conventions.md) → _Signal Forms_, never on `dirty`. A
 failed save keeps the drawer open with the values intact. `[dirty]` on `<app-drawer>` arms the
-discard prompt on every close path (button, ✕, Esc, backdrop).
+discard prompt on every close path (button, ✕, Esc, backdrop). A drawer can be closed while its save
+runs and opened on another entry, so `saved` carries the model that was saved: the page closes the
+drawer only while that model is the open one, and loads the list again either way. A save that fails
+then names its entry in the toast ("About '101': …"): the editors tell a failed save through
+`RefusalNoticeService` (`features/admin/services/`), with the entry's name when the entry is no longer
+the one shown; an editor that words the failure itself (a user, a contact, a setting, a publication
+category, a publication series and a one-off publication) hands it that text (`error`). A failed save
+of firing periods on the _Schedule_ page always names the area and the day.
+
+`[saving]` on `<app-drawer>` is the editor's own save. Closing then says that the changes are still
+being saved (`shared.discard.saving`), and does not ask to leave without saving; the route guards and
+the tree pages say the same.
+
+**An entry waits for its own save.** An entry closed while its save runs would open again on the values
+from before it, and saving those would undo it. The editors of charts, areas, categories, sources,
+users, contacts and publication categories therefore track their request in `RunningSavesService`
+(`features/admin/services/`), by kind and id. A list page holds the row's pencil until the save is
+answered, and then until the list has been read again; it stays enabled with `aria-disabled`, so that
+the closing drawer can give it the focus back. A tree page marks the entry at once and reads it when
+the save is answered. The series and one-off editors open at once and are brought up to date by the
+answer, and so is the _Tailor this issue_ drawer, as long as nothing has been typed in it.
+
+**No answer is not a refusal.** When a save, move, sort or delete on the Areas and Categories pages ends
+without any answer (`wasUnanswered`), nobody knows whether it was carried out: the page says so
+(`admin.shell.unanswered`) and reads the tree again. What was typed stays in the editor.
 
 **Text limits.** A text input whose database column has a limit carries `<app-length-counter>`
 under it, "n of max characters": the category, series and one-off names and the category
@@ -76,6 +100,11 @@ series' short and NAVTEX formats (255), a dictionary value and long version (1,0
 setting (1,998, since the value is stored as JSON with its two quotes in the column's 2,000). Nothing
 is cut: a longer text stays in the field, the line turns red and says by how much, and Save waits
 until it fits. The backend answers a longer value that still arrives with 400 naming the limit.
+
+**A required name.** Where Save, or OK, asks for the name in one language (the default one for areas,
+sources and template categories; the first of the configured list for mailing lists and template
+parameters), `<app-required-name-hint>` under the name inputs names that language while only another
+one is filled.
 
 **Per-language text** follows the configured language list in either of two shapes, and the
 difference is load-bearing. Sources and Mailing lists pad the record's descs to every configured language in
@@ -100,11 +129,16 @@ provided per page, not globally.
 
 Imports (except publication categories, below) use the shared drop-zone dialog: one file,
 auto-uploaded on pick or drop, the backend's raw response shown in a read-only area, and the
-dialog deliberately stays open so the operator can read it. A file whose extension is not accepted
-is dropped silently. The list refetches whenever the dialog closes, by any path. **An upload
+dialog deliberately stays open so the operator can read it. A refused file shows the backend's
+reason there, or the limit for a file above it (`overUploadLimit`, `shared/api/upload-limit.ts`),
+and a file whose extension is not accepted is not uploaded: the area names the
+accepted ones. The list refetches whenever the dialog closes, by any path. **An upload
 answers with a job submission, not a result** — imports run as backend batch jobs, so imported
-rows are eventually consistent and may not be on screen when the dialog closes. A consumer can
-point the dialog at the batch-job page for the job it starts.
+rows are eventually consistent and may not be on screen when the dialog closes. A consumer
+points the dialog at the batch-job page for the job it starts, on the pages open to an administrator
+only for a sysadmin, since `/sysadmin` refuses everybody else. The link and the note that the import
+runs in the background follow the answer (`startedJob`, `shared/api/import-answer.ts`): an answer
+with status 200 may also say that nothing was started.
 
 **Unsaved work** is guarded twice in the tree sections (Areas here, Categories in `/sysadmin`): a
 route `CanDeactivate` guard blocks rail or back-button navigation while the inline editor is
@@ -133,11 +167,15 @@ A global, domain-agnostic catalogue: no domain picker, and a domain switch chang
 Charts carry no localized text, so a UI language switch does not refetch them either.
 
 - A chart holds `chartNumber` (the string primary key, required), an optional international
-  number, name, scale (rendered `1:{scale}` with the active locale's grouping separator; the
-  editor refuses a scale below 1 and leaves an empty one allowed),
+  number, name, scale (rendered `1:{scale}` with the active locale's grouping separator),
   horizontal datum (free text, `WGS84` on a new chart), an active flag, and an optional coverage
   extent. `chartNumber` is **immutable** — the field is disabled on edit, because it is the path
   id the update is sent to.
+- The international number and the scale are integers on the server, which cuts a fraction off
+  without a word, so the drawer refuses anything but a whole number, and a scale below 1. It also
+  refuses a number outside the 32-bit range of the columns: the international number goes from
+  -2147483648 to 2147483647, the scale to 2147483647. The server answers such a number with a 400
+  that names the field and the range. Both may be empty.
 - The single filter box matches four fields case-insensitively: chart number, international
   number, horizontal datum and name. Horizontal datum is searchable although it is not a column;
   `scale` deliberately is not.
@@ -190,8 +228,14 @@ Toolbar and tree:
   loaded parent drives the sorting inheritance above. Add is disabled while a node is selected but
   its detail has not arrived, so a new area can never be parented against a stale record.
 - **Move up / down** reorder siblings and are enabled only while editing an existing area with no
-  unsaved changes. Re-parenting is drag-only: dropping on a node moves the area under it, dropping
-  on empty space moves it to the root, and a confirm names the target parent or the root.
+  unsaved changes. Quick clicks are sent one after another, since the server refuses the later of two
+  that cross (409). Re-parenting is drag-only: dropping on a node moves the area under it, dropping
+  on empty space moves it to the root, and a confirm names the target parent or the root. A drop on
+  one of the node's own descendants asks and sends nothing, and a toast says why. The move closes the
+  editor when it holds the moved area or one below it, which was read with its old parents, or an
+  inactive area that is the new parent or stands above it, which the server makes active: a save of
+  what was read before would undo either. Unsaved changes there are asked about first; the editor of
+  any other area stays open as it is.
 - Every mutation refetches the tree — the server is the authority on the resulting order.
 
 Cog actions:
@@ -220,6 +264,8 @@ from. A flat, global catalogue; the endpoints ignore the domain header.
 - The active flag is the point of the section: the message editor's source picker offers active
   sources only (it filters client-side on the flag), so deactivating a source hides it from editors
   without touching historical references.
+- Edit opens the drawer when the source has loaded; a later Edit or New ends a read still in flight,
+  so a late answer never replaces the source in the drawer.
 - Export opens the all-language catalogue with a one-time `user` ticket; import starts the
   backend source-import job.
 
@@ -244,15 +290,31 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   toolbar (the URL and realm come from the live Keycloak adapter, with `niord` as a last-resort
   realm fallback).
 - The password field is **write-only**: blank means unchanged and stays off the wire. The three
-  required-action checkboxes (update profile, update password, verify email) are sent **on create
-  only**; they cannot be re-applied through this form.
+  required-action checkboxes (update profile, update password, verify email) are shown and sent **on
+  create only**; they cannot be re-applied through this form. A password sent together with
+  `UPDATE_PASSWORD` is set as a temporary one, so Keycloak asks for a new one at the first sign-in.
+  A password sent without actions, as on every edit, is temporary too while the account still has
+  `UPDATE_PASSWORD` pending, so the user is still asked; a request that names actions decides by those.
+- A create or update that Keycloak does not carry out is answered with a sentence, which the toast
+  shows: 409 (the user name or the e-mail address is already in use, and which), 400 (a value or the
+  password Keycloak does not accept, with its reason), 403 (Keycloak refused), 404 (no such user) or 502
+  (Keycloak failed or could not be reached). The password is set after the account is saved, so a
+  password refused on create leaves an account without one, and one refused on update leaves the old
+  password with the other changes made in Keycloak; the sentence says so. The preferred language, which
+  Niord keeps itself, is not saved in either case. Such an answer carries no code, so the editor
+  knows it by how the sentence begins (`ADDED_IN_PART`, `UPDATED_IN_PART` in `user-editor.ts`, equal
+  to the texts in the backend's `UserService`). After a create the drawer closes, since a second Save
+  could only be refused, and the notice stays until it is closed; after an update the drawer stays
+  open. The list is loaded again in both cases.
 - A preferred language is a single code, not per-language text; blank is omitted from the payload
   rather than sent empty.
 - The **Groups** tab shows the Keycloak group tree read-only and **scoped to the session domain**
   server-side, so switching domain changes which groups and memberships are visible. Only active
   groups can be joined; groups the user already belongs to are pruned from the available tree, but
   a joined parent's still-unjoined children surface in its place. Re-parenting groups is not
-  possible here. A join or leave that is not carried out is never shown as done: the backend
+  possible here. Leaving a group asks first when the open user is the one signed in, by username, since
+  it can take away the right to join again; anybody else leaves at once. A join or leave that is not
+  carried out is never shown as done: the backend
   answers 403 (the group or the user is above the caller's own roles, or Keycloak refused), 404 (no
   such user or group) or 502 (Keycloak failed or could not be reached) with a sentence, which the
   error toast shows.
@@ -261,7 +323,8 @@ on the client; the realm holds operators, not end users, so one fetch is fine.
   domain. Saving or deleting a user who holds more than the caller is refused (403) with a sentence,
   which the toast shows; the list does not mark such users beforehand.
 - The **Mailing lists** tab toggles membership by `username`; a successful toggle is quiet and
-  re-resolves the flags.
+  re-resolves the flags, and a failed one says so with the server's reason. While a join or leave runs,
+  a second click on the same list, or on any group, does nothing: the server would refuse it.
 
 ### Contacts
 
@@ -282,7 +345,9 @@ one subject per language.
 **Permission split.** The section opens to admin and sysadmin, but create, edit, copy, delete,
 import and export are sysadmin-only — a plain admin sees the list and manages recipients. The id is
 a user-entered string primary key, immutable after create and URL-encoded into every call; **Copy**
-loads the details and clears the id so the save creates rather than overwrites.
+loads the details and clears the id so the save creates rather than overwrites. Edit and Copy open the
+drawer when the details have loaded; a later New, Edit or Copy ends a read still in flight, so a late
+answer never replaces the list in the drawer.
 
 **Triggers.** Two kinds, edited as collapsible cards inside the drawer:
 
@@ -305,16 +370,27 @@ loads the details and clears the id so the save creates rather than overwrites.
   so edits can be tried before saving; the index is read at click time because reordering or
   deleting shifts it. A status-change trigger needs a test message (remembered in the browser
   across sessions); the produced mails list in a table and the selected body renders in a sandboxed
-  iframe, never as injected HTML.
+  iframe, never as injected HTML. A refused test shows the backend's reason in the dialog, and Execute
+  clears the mails of the test before.
+- A trigger may be saved without script resources, and a status-change trigger without a status. The
+  server leaves the empty collections out of its answer, and the API service reads them as empty.
 - Expanding or collapsing a card never marks the form dirty.
 
 **Recipients.** The count on each row opens the recipients drawer, which is available to plain
 admins. Users and contacts are separate dual-list transfers, each with its own Save that is an
-**authoritative bulk replace** of that side's selection. Saving toasts and keeps the drawer open so
-both sides can be worked in one visit; an unsaved selection on either side guards the close. The
-bulk add-all and remove-all buttons are deliberately **filter-aware** — they move the currently
-filtered subset and show its count, never the whole list. Membership is keyed by `username` for
-users and by `email` for contacts.
+**authoritative bulk replace** of that side's selection. The drawer shows nobody until the
+recipients have loaded; closing it, or opening another list, ends the reads still in flight, so a
+late answer never puts one list's recipients in the drawer, or with Save in the list, of another.
+A Save shows what the server answers that it stored, and a change made while it runs stays an unsaved
+change. The server leaves out a user or contact deleted meanwhile, and any user it has no e-mail address
+for (a deleted user's record stays, without its address), so the toast names whoever was sent and not
+stored. The address may be missing on a row an older list still holds: it is read as empty text, and a
+row with neither address nor name shows the user name. The Join in the user's drawer is refused for such
+a user (400, with the reason).
+Saving toasts and keeps the drawer open so both sides can be worked in one visit; an unsaved
+selection on either side guards the close. The bulk add-all and remove-all buttons are deliberately
+**filter-aware** — they move the currently filtered subset and show its count, never the whole list.
+Membership is keyed by `username` for users and by `email` for contacts.
 
 ## Publications
 
@@ -368,7 +444,8 @@ field nothing in the product could extend.
   them rather than with a guess. A refused delete leaves the editor open.
 - Import does not use the shared drop dialog: it confirms first, naming what the file overwrites
   (every category the file names is rewritten field for field; one that exists only here is left
-  standing), then opens the picker. The upload runs as a batch job, so the toast reports acceptance,
+  standing), then opens the picker. A file that is not `.json` is not uploaded, with the shared
+  dialog's text. The upload runs as a batch job, so the toast reports acceptance,
   not completion.
 
 ## Where the code lives

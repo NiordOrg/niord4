@@ -35,6 +35,7 @@ import org.niord.core.geojson.FeatureCollection;
 import org.niord.core.message.*;
 import org.niord.core.model.BaseEntity;
 import org.niord.core.schedule.vo.FiringAreaPeriodsVo;
+import org.niord.core.schedule.vo.FiringPeriodVo;
 import org.niord.core.service.BaseService;
 import org.niord.core.util.TimeUtils;
 import org.niord.model.DataFilter;
@@ -47,6 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.niord.core.web.NiordWebException;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -186,9 +188,7 @@ public class FiringScheduleService extends BaseService {
 
         // Substitute the domain with the persisted ones
         Domain domain = persistedDomain(schedule.getDomain(), "domain");
-        if (domain.getFiringSchedule() != null) {
-            throw new NiordWebException("The domain " + domain.getDomainId() + " already has a firing schedule", 409);
-        }
+        checkHasNoFiringSchedule(domain);
         schedule.setDomain(domain);
         domain.setFiringSchedule(schedule);
 
@@ -219,10 +219,23 @@ public class FiringScheduleService extends BaseService {
     }
 
     /**
+     * Checks that the domain can take a firing schedule: a domain has one at most
+     *
+     * @param domain the domain
+     * @throws NiordWebException (409) when the domain already has a firing schedule
+     */
+    private static void checkHasNoFiringSchedule(Domain domain) {
+        if (domain.getFiringSchedule() != null) {
+            throw new NiordWebException("The domain " + domain.getDomainId() + " already has a firing schedule", 409);
+        }
+    }
+
+    /**
      * Updates the firing schedule data from the schedule template
      *
      * @param schedule the firing schedule to update
      * @return the updated firing schedule
+     * @throws NiordWebException (409) when it names another domain, which already has a firing schedule
      */
     @Transactional
     public FiringSchedule updateFiringSchedule(FiringSchedule schedule) {
@@ -236,7 +249,10 @@ public class FiringScheduleService extends BaseService {
         // Substitute the domain with the persisted ones
         Domain domain = domainLookupService.findByDomainId(schedule.getDomain().getDomainId());
         if (!Objects.equals(original.getDomain().getDomainId(), domain.getDomainId())) {
+            checkHasNoFiringSchedule(domain);
             original.getDomain().setFiringSchedule(null);
+            // The domain it leaves is written first: the database lets one domain at a time refer to a schedule
+            em.flush();
         }
         original.setDomain(domain);
         domain.setFiringSchedule(original);
@@ -372,7 +388,8 @@ public class FiringScheduleService extends BaseService {
      * @param date the date to update the firing periods for
      * @param lang the language to filter areas by
      * @return the updated firing area periods
-     * @throws NiordWebException (409) when a period sent with an id is not a stored period of the area
+     * @throws NiordWebException (409) when a period sent with an id is not a stored period of the area, or a new or
+     *         changed period is identical to another of the area
      */
     public FiringAreaPeriodsVo updateFiringAreaPeriodsForDate(FiringAreaPeriodsVo firingAreaPeriods, Date date, String lang) {
 
@@ -390,6 +407,24 @@ public class FiringScheduleService extends BaseService {
                 .collect(Collectors.toList());
         updatedFps.forEach(fp -> fp.setLegacyId(fp.isNew() ? null : storedPeriodOf(area, fp.getId()).getLegacyId()));
 
+        // The stored periods the save leaves out, which it deletes. A body that names the periods it loaded deletes only
+        // those of them it left out, never a period it did not load, so a period another tab added after this one
+        // loaded is kept (FIRING8); a body without them replaces the day's periods
+        Set<Integer> sentFpIds = updatedFps.stream()
+                .filter(BaseEntity::isPersisted)
+                .map(BaseEntity::getId)
+                .collect(Collectors.toSet());
+        Set<Integer> loadedFpIds = firingAreaPeriods.getLoadedPeriodIds() == null
+                ? null
+                : new HashSet<>(firingAreaPeriods.getLoadedPeriodIds());
+        Set<Integer> deletedFpIds = currentFiringPeriods.getFiringPeriods().stream()
+                .map(FiringPeriodVo::getId)
+                .filter(id -> !sentFpIds.contains(id))
+                .filter(id -> loadedFpIds == null || loadedFpIds.contains(id))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+
+        checkNoRepeatedPeriod(area, updatedFps, deletedFpIds);
+
         // Handle new firing periods
         updatedFps.stream()
                 .filter(BaseEntity::isNew)
@@ -406,25 +441,54 @@ public class FiringScheduleService extends BaseService {
                 .filter(fp -> !isUnchangedPeriodOfAnEarlierDay(fp, dayStart))
                 .forEach(this::updateFiringPeriod);
 
-        // Create a look-up of all updated (i.e. existing firing periods)
-        Set<Integer> updatedFpIds = updatedFps.stream()
-                .filter(BaseEntity::isPersisted)
-                .map(BaseEntity::getId)
-                .collect(Collectors.toSet());
-
-        // Handle deleted firing periods. A body that names the periods it loaded deletes only those of them it left
-        // out, never a period it did not load, so a period another tab added after this one loaded is kept
-        // (FIRING8); a body without them replaces the day's periods
-        Set<Integer> loadedFpIds = firingAreaPeriods.getLoadedPeriodIds() == null
-                ? null
-                : new HashSet<>(firingAreaPeriods.getLoadedPeriodIds());
-        currentFiringPeriods.getFiringPeriods().stream()
-                .filter(fp -> !updatedFpIds.contains(fp.getId()))
-                .filter(fp -> loadedFpIds == null || loadedFpIds.contains(fp.getId()))
-                .forEach(fp -> deleteFiringPeriod(fp.getId()));
+        // Handle deleted firing periods
+        deletedFpIds.forEach(this::deleteFiringPeriod);
 
         // Return the updated firing area
         return getFiringAreaPeriods(area.getId(), date, lang);
+    }
+
+    /**
+     * Refuses a save after which a new or changed period has the same start and end as another period of the area:
+     * the firing exercise would announce the same hours twice. A repetition that is stored already and sent back
+     * unchanged does not hold back the save of another change, and periods that only overlap are stored: two units may
+     * fire at overlapping times.
+     *
+     * @param area         the area
+     * @param sent         the periods the body holds, those with an id known to be stored periods of the area
+     * @param deletedFpIds the stored periods the save deletes
+     * @throws NiordWebException (409) when a new or changed period repeats another
+     */
+    private void checkNoRepeatedPeriod(Area area, List<FiringPeriod> sent, Set<Integer> deletedFpIds) {
+        Set<Integer> replacedFpIds = new HashSet<>(deletedFpIds);
+        sent.stream().filter(BaseEntity::isPersisted).map(BaseEntity::getId).forEach(replacedFpIds::add);
+
+        for (FiringPeriod period : sent) {
+            if (!period.firingPeriodDefined()
+                    || period.isPersisted() && !storedPeriodOf(area, period.getId()).hasChanged(period)) {
+                continue;
+            }
+            boolean repeated = sent.stream()
+                    .anyMatch(other -> other != period && other.firingPeriodDefined() && !other.hasChanged(period))
+                    || em.createNamedQuery("FiringPeriod.findByAreaAndDates", FiringPeriod.class)
+                            .setParameter("area", area)
+                            .setParameter("fromDate", period.getFromDate())
+                            .setParameter("toDate", period.getToDate())
+                            .getResultList().stream()
+                            .anyMatch(stored -> !replacedFpIds.contains(stored.getId()));
+            if (repeated) {
+                throw new NiordWebException("The area already has the firing period " + label(period)
+                        + "; take the repeated line out", 409);
+            }
+        }
+    }
+
+    /** The period for a person to read, in the zone of the current domain: "7 Jan 2027 10:00 - 7 Jan 2027 14:00" */
+    private String label(FiringPeriod period) {
+        Domain domain = domainService.currentDomain();
+        DateTimeFormatter format = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm", Locale.ENGLISH)
+                .withZone(domain != null ? domain.timeZone().toZoneId() : ZoneOffset.UTC);
+        return format.format(period.getFromDate().toInstant()) + " - " + format.format(period.getToDate().toInstant());
     }
 
     /**

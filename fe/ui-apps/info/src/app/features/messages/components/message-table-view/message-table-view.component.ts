@@ -7,14 +7,15 @@ import { MessageAreaNameComponent } from '../message-detail-card/message-area-na
 import { openInfoDialog } from '../../../../shared/components/dialog/open-dialog';
 import { LanguageService } from '../../../../core/services/language.service';
 import { AppConfigService } from '../../../../core/services/app-config.service';
-import { Area, Message } from '../../../../core/models/message.model';
+import { Message } from '../../../../core/models/message.model';
+import { AreaHeading } from '../../../../core/models/message.util';
 import { Icon } from '../../../../shared/icons/icon';
 import { ContentLang } from '../../../../shared/directives/content-lang';
 import { MessagesStore } from '../../messages.store';
 
-/** One run of the list: the area heading it starts with, if any, and the messages under it. */
+/** One run of the list: the heading it starts with, if any, and the messages under it. */
 interface AreaRun {
-  readonly heading?: Area;
+  readonly heading?: AreaHeading;
   readonly messages: readonly Message[];
 }
 
@@ -73,7 +74,11 @@ interface AreaRun {
         @for (run of runs(); track run.messages[0].id) {
           @if (run.heading; as heading) {
             <h4 class="message-area-heading col-span-full">
-              <app-message-area-name [area]="heading" [lineage]="false" />
+              @if (heading.area; as area) {
+                <app-message-area-name [area]="area" [lineage]="false" />
+              } @else {
+                {{ 'MSGS_GENERAL' | transloco }}
+              }
             </h4>
           }
           <ul role="list" class="col-span-full m-0 grid list-none grid-cols-subgrid p-0">
@@ -144,10 +149,10 @@ export class MessageTableViewComponent {
   protected readonly appConfig = inject(AppConfigService);
   readonly language = inject(LanguageService).language;
 
-  /** The list cut where each area heading falls. Messages above the first heading have none. */
+  /** The list cut where each heading falls. Messages above the first heading have none. */
   protected readonly runs = computed<readonly AreaRun[]>(() => {
     const headings = this.store.areaHeadings();
-    const runs: { heading?: Area; messages: Message[] }[] = [];
+    const runs: { heading?: AreaHeading; messages: Message[] }[] = [];
     for (const msg of this.store.messages()) {
       const heading = headings.get(msg.id);
       if (heading || runs.length === 0) runs.push({ heading, messages: [] });

@@ -1355,7 +1355,7 @@ country — hence split tokens, hash pins and, later, attestations.
      `JwtAuthenticationConverter`, `JwtDecoder` (Spring Boot's auto-configured bean; `niord-base` declares none,
      `SecurityConfig.java:163-165`, and a country decoder would switch that configuration off and drop the `azp`
      validator, so start-up fails on any `JwtDecoder` bean definition from outside Spring Boot's
-     `OAuth2ResourceServerJwtConfiguration`), `GrantedAuthorityDefaults`, the method-security configuration,
+     `JwtDecoderConfiguration`), `GrantedAuthorityDefaults`, the method-security configuration,
      `NiordDomainFilter`, `DomainService`, `UserService`, `TicketService`, `SettingsService`,
      `ScriptResourceService`, `FmTemplateService`, `JsResourceService`, `MessageMailService`,
      `MailingListExecutionService`, `WebAppConfig`, any CORS configuration (token-validator beans may be added:

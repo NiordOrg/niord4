@@ -25,6 +25,10 @@
     "dateTime": {
       "noTimeZone": "No time zone: choose a domain, or ask a sysadmin to give this domain a time zone"
     },
+    "position": {
+      "latitudeInvalid": "Latitude must be from -90 to 90.",
+      "longitudeInvalid": "Longitude must be from -180 to 180."
+    },
     "distanceUnit": {
       "m": "m",
       "km": "km",
@@ -67,7 +71,10 @@
       "exercisesPartlyFailed": "Firing exercises updated, but {{count}} changes failed. They are tried again within the hour.",
       "exercisesPartlyFailedOne": "Firing exercises updated, but 1 change failed. It is tried again within the hour.",
       "exercisesError": "Error updating firing exercises",
-      "periodsError": "Error updating firing periods"
+      "periodsWithoutMessage": "Firing exercises updated, but {{count}} firing periods are in areas without a published firing area message. No firing exercise message is made for them.",
+      "periodsWithoutMessageOne": "Firing exercises updated, but 1 firing period is in an area without a published firing area message. No firing exercise message is made for it.",
+      "periodsError": "Error updating firing periods",
+      "periodsRefused": "The firing periods were not saved: {{detail}}"
     }
   },
   "main": {
@@ -209,11 +216,14 @@
       "browse": "Choose file",
       "dropHint": "or drop files here",
       "dropZoneLabel": "File upload drop zone",
-      "error": "Could not upload {{fileName}}"
+      "error": "Could not upload {{fileName}}",
+      "refused": "{{fileName}} was not uploaded: {{detail}}",
+      "tooLarge": "{{fileName}} was not uploaded: a file must be smaller than 50 MB."
     },
     "discard": {
       "header": "Unsaved changes",
-      "message": "You have unsaved changes. Leave without saving?"
+      "message": "You have unsaved changes. Leave without saving?",
+      "saving": "The changes are still being saved. If you go on, the save goes on too, and Niord tells you how it went; if it fails, your changes are lost. Go on?"
     },
     "copyLink": {
       "aria": "Copy link",
@@ -221,6 +231,11 @@
       "failed": "The link could not be copied"
     },
     "map": {
+      "controls": {
+        "attributions": "Attributions",
+        "zoomIn": "Zoom in",
+        "zoomOut": "Zoom out"
+      },
       "layers": {
         "osm": "OpenStreetMap",
         "openSeaMap": "OpenSeaMap",
@@ -249,6 +264,9 @@
   },
   "admin": {
     "modelLanguage": "Model language",
+    "hint": {
+      "nameNeeded": "The name is also needed in {{language}}."
+    },
     "charts": {
       "intro": "Add, modify and manage nautical charts.",
       "filterPlaceholder": "Filter charts",
@@ -282,8 +300,10 @@
       "toast": {
         "saved": "Chart saved",
         "saveError": "Error saving chart",
+        "saveRefused": "The chart was not saved: {{detail}}",
         "deleted": "Chart deleted",
-        "deleteError": "Error deleting chart"
+        "deleteError": "Error deleting chart",
+        "deleteRefused": "The chart was not deleted: {{detail}}"
       },
       "import": {
         "title": "Upload Charts File"
@@ -309,8 +329,12 @@
         "active": "Active",
         "chartNumber": "Chart number",
         "intNumber": "International number",
+        "intNumberInvalid": "The international number must be a whole number.",
+        "intNumberRange": "The international number must be from -2147483648 to 2147483647.",
         "name": "Name",
         "scale": "Scale",
+        "scaleInvalid": "The scale must be a whole number of 1 or more.",
+        "scaleTooLarge": "The scale must be at most 2147483647.",
         "horizontalDatum": "Horizontal datum"
       }
     },
@@ -352,12 +376,14 @@
       "toast": {
         "saved": "Area saved",
         "saveError": "Error saving area",
+        "saveRefused": "The area was not saved: {{detail}}",
         "loadError": "Error loading area",
         "deleted": "Area deleted",
         "deleteError": "Error deleting area",
         "deleteRefused": "The area was not deleted: {{detail}}",
         "moveError": "Error moving area",
         "moveRefused": "The area was not moved: {{detail}}",
+        "moveUnderItself": "The area was not moved: an area cannot be moved under one of its own sub-areas",
         "reindexed": "Sort order updated",
         "reindexError": "Error updating sort order"
       },
@@ -445,12 +471,14 @@
       "toast": {
         "saved": "Category saved",
         "saveError": "Error saving category",
+        "saveRefused": "The category was not saved: {{detail}}",
         "loadError": "Error loading category",
         "deleted": "Category deleted",
         "deleteError": "Error deleting category",
         "deleteRefused": "The category was not deleted: {{detail}}",
         "moveError": "Error moving category",
         "moveRefused": "The category was not moved: {{detail}}",
+        "moveUnderItself": "The category was not moved: a category cannot be moved under one of its own sub-categories",
         "reindexed": "Sort order updated",
         "reindexError": "Error updating sort order",
         "testError": "Error executing the template",
@@ -492,7 +520,9 @@
     },
     "shell": {
       "overview": "Overview",
-      "batchBadgeTooltip": "{{count}} running batch jobs"
+      "batchBadgeTooltip": "{{count}} running batch jobs",
+      "aboutEntry": "About '{{entry}}': {{notice}}",
+      "unanswered": "There was no answer, so it is not known whether the change went through. The list is read again."
     },
     "import": {
       "fileLabel": "File",
@@ -503,6 +533,8 @@
       "close": "Close",
       "viewBatchJob": "View batch job",
       "error": "Error importing {{entity}} (error {{status}})",
+      "notImported": "Not imported: {{detail}}",
+      "wrongType": "The file {{fileName}} was not uploaded: choose a file of the type {{types}}.",
       "unchanged": "Unchanged: {{count}}",
       "refused": "Refused ({{count}})",
       "nothingToImport": "The file adds and overwrites nothing.",
@@ -550,7 +582,9 @@
         "saved": "Source saved",
         "deleted": "Source deleted",
         "saveError": "Error saving source",
+        "saveRefused": "The source was not saved: {{detail}}",
         "deleteError": "Error deleting source",
+        "deleteRefused": "The source was not deleted: {{detail}}",
         "loadError": "Error loading source"
       },
       "loadError": "Failed to load sources",
@@ -637,6 +671,7 @@
         "saved": "Entry saved",
         "deleted": "Entry deleted",
         "saveError": "Error saving entry",
+        "saveRefused": "The entry was not saved: {{detail}}",
         "deleteError": "Error deleting entry",
         "deleteRefused": "The entry was not deleted: {{detail}}"
       },
@@ -733,7 +768,9 @@
         "saved": "Parameter type saved",
         "deleted": "Parameter type deleted",
         "saveError": "Error saving parameter type",
+        "saveRefused": "The parameter type was not saved: {{detail}}",
         "deleteError": "Error deleting parameter type",
+        "deleteRefused": "The parameter type was not deleted: {{detail}}",
         "loadError": "Error loading parameter type"
       },
       "loadError": "Failed to load parameter types",
@@ -788,6 +825,13 @@
         "searchIndex": "Search Index",
         "excludeFromMessageIndex": "Exclude messages from free-text search index"
       },
+      "hint": {
+        "seriesId": "Use only A-Z, a-z, 0-9, dot (.), underscore (_) and hyphen (-). The ID cannot be changed later."
+      },
+      "error": {
+        "seriesId": "The ID holds a character that is not allowed."
+      },
+      "invalidId": "This ID holds a character that is not allowed, and it cannot be changed. Copy the series to give it a new ID.",
       "token": {
         "year": "Year",
         "year2Digits": "Year (2 digits)",
@@ -827,6 +871,7 @@
       "toast": {
         "saved": "Message series saved",
         "saveError": "Error saving message series",
+        "saveRefused": "The message series was not saved: {{detail}}",
         "deleted": "Message series deleted",
         "deleteError": "Error deleting message series",
         "deleteRefused": "The message series was not deleted: {{detail}}"
@@ -919,8 +964,10 @@
       "toast": {
         "saved": "Domain saved",
         "saveError": "Error saving domain",
+        "saveRefused": "The domain was not saved: {{detail}}",
         "deleted": "Domain deleted",
         "deleteError": "Error deleting domain",
+        "deleteRefused": "The domain was not deleted: {{detail}}",
         "provisionError": "Error creating domain in Keycloak"
       },
       "loadError": "Failed to load domains",
@@ -1127,8 +1174,10 @@
         "createError": "Error creating promulgation type",
         "updated": "Promulgation type updated",
         "updateError": "Error updating promulgation type",
+        "saveRefused": "The promulgation type was not saved: {{detail}}",
         "deleted": "Promulgation type deleted",
         "deleteError": "Error deleting promulgation type",
+        "deleteRefused": "The promulgation type was not deleted: {{detail}}",
         "exportError": "Error exporting promulgation types"
       },
       "loadError": "Failed to load promulgation types",
@@ -1176,7 +1225,8 @@
         "domainsPlaceholder": "All domains",
         "properties": "Read-only Properties (JSON)",
         "params": "Default Parameters (JSON)",
-        "jsonError": "Invalid JSON"
+        "jsonError": "Invalid JSON",
+        "jsonNoObject": "The JSON must be an object, in curly brackets"
       },
       "test": {
         "legend": "Test Report",
@@ -1191,7 +1241,9 @@
         "saved": "Print report saved",
         "deleted": "Print report deleted",
         "saveError": "Error saving print report",
+        "saveRefused": "The print report was not saved: {{detail}}",
         "deleteError": "Error deleting print report",
+        "deleteRefused": "The print report was not deleted: {{detail}}",
         "exportError": "Error exporting print reports"
       },
       "loadError": "Failed to load print reports",
@@ -1257,7 +1309,8 @@
         "remove": "Remove path",
         "moveUp": "Move up",
         "moveDown": "Move down",
-        "reorderHandle": "Reorder"
+        "reorderHandle": "Reorder",
+        "unknownPath": "No template or script has this path."
       },
       "history": {
         "title": "Revision History",
@@ -1288,7 +1341,9 @@
         "saved": "Script resource saved",
         "deleted": "Script resource deleted",
         "saveError": "Error saving script resource",
+        "saveRefused": "The script resource was not saved: {{detail}}",
         "deleteError": "Error deleting script resource",
+        "deleteRefused": "The script resource was not deleted: {{detail}}",
         "exportError": "Error exporting script resources",
         "notFound": "No script resource is stored at {{path}}"
       },
@@ -1339,9 +1394,12 @@
         "message": "Delete firing schedule '{{summary}}'?"
       },
       "toast": {
+        "saved": "Firing schedule saved",
         "deleted": "Firing schedule deleted",
         "saveError": "Error saving firing schedule",
+        "saveRefused": "The firing schedule was not saved: {{detail}}",
         "deleteError": "Error deleting firing schedule",
+        "deleteRefused": "The firing schedule was not deleted: {{detail}}",
         "exercisesStarted": "Firing exercises updated",
         "exercisesError": "Error updating firing exercises"
       },
@@ -1396,8 +1454,10 @@
       "toast": {
         "saved": "Niord integration saved",
         "saveError": "Error saving Niord integration",
+        "saveRefused": "The Niord integration was not saved: {{detail}}",
         "deleted": "Niord integration deleted",
         "deleteError": "Error deleting Niord integration",
+        "deleteRefused": "The Niord integration was not deleted: {{detail}}",
         "executeStarted": "Integration pull started",
         "executeError": "Error starting Niord integration pull"
       },
@@ -1624,6 +1684,7 @@
         "emptyMeansDefault": "Leave it empty to use the default value."
       },
       "toast": {
+        "saved": "Setting saved",
         "saveError": "Error saving setting",
         "saveRefused": "The setting was not saved: {{detail}}",
         "exportError": "Failed to export settings"
@@ -1886,6 +1947,10 @@
         "header": "Delete user?",
         "message": "Delete user \"{{username}}\" in Keycloak?"
       },
+      "confirmLeaveOwn": {
+        "header": "Leave your own group?",
+        "message": "You are about to take yourself out of \"{{group}}\". You lose the rights the group gives you, and you may need another administrator to put you back."
+      },
       "toast": {
         "added": "User added",
         "updated": "User updated",
@@ -1894,11 +1959,13 @@
         "deleteError": "User operation failed",
         "groupsError": "The user's groups could not be loaded",
         "membershipError": "The mailing-list memberships could not be loaded",
+        "membershipRefused": "The membership was not changed: {{detail}}",
         "joinedGroup": "User joined group",
         "leftGroup": "User left group",
         "groupError": "User operation failed",
         "groupRefused": "The group change failed: {{detail}}",
-        "userRefused": "The user change failed: {{detail}}"
+        "userRefused": "The user change failed: {{detail}}",
+        "savedInPart": "Saved in part: {{detail}}"
       },
       "editor": {
         "addTitle": "Add User",
@@ -1969,6 +2036,7 @@
           "added": "Contact added",
           "updated": "Contact updated",
           "saveError": "Contact operation failed",
+          "saveRefused": "The contact was not saved: {{detail}}",
           "deleted": "Contact deleted",
           "deleteError": "Contact operation failed",
           "imported": "{{result}}",
@@ -2036,7 +2104,9 @@
         "saved": "Mailing list saved",
         "deleted": "Mailing list deleted",
         "saveError": "Error saving mailing list",
+        "saveRefused": "The mailing list was not saved: {{detail}}",
         "deleteError": "Error deleting mailing list",
+        "deleteRefused": "The mailing list was not deleted: {{detail}}",
         "loadError": "Error loading mailing list"
       },
       "loadError": "Failed to load mailing lists",
@@ -2110,6 +2180,7 @@
         "close": "Close",
         "savedUsers": "User recipients saved",
         "savedContacts": "Contact recipients saved",
+        "savedWithout": "Saved without these recipients, who no longer exist: {{recipients}}",
         "saveError": "Error saving recipients",
         "loadError": "Error loading recipients"
       },
@@ -2121,7 +2192,8 @@
         "subject": "Subject",
         "noMails": "No mails",
         "details": "Details",
-        "error": "Error testing trigger"
+        "error": "Error testing trigger",
+        "refused": "The trigger was not tested: {{detail}}"
       }
     },
     "publications": {
@@ -2168,7 +2240,7 @@
       },
       "boundSource": {
         "STAMPED": "Stamped at release",
-        "NOMINAL": "Nominal, from the cadence",
+        "NOMINAL": "Nominal, from the publication's schedule",
         "RECOVERED": "Reconstructed from the archive",
         "MANUAL": "Entered by hand",
         "UNKNOWN": "Unknown source",
@@ -2192,7 +2264,8 @@
         "loadError": "This series could not be loaded.",
         "gaps": {
           "notChecked": "Periods with no issue were not looked for.",
-          "found": "{{count}} period(s) with no issue.",
+          "found": "{{count}} periods with no issue.",
+          "foundOne": "{{count}} period with no issue.",
           "MISSINGRow": "No issue was released for this period.",
           "UPCOMINGRow": "The period being worked toward.",
           "create": "Create"
@@ -2258,7 +2331,7 @@
         "serverRejected": "week, year and edition are set from the issue and cannot be given as report parameters"
       },
       "gapReason": {
-        "NO_CADENCE": "A one-off has no period to be missing one of.",
+        "NO_FIXED_FREQUENCY": "A series with no fixed frequency has no periods that could be missing.",
         "SERIES_NOT_ACTIVE": "Only an active series is expected to keep producing issues.",
         "SERIES_DORMANT": "This series is dormant — nothing has been released for several periods.",
         "CADENCE_PERIOD_UNKNOWN": "The length of one period could not be worked out for this cadence."
@@ -2273,6 +2346,7 @@
         "retire": "Withdraw",
         "reactivate": "Reinstate",
         "actionFailed": "That did not go through:",
+        "actionFailedPlain": "That did not go through.",
         "members": "Messages in this issue",
         "noMembers": "No messages are in this issue.",
         "viewSwitchLabel": "Which moment this issue is shown at",
@@ -2288,6 +2362,7 @@
         "exclude": "Exclude",
         "history": "History",
         "historyCount": "{{count}} entries",
+        "historyCountOne": "{{count}} entry",
         "noHistory": "Nothing has happened to this issue yet.",
         "document": "Document",
         "noDocument": "No document",
@@ -2362,8 +2437,11 @@
         "successorOpenedUnnamed": "The next issue has been opened —",
         "openSuccessor": "Open {{next}} →",
         "openSuccessorUnnamed": "Open the next issue →",
-        "publishFoot": "The cut-off is stamped the moment you publish · the document is generated",
-        "publishFootNext": "The cut-off is stamped the moment you publish · the document is generated · {{next}} opens",
+        "publishFootCutoff": "The cut-off is stamped the moment you publish.",
+        "publishFootPlanned": "The cut-off is the planned {{at}}.",
+        "publishFootNamed": "The issue goes out as {{name}}.",
+        "publishFootOpens": "{{next}} opens.",
+        "missedPeriod": "A later issue has already gone out, so this one cannot close now. It can be published at its planned cut-off.",
         "fileGenerated": "Generated",
         "fileOnPublish": "generated when you publish",
         "documentsGenerating": "The documents are being generated.",
@@ -2376,7 +2454,8 @@
         "delete": "Delete issue…",
         "deleteTitle": "Delete issue",
         "deleteMessage": "{{name}} is deleted, together with its history and everything else recorded against it. This cannot be undone. The series keeps a one-line record of the deletion. If any message still cites this issue, the deletion is refused and the citing messages are named.",
-        "citedMore": "and {{count}} more"
+        "citedMore": "and {{count}} more",
+        "citedUnnamed": "Citing messages you cannot read from this domain: {{count}}"
       },
       "miss": {
         "BEFORE_INTERVAL": "Published before the period started",
@@ -2414,7 +2493,7 @@
         "MEMBER_LIMIT": "The number of messages is within the limit",
         "CANCELLED_MEMBERS_ALIVE_AT_CUTOFF": "No message cancelled after the cut-off is still counted",
         "NO_INEFFECTIVE_OVERRIDES": "Every manual include or exclude still applies",
-        "FILE_PRESENT_PER_LANGUAGE": "Every language has a file",
+        "FILE_PRESENT_PER_LANGUAGE": "Every language has a file or a link",
         "REFERENCE_FORMAT_COMPLETE": "Every language has a citation format",
         "REPORT_CONFIGURED": "A report is configured",
         "SOURCE_ISSUES_COMPLETE": "Every period of the source series has a published issue"
@@ -2481,7 +2560,7 @@
           "reportParamSuggestions": "The report also names these parameters. Add the ones this series should answer:",
           "messageSortBy": "A sort field and its direction are set together or not at all.",
           "nominalCutoff": "The nominal schedule. The actual cut-off is stamped at publication, and the next issue starts exactly there.",
-          "oneOff": "A one-off has no next issue to create and no sequence to number within.",
+          "noFixedFrequency": "A series with no fixed frequency has no sequence to number its issues within.",
           "nextIssueDerived": "A series with a fixed frequency opens its next issue itself, as soon as the current one is published.",
           "nextIssueByHand": "A publication with no fixed frequency has no next period to open, so each issue is created by hand.",
           "firstIssueStartsAt": "Where the very first interval opens. Later issues chain from the previous cut-off.",
@@ -2789,7 +2868,8 @@
         "REPORT_CHANGED": "Report changed",
         "VISIBILITY_CAPPED": "Public window closed by a later issue",
         "VISIBILITY_WINDOW_CHANGED": "Public window changed by hand",
-        "OWNER_TRANSFERRED": "Moved to another domain"
+        "OWNER_TRANSFERRED": "Moved to another domain",
+        "SETTINGS_CHANGED": "Settings changed"
       },
       "menu": {
         "export": "Export series definitions",
@@ -2849,6 +2929,8 @@
         "advancedHint": "— identifier, sort order, a separate file per language, reference format",
         "file": "File",
         "uploadOnDetail": "The file is added on the publication’s own page after the first save.",
+        "saveBeforeUpload": "Save this change first. You can upload the file after that.",
+        "linkBeforeFile": "Readers get this link instead of the file {{fileName}}. To give them the file, empty the box and save.",
         "oneFileForAllLanguages": "One file for every language. Turn on “a separate file per language” under Advanced if the editions differ.",
         "fileForEachLanguage": "A separate file for each language.",
         "detail": {
@@ -2874,6 +2956,7 @@
           "history": "History",
           "noHistory": "Nothing has happened to this publication yet.",
           "uploadFailed": "The file could not be uploaded",
+          "clearFileMessage": "The uploaded document for {{languages}} is removed from the draft. This cannot be undone.",
           "categoryPublic": "(a public category)",
           "categoryNotPublic": "(not a public category)",
           "periodUnset": "Not set",
@@ -2945,27 +3028,39 @@
         "cutoffHint": "The cut-off ends the content period.",
         "warnings": "Warnings",
         "acknowledgeToContinue": "Acknowledge the warnings below to continue",
+        "unanswered": "No answer came back, so it is not known whether the issue was published. The issue has been read again and is shown as it stands now.",
+        "unansweredNotRead": "No answer came back, so it is not known whether the issue was published, and the issue could not be read again. Reload it before you publish again.",
         "cancel": "Cancel",
         "confirm": "Publish",
         "cutoffNotAfterStart": "The cut-off must fall after the start of the content period.",
         "warningsForCutoff": "Checking what this cut-off would publish…",
         "warningsForCutoffFailed": "The warnings for this cut-off could not be checked. The list below is the one the screen behind this dialog was showing, and the server will check again when you publish.",
-        "summaryNow": "The issue goes out now with <strong>{{count}} messages</strong>. The cut-off is stamped <strong>now ({{at}})</strong> and the document is generated.",
-        "summaryNowOne": "The issue goes out now with <strong>{{count}} message</strong>. The cut-off is stamped <strong>now ({{at}})</strong> and the document is generated.",
-        "summaryNowNext": "The issue goes out now with <strong>{{count}} messages</strong>. The cut-off is stamped <strong>now ({{at}})</strong>, the document is generated, and <strong>the next issue opens</strong>.",
-        "summaryNowNextOne": "The issue goes out now with <strong>{{count}} message</strong>. The cut-off is stamped <strong>now ({{at}})</strong>, the document is generated, and <strong>the next issue opens</strong>.",
-        "summaryPlanned": "The issue goes out now with <strong>{{count}} messages</strong>. The cut-off is the planned <strong>{{at}}</strong> and the document is generated.",
-        "summaryPlannedOne": "The issue goes out now with <strong>{{count}} message</strong>. The cut-off is the planned <strong>{{at}}</strong> and the document is generated.",
-        "summaryPlannedNext": "The issue goes out now with <strong>{{count}} messages</strong>. The cut-off is the planned <strong>{{at}}</strong>, the document is generated, and <strong>the next issue opens</strong>.",
-        "summaryPlannedNextOne": "The issue goes out now with <strong>{{count}} message</strong>. The cut-off is the planned <strong>{{at}}</strong>, the document is generated, and <strong>the next issue opens</strong>.",
-        "summaryPlannedCounting": "The issue goes out now with the messages included at the planned <strong>{{at}}</strong> — counting them… The cut-off is that moment and the document is generated.",
-        "summaryPlannedCountingNext": "The issue goes out now with the messages included at the planned <strong>{{at}}</strong> — counting them… The cut-off is that moment, the document is generated, and <strong>the next issue opens</strong>.",
-        "summaryPlannedUnknown": "The issue goes out now with the messages included at the planned <strong>{{at}}</strong> — how many that is could not be checked. The cut-off is that moment and the document is generated.",
-        "summaryPlannedUnknownNext": "The issue goes out now with the messages included at the planned <strong>{{at}}</strong> — how many that is could not be checked. The cut-off is that moment, the document is generated, and <strong>the next issue opens</strong>.",
-        "summaryNowCounting": "The issue goes out now with the messages included at this moment — counting them… The cut-off is stamped <strong>now ({{at}})</strong> and the document is generated.",
-        "summaryNowCountingNext": "The issue goes out now with the messages included at this moment — counting them… The cut-off is stamped <strong>now ({{at}})</strong>, the document is generated, and <strong>the next issue opens</strong>.",
-        "summaryNowUnknown": "The issue goes out now with the messages included at this moment — how many that is could not be checked. The cut-off is stamped <strong>now ({{at}})</strong> and the document is generated.",
-        "summaryNowUnknownNext": "The issue goes out now with the messages included at this moment — how many that is could not be checked. The cut-off is stamped <strong>now ({{at}})</strong>, the document is generated, and <strong>the next issue opens</strong>."
+        "releaseNow": "The issue goes out now with <strong>{{count}} messages</strong>. The cut-off is stamped <strong>now ({{at}})</strong>.",
+        "releaseNowOne": "The issue goes out now with <strong>{{count}} message</strong>. The cut-off is stamped <strong>now ({{at}})</strong>.",
+        "releaseNowNext": "The issue goes out now with <strong>{{count}} messages</strong>. The cut-off is stamped <strong>now ({{at}})</strong>, and <strong>the next issue opens</strong>.",
+        "releaseNowNextOne": "The issue goes out now with <strong>{{count}} message</strong>. The cut-off is stamped <strong>now ({{at}})</strong>, and <strong>the next issue opens</strong>.",
+        "releasePlanned": "The issue goes out now with <strong>{{count}} messages</strong>. The cut-off is the planned <strong>{{at}}</strong>.",
+        "releasePlannedOne": "The issue goes out now with <strong>{{count}} message</strong>. The cut-off is the planned <strong>{{at}}</strong>.",
+        "releasePlannedNext": "The issue goes out now with <strong>{{count}} messages</strong>. The cut-off is the planned <strong>{{at}}</strong>, and <strong>the next issue opens</strong>.",
+        "releasePlannedNextOne": "The issue goes out now with <strong>{{count}} message</strong>. The cut-off is the planned <strong>{{at}}</strong>, and <strong>the next issue opens</strong>.",
+        "releasePlannedCounting": "The issue goes out now with the messages included at the planned <strong>{{at}}</strong> — counting them… The cut-off is that moment.",
+        "releasePlannedUnknown": "The issue goes out now with the messages included at the planned <strong>{{at}}</strong> — how many that is could not be checked. The cut-off is that moment.",
+        "releaseNowCounting": "The issue goes out now with the messages included at this moment — counting them… The cut-off is stamped <strong>now ({{at}})</strong>.",
+        "releaseNowUnknown": "The issue goes out now with the messages included at this moment — how many that is could not be checked. The cut-off is stamped <strong>now ({{at}})</strong>.",
+        "releaseNowNoMessages": "The issue goes out now. The cut-off is stamped <strong>now ({{at}})</strong>.",
+        "releaseNowNoMessagesNext": "The issue goes out now. The cut-off is stamped <strong>now ({{at}})</strong>, and <strong>the next issue opens</strong>.",
+        "releasePlannedNoMessages": "The issue goes out now. The cut-off is the planned <strong>{{at}}</strong>.",
+        "releasePlannedNoMessagesNext": "The issue goes out now. The cut-off is the planned <strong>{{at}}</strong>, and <strong>the next issue opens</strong>.",
+        "nextIssue": "The next issue is {{next}}.",
+        "document": {
+          "generated": "The document is generated.",
+          "uploaded": "The uploaded document is used.",
+          "uploadedAndGenerated": "The uploaded document is used where there is one, and the other languages are generated.",
+          "uploadedAndLink": "The link you entered is used where there is one, and the uploaded document for the other languages.",
+          "generatedAndLink": "The link you entered is used where there is one, and the other languages are generated.",
+          "uploadedGeneratedAndLink": "The link you entered is used where there is one, then the uploaded document, and the remaining languages are generated.",
+          "link": "The document is the link you entered."
+        }
       },
       "preview": {
         "generate": "Generate preview",
@@ -3031,12 +3126,16 @@
         "action": "Amend",
         "title": "Amend issue",
         "effect": "The selection is run again against the same cut-off, so whatever has changed since this issue went out is picked up: messages cancelled, expired, re-typed or corrected since, and any change to the series’ criteria or report. The document is then replaced where it stands, with the same links, the same public window and the same cut-off, and the document being replaced is archived.",
+        "effectPartlyUploaded": "The selection is run again against the same cut-off, so whatever has changed since this issue went out is picked up: messages cancelled, expired, re-typed or corrected since, and any change to the series’ criteria or report. The generated document is then replaced where it stands, with the same links, the same public window and the same cut-off, and the document being replaced is archived. An uploaded document stays as it is.",
+        "effectNotGenerated": "The messages of this issue are decided again against the same cut-off. No document is generated: an uploaded document or a link stays as it is, and so do the public window and the cut-off. To correct the document itself, use Replace document on the Document card.",
         "confirm": "Amend",
         "notPublished": "Only a published issue can be amended.",
         "imported": "This issue was imported from the archive. Its messages and its document are a historical record and cannot be re-decided.",
         "archiveFailed": "The outgoing document could not be archived, so nothing was changed.",
         "renderFailed": "The document could not be rendered.",
-        "documentIncomplete": "The document does not hold every message of the issue, so it was not made."
+        "documentIncomplete": "The document does not hold every message of the issue, so it was not made.",
+        "unanswered": "No answer came back, so it is not known whether the issue was amended. The issue has been read again and is shown as it stands now: its history says whether it was amended.",
+        "unansweredNotRead": "No answer came back, so it is not known whether the issue was amended, and the issue could not be read again. Reload it before you amend again."
       },
       "newEdition": {
         "action": "New edition",
@@ -3109,6 +3208,7 @@
         "notInDomain": "This publication belongs to another domain. Switch to that domain to change it.",
         "staleVersion": "Somebody else changed this while you had it open, so nothing was saved. It has been reloaded — check what moved, and try again.",
         "staleNotShown": "Somebody else changed this while you had it open, so nothing was saved. Their change is not shown here, and saving again overwrites it. Reload the page to see their change.",
+        "bothChanged": "You and somebody else both changed: {{fields}}. What you typed is kept, and saving again replaces the other change. Press Cancel to see it.",
         "idUnservable": "The ID cannot hold /, \\, %, ; or a line break or other control character, and cannot be . or .. — the server could never open the record again.",
         "issuePublishedNotDeletable": "A published issue cannot be deleted. Withdraw it first, and delete it once it is withdrawn.",
         "issueCited": "This issue cannot be deleted while messages still cite it.",
@@ -3117,7 +3217,12 @@
         "numberingLabelInvalid": "A printed week, end week or year may be at most 64 characters and may not contain control characters.",
         "fileNameInvalid": "A file name may be at most 128 characters and may not contain control characters. A folder path is dropped, and .pdf is added for you.",
         "fileNameImmutable": "A published issue's file name cannot be changed — citations resolve to it.",
+        "fileNameRequired": "The replacement must have the same file name as the published document: {{requiredFileName}}. Rename the file and upload it again.",
+        "fileTooLarge": "The file is too large. It must be smaller than 50 MB.",
         "fileNameTaken": "A released document of this issue still uses that file name, and citations may point at it. Choose another name.",
+        "filesDifferByLanguage": "The languages have different files, so the publication keeps a file per language. In a draft, clear one of the files first. The files of a published or withdrawn publication stay: to give every language the same document, upload it in each.",
+        "documentStillServed": "The publication still has a document, so it cannot be reference only. Empty its links, or clear the file of a draft. A file that has been published stays: withdraw the publication if it is not to be offered.",
+        "fileNotPdf": "The file is not a PDF. A publication’s document must be a PDF: save it as one and upload that.",
         "reportNotFound": "That report no longer exists. Pick another, or let the issue follow the series.",
         "reportParamReserved": "A parameter has a name whose value Niord sets: the week, end week, year or edition of the issue, or the messages, the page settings or another value of the document. Remove it from the parameters. The week, end week, year and edition are set under Numbering."
       },
@@ -3145,7 +3250,8 @@
         "loading": "Working out what this period would contain…",
         "loadError": "The period could not be worked out.",
         "wouldMatch": "Would be selected",
-        "wouldMatchCount": "{{count}} message(s)",
+        "wouldMatchCount": "{{count}} messages",
+        "wouldMatchCountOne": "{{count}} message",
         "wouldMatchUnknown": "Not counted",
         "nameRequired": "The issue needs a name in this language.",
         "chainedFrom": "Chained from",
@@ -3156,6 +3262,7 @@
           "INTERVAL_NOT_CHAINED": "This period does not start where the previous issue closed, so something between the two belongs to neither.",
           "SERIES_NOT_ACTIVE": "This series is not active, so nothing will publish the issue.",
           "IN_FORCE_HAS_NO_LOWER_BOUND": "This series lists what is in force at the cut-off, so the period has no start.",
+          "NO_PERIOD_START": "An issue of this series has no period start; only its cut-off is kept.",
           "NO_NOMINAL_CLOSE": "The cadence gives no end for this period, so one has to be chosen.",
           "NO_ANCHOR": "There is nothing to start this period from — no earlier issue and no first start.",
           "NO_MEMBERSHIP_CRITERIA": "This series selects no messages, so nothing was counted.",
@@ -3291,8 +3398,9 @@
         "INTERVAL_PRESENT.under.present": "A content period is set, under the selection regime {{timeRelation}}.",
         "INTERVAL_PRESENT.under.absent": "No content period is set, under the selection regime {{timeRelation}}.",
         "INTERVAL_CHAINED.gap": "The previous issue was stamped {{at}}.",
-        "FILE_PRESENT_PER_LANGUAGE.bytes": "Uploaded content must already carry the file.",
-        "FILE_PRESENT_PER_LANGUAGE.link": "Link-backed content must already carry the link.",
+        "FILE_PRESENT_PER_LANGUAGE.bytes": "Every language must already have an uploaded file or a link.",
+        "FILE_PRESENT_PER_LANGUAGE.oneFile": "The one file for every language must already be uploaded, or every language must have a link.",
+        "FILE_PRESENT_PER_LANGUAGE.link": "Every language must already have a link or an uploaded file.",
         "REPORT_CONFIGURED.reportId": "Report: {{reportId}}.",
         "REFERENCE_FORMAT_COMPLETE.citable": "The series is citable.",
         "CUTOFF_AFTER_PREVIOUS.after": "Must be after {{at}}.",
@@ -3309,10 +3417,10 @@
         "OVERLAPPING_ISSUE.shared": "{{count}} messages also belong to ‘{{issue}}’.",
         "OVERLAPPING_ISSUE.shared.one": "1 message also belongs to ‘{{issue}}’.",
         "OVERLAPPING_ISSUE.tile": "The issues of this series follow one another without overlap.",
-        "SOURCE_ISSUES_COMPLETE.complete": "{{count}} source issues, none still open and no period uncovered.",
-        "SOURCE_ISSUES_COMPLETE.incomplete": "{{count}} compiled · {{openCount}} still open ({{openWeeks}}) · {{missingCount}} uncovered ({{missing}}, {{zone}}).",
-        "SOURCE_ISSUES_COMPLETE.incomplete.noOpen": "{{count}} compiled · none still open · {{missingCount}} uncovered ({{missing}}, {{zone}}).",
-        "SOURCE_ISSUES_COMPLETE.incomplete.noGaps": "{{count}} compiled · {{openCount}} still open ({{openWeeks}}) · no period uncovered.",
+        "SOURCE_ISSUES_COMPLETE.complete": "Source issues: {{count}}. None still open and no period uncovered.",
+        "SOURCE_ISSUES_COMPLETE.incomplete": "Compiled: {{count}} · still open: {{openCount}} ({{openWeeks}}) · uncovered: {{missingCount}} ({{missing}}, {{zone}}).",
+        "SOURCE_ISSUES_COMPLETE.incomplete.noOpen": "Compiled: {{count}} · none still open · uncovered: {{missingCount}} ({{missing}}, {{zone}}).",
+        "SOURCE_ISSUES_COMPLETE.incomplete.noGaps": "Compiled: {{count}} · still open: {{openCount}} ({{openWeeks}}) · no period uncovered.",
         "NOT_APPLICABLE.NOT_QUERY_BACKED": "Not applicable: the series does not select its content by search.",
         "NOT_APPLICABLE.NO_PREDECESSOR": "Not applicable: there is no previous issue.",
         "NOT_APPLICABLE.NO_SUCCESSOR": "Not applicable: there is no next issue.",
@@ -3612,6 +3720,7 @@
       "result": "Result",
       "viewBatchJob": "View batch job",
       "error": "Error importing messages (error {{status}})",
+      "refused": "Not imported: {{detail}}",
       "close": "Close",
       "upload": "Import"
     },
@@ -3628,10 +3737,12 @@
       },
       "noChange": "No change",
       "cancellationWarningNote": "Cancelling a navigational warning in a series that numbers its messages itself also publishes a cancellation warning for it. Cancelling a cancellation warning publishes nothing more.",
+      "noAreaWarning": "Navigational warnings without an area will be missing from public lists that are shown by region:",
       "reason": {
         "noTitle": "No title",
         "mandatoryOff": "Mandatory channel off: {{types}}",
         "shortIdTaken": "Another message already has this ID",
+        "shortIdMissing": "No ID: this series is numbered by hand",
         "scheduled": "Scheduled for {{date}}; it cannot be published before then"
       },
       "confirm": {
@@ -3651,6 +3762,8 @@
     "print": {
       "dialog": {
         "header": "Print {{totalMessageNo}} messages",
+        "headerOne": "Print 1 message",
+        "truncated": "The PDF will hold the first {{limit}} of the {{total}} messages. Narrow the search, or select fewer messages, to print the rest.",
         "testHeader": "Test print of {{report}}",
         "close": "Close",
         "print": "Print"
@@ -3685,6 +3798,7 @@
       }
     },
     "tags": {
+      "truncated": "Only the first {{limit}} tags are listed; there may be more. Search by name to find them.",
       "dialog": {
         "header": "Message Tags",
         "filter": {
@@ -3719,6 +3833,9 @@
         "deleteConfirm": {
           "message": "Delete tag \"{{name}}\"? This cannot be undone."
         },
+        "clearConfirm": {
+          "message": "Clear tag \"{{name}}\"? All its messages are taken out of it. This cannot be undone."
+        },
         "edit": {
           "nameLabel": "Tag Name",
           "expiryDateLabel": "Expiry Date",
@@ -3731,7 +3848,8 @@
         "close": "Close",
         "noResults": "No tags match the current filter.",
         "error": "Error accessing tags",
-        "refused": "The tag was not saved: {{detail}}"
+        "refused": "The tag was not saved: {{detail}}",
+        "saved": "Tag saved"
       },
       "action": {
         "addedSingle": "Added message to {{name}}",
@@ -3841,6 +3959,7 @@
       "publication": {
         "label": "Publication",
         "placeholder": "Search publications",
+        "edition": "edition {{edition}}",
         "more": "{{count}} more match — narrow the search to see them"
       },
       "promulgationType": {
@@ -3908,7 +4027,8 @@
       "map": {
         "label": "Map area"
       },
-      "publicationError": "The publication filter could not be applied: {{detail}}"
+      "publicationError": "The publication filter could not be applied: {{detail}}",
+      "publicationUnresolvable": "The publication does not exist, or it is not available to you."
     },
     "filters": {
       "deleteNamed": "Delete filter"
@@ -3967,15 +4087,22 @@
     }
   },
   "editor": {
+    "aboutMessage": "About '{{message}}': {{notice}}",
     "cancellationWarning": {
-      "banner": "This is a cancellation warning, published by Niord when the warning it references was cancelled. It cannot be edited. Cancel it to retire it."
+      "about": "This is a cancellation warning, published by Niord when the warning it references was cancelled. It cannot be edited.",
+      "cancelToRetire": "Cancel it to retire it."
     },
     "header": {
       "untitled": "Untitled message",
       "unsaved": "Unsaved changes",
       "saved": "All changes saved",
       "preview": "Preview",
-      "reloadConfirm": "Discard unsaved changes and reload?"
+      "reloadConfirm": "Discard unsaved changes and reload?",
+      "uploading": "Uploading a file…",
+      "savesAfterUpload": "Saving when the file is uploaded…",
+      "uploadLeaveConfirm": "A file is still uploading. If you go on, it is not added to the message, and changes you have not saved are lost.",
+      "lookupLeaveConfirm": "The message ID you typed is still being looked up. If you go on, the reference is not added to the message, and changes you have not saved are lost.",
+      "saveLeaveConfirm": "The message is still being saved. If you go on, the save goes on too, and Niord tells you how it went; if it fails, your changes are lost. Go on?"
     },
     "tab": {
       "ariaLabel": "Editor views",
@@ -4008,6 +4135,9 @@
         "add": "Add reference",
         "remove": "Remove reference",
         "newRow": "New reference",
+        "unknownId": "Niord finds no message with this ID, so the reference is not saved.",
+        "leftOut": "Reference left out of the saved message, as Niord did not find its message: {{ids}}",
+        "lookUpFailed": "The message was not saved, because a message ID could not be looked up: {{ids}}. Try again, or clear the ID.",
         "empty": "No references",
         "type": "Type",
         "messageIdPlaceholder": "Message ID",
@@ -4099,6 +4229,10 @@
       "success": "Message saved",
       "error": "Error saving message",
       "refused": "The message was not saved: {{detail}}",
+      "channelsWithoutText": "Not stored, because it has no text: {{channels}}",
+      "notAdjusted": "The message was saved, but Niord could not update its ID and promulgations after the last changes. Check them before you go on.",
+      "sessionEnded": "The message was not saved: your session has ended.",
+      "sessionEndedHelp": "To keep your changes, open Niord in another browser tab, log in there, and copy them over. They are lost if you log in or reload in this tab.",
       "revertsToDraft": "Saving reverts this message to Draft",
       "verifiedAccept": "Save",
       "verifiedReject": "Cancel"
@@ -4180,6 +4314,7 @@
         "prose": "Please confirm publication of this message.",
         "cascadeLabel": "Also cancel the referenced messages"
       },
+      "noAreaWarning": "This message has no area. It will be missing from public lists that are shown by region.",
       "cancelDialog": {
         "header": "Cancel message",
         "prose": "Please confirm cancellation of this message.",
@@ -4189,7 +4324,8 @@
       "field": {
         "type": "Type",
         "series": "Message Series",
-        "title": "Title"
+        "title": "Title",
+        "channelWithoutText": "{{channel}} (tick it and write its text)"
       },
       "toast": {
         "verified": "Message verified",
@@ -4211,6 +4347,8 @@
         "cancelFailed": "Cancellation failed",
         "revertFailed": "Could not revert to draft",
         "lookupFailed": "Could not look up referenced messages",
+        "busy": "The status was not changed: Niord is still working on another change. Try again in a moment.",
+        "refused": "Not changed: {{detail}}",
         "refusedReloaded": "Not changed: {{detail}} The message has been reloaded."
       },
       "copyDialog": {
@@ -4381,7 +4519,8 @@
         "IMPORTANT": "Important",
         "VITAL": "Vital",
         "SAFETY": "Safety",
-        "URGENCY": "Urgency"
+        "URGENCY": "Urgency",
+        "DISTRESS": "Distress"
       },
       "audio": {
         "generate": "Generate",
@@ -4407,6 +4546,7 @@
       },
       "mandatory": "Mandatory promulgation not selected",
       "generateError": "Could not generate the '{{type}}' promulgation",
+      "generateNoText": "No '{{type}}' text was generated: the message has nothing to write it from in the channel's language",
       "formatError": "Could not format the '{{type}}' promulgation"
     },
     "row": {
@@ -4524,7 +4664,8 @@
       "title": "Edit as text",
       "help": "Edit a subset of GeoJSON as plain text.",
       "save": "Save geometry",
-      "parseError": "Could not parse the original geometry as plain text."
+      "parseError": "Could not parse the original geometry as plain text.",
+      "refused": "The text was not read: {{detail}}"
     }
   },
   "menu.action": "Actions",
@@ -4595,6 +4736,8 @@
   "editor.template.confirm.replaceBody": "The templates fill in their fields again, and your unsaved changes to those fields are replaced. Continue?",
   "editor.template.confirm.replaceHeader": "Replace message?",
   "editor.template.error.execute": "Could not execute the template.",
+  "editor.template.error.executeRefused": "The templates were not executed: {{detail}}",
+  "editor.template.error.noPosition": "The template has no position to write from and would have emptied the description. Nothing was changed. Add a position, then execute again.",
   "editor.template.addDate": "Add date",
   "editor.template.allDay": "All day",
   "editor.template.baseFieldsHint": "Configured in Sysadmin",
@@ -4634,6 +4777,7 @@
   "editor.template.noneSelected": "No templates selected yet.",
   "editor.template.posDecimals": "Decimals",
   "editor.template.preview.failed": "Preview failed — retry.",
+  "editor.template.preview.refused": "Preview failed: {{detail}}",
   "editor.template.preview.idle": "Preview renders as you edit.",
   "editor.template.preview.updated": "Preview updated.",
   "editor.template.preview.updating": "Updating preview…",
@@ -4643,6 +4787,8 @@
   "editor.template.search": "Search templates…",
   "editor.template.backToList": "Back to templates",
   "editor.template.useThis": "Use this template",
+  "editor.template.otherText": "The text of this message is not the one the templates last wrote with the parameters below. Check the parameters before you execute: the templates write the text again from them.",
+  "editor.template.valuesNotKept": "Niord does not have all the values this message was made from. Fill in the parameters below before you execute: the templates write the text again from them.",
   "editor.template.tag.perPosition": "Per position",
   "editor.template.tag.templateLevel": "Template-level",
   "editor.section.preamble": "Preamble",

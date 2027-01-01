@@ -2,13 +2,14 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
 import type { Domain } from '../../../../../core/domain/models/domain.model';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import { FiringScheduleEditor, FiringScheduleEditorModel } from './firing-schedule-editor';
 
 @Component({
@@ -228,6 +229,48 @@ describe('FiringScheduleEditor', () => {
     expect(editor.saving()).toBe(false); // re-saveable
   });
 
+  it('takes no changes while it is saved, and takes them again when the save fails', () => {
+    const { fixture, host, httpTesting } = setup();
+    host.model.set({
+      mode: 'edit',
+      schedule: {
+        id: 4,
+        domain: { domainId: 'niord-da' },
+        targetDomain: { domainId: 'niord-fa' },
+        targetSeriesId: 'fa-nw',
+        scheduleDays: 5,
+        active: false,
+      },
+    });
+    fixture.detectChanges();
+    const editor = editorOf(fixture);
+    editor.form.scheduleDays().value.set(6);
+    const days = (): HTMLInputElement =>
+      document.querySelector<HTMLInputElement>('#schedule-days')!;
+    const locked = (): boolean[] => {
+      fixture.detectChanges();
+      return [
+        days().disabled,
+        document.querySelector<HTMLInputElement>('#schedule-active')!.disabled,
+        ...['source-domain', 'target-domain', 'target-series'].map((name) => {
+          const select = document.querySelector(`#schedule-${name}`)!;
+          return select.matches(':disabled, [aria-disabled="true"]');
+        }),
+      ];
+    };
+    expect(locked()).toEqual([false, false, false, false, false]);
+
+    editor.save();
+    expect(locked()).toEqual([true, true, true, true, true]);
+    expect(days().value).toBe('6');
+
+    httpTesting
+      .expectOne('/rest/firing-schedules/firing-schedule/4')
+      .flush('boom', { status: 500, statusText: 'Server Error' });
+    expect(locked()).toEqual([false, false, false, false, false]);
+    expect(editor.saveDisabled()).toBe(false);
+  });
+
   it('Enter submits through the <form> binding, not just a direct save() call', () => {
     const { fixture, host, httpTesting } = setup();
     host.model.set({ mode: 'add', schedule: { domain: { domainId: 'niord-da' }, active: false } });
@@ -349,5 +392,35 @@ describe('FiringScheduleEditor (scheduled days)', () => {
     typeDays(ctx, 30);
     expect(ctx.editor.saveDisabled()).toBe(false);
     expect(shownError()).toBeUndefined();
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { mode: 'add', schedule: { domain: { domainId: 'niord-da' }, active: false } },
+      'Ankerland',
+    );
+  });
+
+  it('says that the schedule was saved, and nothing after a refusal', () => {
+    const { httpTesting, fixture, host } = setup();
+    const editor = editorOf(fixture);
+    const success = vi.spyOn(TestBed.inject(NotificationService), 'success');
+    host.model.set({ mode: 'edit', schedule: { id: 1, active: false } });
+    fixture.detectChanges();
+    editor.saveDisabled = () => false;
+    const answer = () => httpTesting.expectOne((request) => request.method === 'PUT');
+    editor.save();
+    answer().flush({}, { status: 500, statusText: 'Server Error' });
+    expect(success).not.toHaveBeenCalled();
+    editor.save();
+    answer().flush({});
+    expect(success).toHaveBeenCalledExactlyOnceWith('admin.schedules.toast.saved');
   });
 });

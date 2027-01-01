@@ -248,4 +248,38 @@ describe('NextNumberPopover', () => {
     await ctx.fixture.whenStable();
     expect(ctx.popover.shown()).toBe(false);
   });
+
+  it('a number computed for the year before is not put on the year chosen since', async () => {
+    const ctx = await setup();
+    await openAndFlush(ctx, 42);
+
+    ctx.popover.compute();
+    const late = ctx.httpTesting.expectOne(
+      `/rest/message-series/series/dma-nw/compute-number/${YEAR}`,
+    );
+    ctx.popover.form.year().value.set(2025);
+    TestBed.tick();
+    ctx.httpTesting.expectOne(numberUrl(2025)).flush(7);
+    await ctx.fixture.whenStable();
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush(55);
+    expect(ctx.popover.form.nextNumber().value()).toBe(7);
+  });
+
+  it('a number computed before the popover was opened again is not put in it', async () => {
+    const ctx = await setup();
+    await openAndFlush(ctx, 42);
+
+    ctx.popover.compute();
+    const late = ctx.httpTesting.expectOne(
+      `/rest/message-series/series/dma-nw/compute-number/${YEAR}`,
+    );
+    ctx.popover.close();
+    TestBed.tick();
+    await openAndFlush(ctx, 42);
+
+    if (!late.cancelled) late.flush(55);
+    expect(ctx.popover.form.nextNumber().value()).toBe(42);
+  });
 });

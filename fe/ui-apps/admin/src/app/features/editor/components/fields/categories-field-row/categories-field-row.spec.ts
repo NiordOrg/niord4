@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -48,6 +50,8 @@ function setup(options: { templates?: boolean } = {}) {
   TestBed.configureTestingModule({
     providers: [
       provideTestTransloco(),
+      provideHttpClient(),
+      provideHttpClientTesting(),
       { provide: APP_CONFIG, useValue: { apiBaseUrl: '/rest' } },
       EditorFacade,
       EditorFieldsService,
@@ -69,14 +73,14 @@ function setup(options: { templates?: boolean } = {}) {
   const fields = TestBed.inject(EditorFieldsService);
   const fixture = TestBed.createComponent(CategoriesFieldRow);
   const handle = fixture.componentInstance as unknown as CatHandle;
-  return { fixture, facade, fields, api, handle, seedStore, router };
+  return { fixture, facade, fields, api, handle, seedStore, router, language };
 }
 
 const draft: Message = { id: 'm', status: 'DRAFT', mainType: 'NW' };
 const firing: CategoryRef = { id: 3, descs: [{ lang: 'en', name: 'Firing exercises' }] };
 
 describe('CategoriesFieldRow', () => {
-  it('a category selection marks dirty only — no adjust round-trip', () => {
+  it('a category selection marks dirty and asks for the fields the category shows', () => {
     const { facade, api, handle } = setup();
     facade.applyLoaded(draft);
     api.adjustEditableMessage.mockClear();
@@ -86,7 +90,7 @@ describe('CategoriesFieldRow', () => {
     const categories = facade.message()?.categories;
     expect(categories?.[0]?.id).toBe(3);
     expect(facade.dirty()).toBe(true);
-    expect(api.adjustEditableMessage).not.toHaveBeenCalled();
+    expect(api.adjustEditableMessage).toHaveBeenCalledTimes(1);
   });
 
   it('the viewer lists the selected category names', () => {
@@ -133,5 +137,62 @@ describe('CategoriesFieldRow', () => {
     // The working copy is never a placeholder: the execution view keeps it as it is.
     expect(blank ?? false).toBe(false);
     expect(router.navigate).toHaveBeenCalledWith(['/editor/execute-template']);
+  });
+
+  it('"Run template…" waits while a file uploads: the page would run on a copy without it', () => {
+    const { fixture, facade, fields } = setup({ templates: true });
+    facade.applyLoaded(draft);
+    fields.expand('categories');
+    vi.spyOn(facade, 'uploading').mockReturnValue(true);
+    fixture.detectChanges();
+    const run = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button'),
+    ].find((button) => button.textContent?.includes('editor.template.run'));
+    expect(run?.disabled).toBe(true);
+  });
+
+  it('looks up the name of a just picked category, which holds one language, after a switch', async () => {
+    const { fixture, facade, handle, language } = setup();
+    const http = TestBed.inject(HttpTestingController);
+    const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
+    facade.applyLoaded({ id: 'm', status: 'DRAFT', mainType: 'NW' });
+    handle.onCategoriesChange([{ id: 8, descs: [{ lang: 'en', name: 'Light buoy' }] }]);
+    fixture.detectChanges();
+    expect(text()).toContain('Light buoy');
+    http.expectNone(() => true);
+
+    language.selectedLanguage.set('da');
+    fixture.detectChanges();
+    http
+      .expectOne('/rest/categories/search/8?lang=da')
+      .flush([{ id: 8, descs: [{ lang: 'da', name: 'Lystønde' }] }]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(text()).toContain('Lystønde');
+    expect(text()).not.toContain('Light buoy');
+  });
+
+  it('the open row follows a switch of language with the same single look-up', async () => {
+    const { fixture, facade, fields, handle, language } = setup();
+    const http = TestBed.inject(HttpTestingController);
+    const chosen = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('app-categories-field')?.textContent;
+    const picked: CategoryRef = { id: 8, descs: [{ lang: 'en', name: 'Light buoy' }] };
+    facade.applyLoaded(draft);
+    handle.onCategoriesChange([picked]);
+    fields.expand('categories');
+    fixture.detectChanges();
+    expect(chosen()).toContain('Light buoy');
+
+    language.selectedLanguage.set('da');
+    fixture.detectChanges();
+    http
+      .expectOne('/rest/categories/search/8?lang=da')
+      .flush([{ id: 8, descs: [{ lang: 'da', name: 'Lystønde' }] }]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(chosen()).toContain('Lystønde');
+    expect(chosen()).not.toContain('Light buoy');
+    expect(facade.message()?.categories).toEqual([picked]);
   });
 });

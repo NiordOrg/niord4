@@ -101,8 +101,8 @@ away the access, remove the user from the user groups instead.
 
 First and last name are separate fields, and the user name cannot be changed once the user is
 created. The password field is never filled in: leave it empty to keep the password. The
-_Required actions_ _Update Profile_, _Update Password_ and _Verify Email_ are sent only when the
-user is created.
+_Required actions_ _Update Profile_, _Update Password_ and _Verify Email_ are offered only when
+the user is created.
 
 [#administrators-mailing-lists]
 === Mailing Lists

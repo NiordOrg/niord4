@@ -38,9 +38,9 @@ import java.util.stream.Collectors;
         @NamedQuery(name="Area.findByLegacyId",
                 query = "select a FROM Area a where a.legacyId = :legacyId"),
         @NamedQuery(name  = "Area.findRootAreas",
-                query = "select distinct a from Area a left join fetch a.children where a.parent is null order by a.siblingSortOrder"),
+                query = "select distinct a from Area a left join fetch a.children where a.parent is null order by a.siblingSortOrder, a.id"),
         @NamedQuery(name  = "Area.findAreasWithDescs",
-                query = "select distinct a from Area a left join fetch a.descs order by a.parent, a.siblingSortOrder"),
+                query = "select distinct a from Area a left join fetch a.descs order by a.parent, a.siblingSortOrder, a.id"),
         @NamedQuery(name  = "Area.findAreasWithIds",
                 query = "select distinct a from Area a left join fetch a.descs where a.id in (:ids)"),
         @NamedQuery(name  = "Area.findByMrn",
@@ -113,7 +113,9 @@ public class Area extends TreeBaseEntity<Area> implements ILocalizable<AreaDesc>
 
         if (area instanceof SystemAreaVo sysArea) {
             this.type = sysArea.getType();
-            this.siblingSortOrder = sysArea.getSiblingSortOrder() == null ? 0 : sysArea.getSiblingSortOrder();
+            if (sysArea.getSiblingSortOrder() != null) {
+                setSiblingSortOrder(sysArea.getSiblingSortOrder());
+            }
             this.messageSorting = sysArea.getMessageSorting();
             this.originLatitude = sysArea.getOriginLatitude();
             this.originLongitude = sysArea.getOriginLongitude();
@@ -188,14 +190,15 @@ public class Area extends TreeBaseEntity<Area> implements ILocalizable<AreaDesc>
     /**
      * Checks if the values of the area has changed.
      * Only checks relevant values, not e.g. database id, created date, parent and child areas, etc.
-     * Hence we do not use equals()
+     * Hence we do not use equals(). A sort order the template does not give is no change
      *
      * @param template the template to compare with
      * @return if the area has changed
      */
     @Transient
     public boolean hasChanged(Area template) {
-        return !Objects.equals(siblingSortOrder, template.getSiblingSortOrder()) ||
+        return (template.isSiblingSortOrderGiven()
+                        && !Objects.equals(siblingSortOrder, template.getSiblingSortOrder())) ||
                 !Objects.equals(mrn, template.getMrn()) ||
                 !Objects.equals(type, template.getType()) ||
                 !Objects.equals(active, template.isActive()) ||

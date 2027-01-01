@@ -24,7 +24,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.0.7</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -62,7 +62,7 @@
         <github.repository>NiordOrg/niord</github.repository>
 
         <!-- Spring Boot 4 / Spring Framework 7 baseline is Java 17 and supports
-             up to Java 25 (LTS). The port targets Java 25; the original Quarkus
+             up to Java 27. The port targets Java 25; the original Quarkus
              build (under quarkus/) remains on Java 21. -->
         <java.version>25</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
@@ -85,21 +85,6 @@
              builds on the same code without the IT test dependencies, and niord-bootstrap has no tests.
              This root pom itself switches it off through the profile niord-base-reactor (below). -->
         <niord.countryGroup.skip>false</niord.countryGroup.skip>
-
-        <!-- Jackson patch releases ahead of Spring Boot. Boot 4.0.7 manages jackson-bom 3.1.4 and
-             jackson-2-bom 2.21.4, whose jackson-core checks whether a string looks like a number with
-             a regular expression that backtracks quadratically on a long malformed number
-             (GHSA-p6pp-m3f8-5c89, CVE-2026-89407). Request bodies are parsed before method security
-             runs, so an anonymous caller reaches that check on any endpoint whose body has a float or
-             BigDecimal field. 3.1.7 and 2.21.7 fix it, and also GHSA-649p-m576-vr99 and
-             GHSA-7hhh-6rmp-j9qf (parser limits) and GHSA-5gvw-p9qm-jgwh (databind @JsonView).
-             Overriding the two BOM properties moves every Jackson module of the reactor, the
-             deployables included: Jackson 3 (tools.jackson, the Spring MVC mapper) and Jackson 2
-             (com.fasterxml.jackson, RESTEasy/SECOM, the Keycloak admin client, the criteria
-             canonical bytes). Remove both once spring-boot-starter-parent manages these versions or
-             later ones; JacksonPatchLevelTest fails if a change brings an affected version back. -->
-        <jackson-bom.version>3.1.7</jackson-bom.version>
-        <jackson-2-bom.version>2.21.7</jackson-2-bom.version>
 
         <!-- ===== Retained third-party library versions (unchanged from the   -->
         <!-- ===== Quarkus build). These are framework-neutral and survive     -->

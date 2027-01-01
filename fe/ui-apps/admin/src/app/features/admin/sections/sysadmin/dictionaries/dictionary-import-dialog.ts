@@ -4,6 +4,8 @@ import { RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import type { Subscription } from 'rxjs';
 
+import { JOB_STARTED } from '../../../../../shared/api/import-answer';
+import { overUploadLimit } from '../../../../../shared/api/upload-limit';
 import { Dialog } from '../../../../../shared/components/dialog/dialog';
 import { ProgressBar } from '../../../../../shared/components/progress-bar/progress-bar';
 import {
@@ -13,7 +15,7 @@ import {
   DictionaryImportPreview,
   DictionaryKeyRef,
 } from '../../../services/api/dictionaries-api.service';
-import { backendReason, type ImportFailure, JOB_STARTED } from '../import-failure';
+import { backendReason, type ImportFailure } from '../import-failure';
 
 /** One line of an overwrite's table: a value the import would write, beside the deployment's. */
 interface OverwriteLine {
@@ -57,7 +59,7 @@ const refId = (ref: DictionaryKeyRef): string => JSON.stringify([ref.dictionary,
  * kept); how many keys are unchanged; and the entries it refuses, with the backend's reasons.
  * Import sends the file with the ticked keys, so a key that is not ticked is neither added nor
  * overwritten. The job runs in the background; the dialog shows the backend's answer and stays
- * open. Another file's extension is dropped silently, as in the other sections' import dialog.
+ * open. A file of another type is refused with a message, as in the other sections' import dialog.
  * `closed` fires on every close path, so the page refetches its list.
  *
  * Every answer belongs to the file it was asked for: a new file, `open()` and every close cancel
@@ -80,7 +82,7 @@ export class DictionaryImportDialog {
   protected readonly dragOver = signal(false);
   protected readonly file = signal<File | undefined>(undefined);
   protected readonly preview = signal<DictionaryImportPreview | undefined>(undefined);
-  /** The failure of the last preview. */
+  /** The failure of the last preview, or the refusal of a file of another type. */
   protected readonly previewError = signal<ImportFailure | undefined>(undefined);
   /** The backend's answer to an import whose job started; once set, the ticks are locked. */
   protected readonly resultText = signal<string | undefined>(undefined);
@@ -181,12 +183,21 @@ export class DictionaryImportDialog {
     }
   }
 
-  /** A new file starts over: its preview replaces the last one and nothing is imported yet. */
+  /**
+   * A new file starts over: its preview replaces the last one and nothing is imported yet. A file
+   * of another type is refused here with a message.
+   */
   private handleFile(file: File): void {
+    this.reset();
     if (!file.name.toLowerCase().endsWith('.json')) {
+      this.previewError.set({
+        message: this.transloco.translate('admin.import.wrongType', {
+          fileName: file.name,
+          types: '.json',
+        }),
+      });
       return;
     }
-    this.reset();
     const generation = this.generation;
     this.file.set(file);
     this.busy.set(true);
@@ -262,8 +273,15 @@ export class DictionaryImportDialog {
     });
   }
 
-  /** The keyed sentence, and for a 4xx the backend's reason as it sends it. */
+  /** The limit for a file above it; else the keyed sentence, and for a 4xx the backend's reason as it sends it. */
   private failure(error: unknown): ImportFailure {
+    if (overUploadLimit(error)) {
+      const fileName = this.file()?.name ?? '';
+      return {
+        message: this.transloco.translate('shared.fileUpload.tooLarge', { fileName }),
+        reason: undefined,
+      };
+    }
     const status = error instanceof HttpErrorResponse ? error.status : 0;
     return {
       message: this.transloco.translate('admin.import.error', {

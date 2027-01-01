@@ -191,4 +191,28 @@ describe('TriggerCard', () => {
       'admin.mailingLists.trigger.timeZonePlaceholder',
     );
   });
+
+  it('offers UTC, which the zone list of the browser leaves out, and writes it to the trigger', () => {
+    const { fixture, host } = setup('Asia/Tokyo');
+    host.form.type().value.set('SCHEDULED');
+    host.form.scheduledExecutionTimeZone().value.set('Asia/Tokyo');
+    host.form.expanded().value.set(true);
+    fixture.detectChanges();
+
+    const select = fixture.nativeElement.querySelector(
+      'select[aria-label="admin.mailingLists.trigger.timeZone"]',
+    ) as HTMLSelectElement;
+    expect([...select.options].filter((option) => option.value === 'UTC')).toHaveLength(1);
+
+    select.value = 'UTC';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(host.model().scheduledExecutionTimeZone).toBe('UTC');
+
+    // Another zone can be picked and UTC chosen again: it does not depend on being the stored one.
+    select.value = 'Asia/Tokyo';
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect([...select.options].map((option) => option.value)).toContain('UTC');
+  });
 });

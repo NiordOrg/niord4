@@ -27,6 +27,7 @@ import { MenuTrigger } from '../../../../../shared/components/menu-trigger/menu-
 import { ProgressBar } from '../../../../../shared/components/progress-bar/progress-bar';
 import { Icon } from '../../../../../shared/icons/icon';
 import type { MenuItem } from '../../../../../shared/models/menu-item.model';
+import { refusalReason } from '../../../../../shared/api/refusal-reason';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import {
   LengthCounter,
@@ -38,6 +39,8 @@ import {
   type PublicationCategory,
   type PublicationSeries,
 } from '../../../services/api/publication-series-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
+import { RunningSavesService } from '../../../services/running-saves.service';
 import { decodePublicationError, publicationErrorKey } from './publication-errors';
 import { isServableId, UNSERVABLE_ID, UNSERVABLE_ID_KEY } from './publication-id';
 
@@ -91,6 +94,10 @@ const PRIORITY_MAX = 2147483647;
 
 /** The width of a category's name and description columns: varchar(255). */
 const TEXT_MAX = 255;
+
+/** What the import reads, as the file input's `accept` names it. */
+const IMPORT_FILE_TYPE = '.json';
+const IMPORT_ERROR = 'admin.publications.categories.toast.importError';
 
 /** The error kinds of the form's own rules, read to show their sentences. */
 const NAME_REQUIRED = 'nameRequired';
@@ -153,6 +160,8 @@ export class PublicationCategoriesTab {
   private readonly api = inject(PublicationSeriesApiService);
   private readonly language = inject(LanguageService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
+  private readonly runningSaves = inject(RunningSavesService);
   private readonly confirm = inject(ConfirmService);
   private readonly transloco = inject(TranslocoService);
 
@@ -353,6 +362,7 @@ export class PublicationCategoriesTab {
   );
 
   constructor() {
+    this.runningSaves.rereadAfterEarlierSaves('publicationCategory', () => this.refresh());
     effect(() => {
       const model = this.editorModel();
       if (model) {
@@ -428,7 +438,13 @@ export class PublicationCategoriesTab {
     });
   }
 
+  /** The row is the one from before a save that still runs; opened, and saved again, it would undo it. */
+  protected waitsForSave(category: PublicationCategory): boolean {
+    return this.runningSaves.isRunning('publicationCategory', category.categoryId);
+  }
+
   protected edit(category: PublicationCategory): void {
+    if (this.waitsForSave(category)) return;
     this.editorModel.set({ mode: 'edit', category });
   }
 
@@ -483,20 +499,25 @@ export class PublicationCategoriesTab {
         ? this.api.createCategory(payload)
         : this.api.updateCategory(model.category.categoryId, payload);
 
+    // An entry being added is in no list, so nothing can open it.
+    const categoryId = model.mode === 'edit' ? model.category.categoryId : undefined;
     this.saving.set(true);
-    request.subscribe({
+    this.runningSaves.track('publicationCategory', categoryId, request).subscribe({
       next: () => {
         this.notifications.success('admin.publications.categories.toast.saved');
-        this.editorModel.set(undefined);
+        // One opened since stays, with what is typed in it.
+        this.editorModel.update((open) => (open === model ? undefined : open));
         this.refresh();
       },
       // Through the section's code mapping, so a duplicate id or a
       // category the server's own checks refuse says why; anything else keeps
       // the generic sentence. The drawer stays open on what was typed.
       error: (response: unknown) => {
-        this.saving.set(false);
-        this.notifications.error(
-          publicationErrorKey(response, 'admin.publications.categories.toast.saveError'),
+        const open = this.editorModel() === model;
+        if (open) this.saving.set(false);
+        this.refusals.error(
+          { key: publicationErrorKey(response, 'admin.publications.categories.toast.saveError') },
+          open ? undefined : this.name(payload).value,
         );
       },
     });
@@ -539,8 +560,11 @@ export class PublicationCategoriesTab {
           next: () => {
             this.notifications.success('admin.publications.categories.toast.deleted');
             // The editor is closed only on success: a refused delete leaves the
-            // admin where the message applies, with the category still open.
-            this.editorModel.set(undefined);
+            // admin where the message applies, with the category still open. One
+            // opened since stays, with what is typed in it.
+            this.editorModel.update((open) =>
+              open?.category.categoryId === category.categoryId ? undefined : open,
+            );
             this.refresh();
           },
           error: (response: unknown) => this.reportDeleteFailure(category, response),
@@ -644,6 +668,14 @@ export class PublicationCategoriesTab {
     if (!file) {
       return;
     }
+    // The file window offers these, but any file can be chosen in it.
+    if (!file.name.toLowerCase().endsWith(IMPORT_FILE_TYPE)) {
+      this.notifications.error('admin.import.wrongType', {
+        fileName: file.name,
+        types: IMPORT_FILE_TYPE,
+      });
+      return;
+    }
     this.importing.set(true);
     this.api.importCategories(file).subscribe({
       next: () => {
@@ -656,9 +688,11 @@ export class PublicationCategoriesTab {
       },
       error: (response: unknown) => {
         this.importing.set(false);
-        this.notifications.error(
-          publicationErrorKey(response, 'admin.publications.categories.toast.importError'),
-        );
+        const key = publicationErrorKey(response, IMPORT_ERROR);
+        // A refusal the section has no text for is told with the reason the server gives.
+        const detail = key === IMPORT_ERROR ? refusalReason(response) : undefined;
+        if (detail === undefined) this.notifications.error(key);
+        else this.notifications.error('admin.import.notImported', { detail });
       },
     });
   }

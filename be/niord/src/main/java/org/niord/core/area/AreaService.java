@@ -213,6 +213,18 @@ public class AreaService extends TreeBaseService<Area> {
         return getTree(Area.class, "Area.findAreasWithDescs");
     }
 
+    /**
+     * Returns the IDs of the areas offered in a domain: those {@link #searchAreas} finds for it
+     *
+     * @param domain the domain ID
+     * @return the IDs of the areas offered in the domain
+     */
+    public Set<Integer> getOfferedAreaIds(String domain) {
+        return searchAreas(new AreaSearchParams().domain(domain)).stream()
+                .map(Area::getId)
+                .collect(Collectors.toSet());
+    }
+
     /** {@inheritDoc} **/
     @Override
     public List<Area> getRootEntities() {
@@ -254,7 +266,8 @@ public class AreaService extends TreeBaseService<Area> {
     }
 
     /**
-     * Updates the area data from the area template, but not the parent-child hierarchy of the area
+     * Updates the area data from the area template, but not the parent-child hierarchy of the area. A new MRN that
+     * another area has is refused (409). An area template without a sort order leaves the area in its place.
      *
      * @param original the original area to update
      * @param area the template area to update the original with
@@ -262,10 +275,17 @@ public class AreaService extends TreeBaseService<Area> {
      */
     public Area updateAreaData(Area original, Area area) {
 
+        // Only when the MRN changes: areas that share one already (restored data) can still be edited
+        if (!StringUtils.equalsIgnoreCase(original.getMrn(), area.getMrn())) {
+            refuseMrnInUse(area.getMrn(), original.getId());
+        }
+
         original.setMrn(area.getMrn());
         original.setType(area.getType());
         original.setActive(area.isActive());
-        original.setSiblingSortOrder(area.getSiblingSortOrder());
+        if (area.isSiblingSortOrderGiven()) {
+            original.setSiblingSortOrder(area.getSiblingSortOrder());
+        }
         original.copyDescsAndRemoveBlanks(area.getDescs());
         original.setGeometry(area.getGeometry());
         original.setMessageSorting(area.getMessageSorting());
@@ -284,6 +304,33 @@ public class AreaService extends TreeBaseService<Area> {
     }
 
     /**
+     * Refuses an MRN that another area has, with a 409 that names it: an import and a look-up find an area by its MRN,
+     * and answer none when several have it. As in {@link #findByMrn}, upper and lower case are the same.
+     *
+     * @param mrn the MRN the area is about to get
+     * @param id  the id of the area, or null for a new one
+     */
+    private void refuseMrnInUse(String mrn, Integer id) {
+        if (StringUtils.isBlank(mrn)) {
+            return;
+        }
+        em.createNamedQuery("Area.findByMrnIgnoreCase", Area.class)
+                .setParameter("mrn", mrn)
+                .getResultStream()
+                .filter(other -> !other.getId().equals(id))
+                .findFirst()
+                .ifPresent(other -> {
+                    String name = other.getDescs().stream()
+                            .map(AreaDesc::getName)
+                            .filter(StringUtils::isNotBlank)
+                            .findFirst()
+                            .orElse("no name");
+                    throw new NiordWebException("The MRN " + mrn + " is already used by the area '" + name
+                            + "' (id " + other.getId() + "). An MRN belongs to one area only.", 409);
+                });
+    }
+
+    /**
      * If there are any changes to data, updates the area data from the area template,
      * but not the parent-child hierarchy of the area
      *
@@ -299,7 +346,8 @@ public class AreaService extends TreeBaseService<Area> {
     }
 
     /**
-     * Creates a new area based on the area template
+     * Creates a new area based on the area template: last among its siblings, unless the template gives a sort order.
+     * An MRN another area has is refused (409).
      * @param area the area to create
      * @param parentId the id of the parent area
      * @return the created area
@@ -312,9 +360,11 @@ public class AreaService extends TreeBaseService<Area> {
         // name/MRN and never on id, so dropping it here costs nothing and closes the merge for every caller.
         area.setId(null);
 
-        if (parentId != null) {
-            // An unknown parent is refused as the move refuses it: 404 "No Area with id …"
-            Area parent = requireByPrimaryKey(Area.class, parentId);
+        // An unknown parent is refused as the move refuses it: 404 "No Area with id …"
+        Area parent = parentId == null ? null : requireByPrimaryKey(Area.class, parentId);
+        refuseMrnInUse(area.getMrn(), null);
+        placeNew(area, parent);
+        if (parent != null) {
             parent.addChild(area);
         }
 

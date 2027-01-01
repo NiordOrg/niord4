@@ -4,9 +4,10 @@
   [header]="headerKey()"
   size="wide"
   [dirty]="changed()"
+  [saving]="saving()"
   (closed)="closed.emit()"
 >
-  @if (model()) {
+  @if (formReady()) {
     <form (submit)="$event.preventDefault(); save()" class="flex flex-col gap-5">
       <div class="flex flex-col gap-1">
         <label for="mailing-list-id" class="text-sm font-medium text-fg-title">
@@ -47,6 +48,10 @@
             />
           }
         </div>
+        <app-required-name-hint
+          [names]="form.descs().value()"
+          [requiredLang]="form.descs().value()[0]?.lang"
+        />
       </fieldset>
 
       <fieldset class="flex flex-col gap-2">

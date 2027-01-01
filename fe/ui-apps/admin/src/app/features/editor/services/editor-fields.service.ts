@@ -1,6 +1,11 @@
 import { computed, effect, inject, Injectable, linkedSignal, untracked } from '@angular/core';
 
-import type { Message, MessageDescription, MessagePart } from '../../messages/models/message.model';
+import type {
+  Message,
+  MessageAttachment,
+  MessageDescription,
+  MessagePart,
+} from '../../messages/models/message.model';
 import {
   canonicalKey,
   normalizeDate,
@@ -90,6 +95,7 @@ const FLAT_FIELD_IDS = [
   'source',
   'prohibition',
   'signals',
+  'promulgation',
   'layout',
 ] as const;
 
@@ -139,6 +145,24 @@ function perLangText(
   return out;
 }
 
+/** What the Attachments row lets the user change of one file; captions keyed by language. */
+function attachmentContent(attachment: MessageAttachment): unknown {
+  const captions: Record<string, string> = {};
+  for (const { lang, caption } of attachment.descs ?? []) {
+    if (lang && caption) {
+      captions[lang] = caption;
+    }
+  }
+  return {
+    path: attachment.path,
+    fileName: attachment.fileName,
+    display: attachment.display,
+    width: attachment.width,
+    height: attachment.height,
+    captions,
+  };
+}
+
 /**
  * Owns the per-field editor UI state that has no home on the message model: which field rows are
  * expanded into their editors, the edited-dot baseline compare, and the roving-tabindex focus
@@ -170,13 +194,13 @@ export class EditorFieldsService {
   readonly editMode = this._editMode.asReadonly();
 
   // Session opt-ins: fields the user has revealed via "+ Add optional field" that the per-message
-  // `editorFields` map hides. Unioned with the map by `showField`. Session-scoped: linked to the
-  // loaded-baseline identity, so every fresh load (and save-reload) resets to an empty set while an
-  // adjust round-trip leaves opt-ins intact (adjust never touches the baseline). A user opt-in
-  // survives a server-driven hide.
-  private readonly _optIns = linkedSignal<unknown, ReadonlySet<string>>({
-    source: () => this.facade.loadedBaseline(),
-    computation: () => new Set<string>(),
+  // `editorFields` map hides. Unioned with the map by `showField`. Keyed on the loaded message's id, as
+  // the open rows are: they last over a save, a reload and an adjust of the message, and go when it is
+  // left. A user opt-in survives a server-driven hide.
+  private readonly _optIns = linkedSignal<string | undefined, ReadonlySet<string>>({
+    source: () => this.facade.loadedBaseline()?.id,
+    computation: (id, previous) =>
+      previous !== undefined && id === previous.source ? previous.value : new Set<string>(),
   });
 
   // The label elements participating in roving-tabindex keyboard navigation, and the one that
@@ -184,6 +208,8 @@ export class EditorFieldsService {
   // live DOM, so no manual ordering is maintained here.
   private readonly labels = new Set<HTMLElement>();
   private activeLabel: HTMLElement | undefined;
+  // The person moved the tab stop, so a row that registers later does not take it.
+  private stopMoved = false;
 
   constructor() {
     // Length-safety net: keep the part-indexed arrays sized to the working message's part count.
@@ -192,6 +218,11 @@ export class EditorFieldsService {
     effect(() => {
       const partCount = this.facade.message()?.parts?.length ?? 1;
       untracked(() => this.ensurePartArrayLengths(partCount));
+    });
+    // A linked signal looks at its source only when it is read. Read here, it sees that a message was
+    // left also while no row is on the page, so opening the message again starts without its opt-ins.
+    effect(() => {
+      this._optIns();
     });
   }
 
@@ -215,6 +246,44 @@ export class EditorFieldsService {
   readonly showChartsField = computed<boolean>(
     () => this.showField('charts') || (this.facade.message()?.charts?.length ?? 0) > 0,
   );
+
+  /** Attachments stay visible whenever the message holds a file (sticky-visible, see `holds`). */
+  readonly showAttachmentsField = computed<boolean>(
+    () => this.showField('attachments') || this.holds((message) => !!message.attachments?.length),
+  );
+
+  /** Layout stays visible whenever one of its settings is set (sticky-visible, see `holds`). */
+  readonly showLayoutField = computed<boolean>(
+    () =>
+      this.showField('layout') ||
+      this.holds((message) => !!message.separatePage || !!message.thumbnailPath),
+  );
+
+  /** Publication stays visible whenever a language has a text of one (sticky-visible, see `holds`). */
+  readonly showPublicationField = computed<boolean>(
+    () =>
+      this.showField('publication') ||
+      this.holds((message) =>
+        (message.descs ?? []).some((desc) => !!desc.publication || !!desc.internalPublication),
+      ),
+  );
+
+  /** Source stays visible whenever a language has one (sticky-visible, see `holds`). */
+  readonly showSourceField = computed<boolean>(
+    () =>
+      this.showField('source') ||
+      this.holds((message) => (message.descs ?? []).some((desc) => !!desc.source)),
+  );
+
+  /**
+   * Whether the message, as it is now or as it was loaded, holds something. As it was loaded too, so
+   * that a row does not vanish under the pointer when its last file is removed or its box unticked.
+   */
+  private holds(test: (message: Message) => boolean): boolean {
+    return [this.facade.message(), this.facade.loadedBaseline()].some(
+      (message) => !!message && test(message),
+    );
+  }
 
   /**
    * The "Manage optional fields" list: the NON-DEFAULT optional fields, in field-layout order — the
@@ -493,6 +562,7 @@ export class EditorFieldsService {
       publication: perLangText(m.descs, 'publication'),
       internalPublication: perLangText(m.descs, 'internalPublication'),
     }),
+    attachments: (m) => (m.attachments ?? []).map(attachmentContent),
     layout: (m) => ({
       separatePage: m.separatePage ?? null,
       thumbnail: m.thumbnailPath ?? null,
@@ -578,10 +648,13 @@ export class EditorFieldsService {
   // holds the tab stop (tabindex 0) and the rest are removed from the tab order (tabindex -1).
   // Move order is the live document order, recomputed at call time.
 
-  /** A row registers its focusable label; the first one to register receives the tab stop. */
+  /**
+   * A row registers its focusable label. The first one on the page holds the tab stop until the person
+   * moves it; the rows do not register in the order they stand in.
+   */
   registerLabel(el: HTMLElement): void {
     this.labels.add(el);
-    if (!this.activeLabel) {
+    if (!this.activeLabel || (!this.stopMoved && this.orderedLabels()[0] === el)) {
       this.setActive(el);
     } else if (el !== this.activeLabel) {
       el.setAttribute('tabindex', '-1');
@@ -602,6 +675,9 @@ export class EditorFieldsService {
       neighbour = ordered[i + 1] ?? ordered[i - 1];
     }
     this.labels.delete(el);
+    if (this.labels.size === 0) {
+      this.stopMoved = false;
+    }
     if (wasActive) {
       this.activeLabel = undefined;
       if (neighbour) {
@@ -628,6 +704,7 @@ export class EditorFieldsService {
     }
     const target = ordered[i + delta];
     if (target) {
+      this.stopMoved = true;
       this.setActive(target);
       target.focus();
     }

@@ -5,6 +5,12 @@
 # its classpath: command-line args, environment variables, profiles and the deployable's own
 # application.yml all override these values. Keep this file a single YAML document — the EPP
 # loads every document unconditionally (no spring.config.activate.on-profile support).
+server:
+  # What the header of a request may take: its address, with a search's text in it, the access token and the
+  # address of the page it came from (the referer), together. Tomcat's own 8 KB refused a signed-in person's text
+  # filter of some 540 ordinary words. 32 KB holds the longest address the chart's proxy passes on (16 KB a line),
+  # the referer a browser sends (4 KB at most) and the token, with room to spare.
+  max-http-request-header-size: 32KB
 spring:
   application:
     # Library default; a deployable overrides this with its own name (a country deployable does).
@@ -28,6 +34,15 @@ spring:
     # the ResponseStatusException-based NiordWebException the resources throw (its reason -> ProblemDetail detail).
     problemdetails:
       enabled: true
+    # The time a streamed answer may take, from the request to its last byte: a signed-in caller's PDF
+    # (/rest/message-reports/report.pdf and /message/{id}.pdf) and the message archive
+    # (/rest/message-io/export.zip). With nothing set here Tomcat's own 30 seconds apply: a long print whose
+    # map thumbnails were not made yet was answered 503 while its rendering went on for nothing. A deployment
+    # can set its own (SPRING_MVC_ASYNC_REQUEST_TIMEOUT; zero or less is no limit); with a longer one, a proxy in
+    # front must wait as long (the chart's waits 300 seconds for the next byte, and a PDF's first byte comes when
+    # it is all made). An anonymous caller's PDF is made before its answer begins, so for it only the sending counts.
+    async:
+      request-timeout: 5m
   jackson:
     # Spring Boot 4 defaults the auto-configured mapper to Jackson 3 (tools.jackson), whose out-of-the-box
     # defaults differ from Jackson 2 (e.g. alphabetical property sorting). The app and its REST/JSON contract

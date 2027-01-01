@@ -265,10 +265,15 @@ export class RichTextEditor implements FormValueControl<string> {
     // the seed (`setContent`) path does — otherwise `insertContent` forces `preserveWhitespace:'full'`
     // and the inserted geometry position lists / locations arrive wrapped in blank paragraphs and
     // broken one-position-per-line. The intended inline separators (`,&nbsp;`) are preserved.
+    //
+    // A table cell must hold a paragraph. The parser gives an empty cell one, except the last cell of
+    // the fragment, and `insertContent` then throws and inserts nothing: a position table whose last
+    // position has no name ends in such a cell. So every empty cell gets its paragraph here.
+    const content = html.replace(/(<t([dh])\b[^>]*>)\s*(<\/t\2>)/gi, '$1<p></p>$3');
     this.handle?.editor
       .chain()
       .focus()
-      .insertContent(html, { parseOptions: { preserveWhitespace: false } })
+      .insertContent(content, { parseOptions: { preserveWhitespace: false } })
       .run();
   }
 

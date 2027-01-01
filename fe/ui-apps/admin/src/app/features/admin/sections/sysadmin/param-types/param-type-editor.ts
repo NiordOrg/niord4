@@ -20,6 +20,7 @@ import {
   ParamTypesAdminApiService,
   TemplateParam,
 } from '../../../services/api/param-types-admin-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { ListValuesEditor } from './list-values-editor';
 
 export interface ParamTypeEditorModel {
@@ -47,9 +48,11 @@ interface ParamTypeFormModel {
 export class ParamTypeEditor {
   private readonly api = inject(ParamTypesAdminApiService);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
 
   readonly model = input.required<ParamTypeEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<ParamTypeEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -131,11 +134,17 @@ export class ParamTypeEditor {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.paramTypes.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
-      error: () => {
-        this.saving.set(false);
-        this.notifications.error('admin.paramTypes.toast.saveError');
+      error: (error: unknown) => {
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
+        this.refusals.tell(
+          error,
+          'admin.paramTypes.toast.saveRefused',
+          'admin.paramTypes.toast.saveError',
+          this.model() === model ? undefined : paramType.name,
+        );
       },
     });
   }

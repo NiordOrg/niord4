@@ -12,16 +12,21 @@
   </span>
 
   <div fieldEditor class="flex flex-col gap-3">
-    <app-file-upload
-      [url]="uploadUrl()"
-      [multiple]="true"
-      responseType="json"
-      [disabled]="!facade.editableNow()"
-      browseLabel="editor.attachments.upload"
-      hint="editor.attachments.dropHint"
-      ariaLabel="editor.attachments.dropZoneLabel"
-      (uploaded)="onUploaded($event)"
-    />
+    <!-- One uploader per edit folder: when another message is opened in the same form, or this one is
+         loaded again, the upload in flight ends with the folder it was for, and the files still
+         waiting are dropped. A save waits for them, and a reload asks first. -->
+    @for (folder of [editFolder()]; track folder) {
+      <app-file-upload
+        [url]="uploadUrl()"
+        [multiple]="true"
+        responseType="json"
+        [disabled]="!facade.editableNow()"
+        browseLabel="editor.attachments.upload"
+        hint="editor.attachments.dropHint"
+        ariaLabel="editor.attachments.dropZoneLabel"
+        (uploaded)="onUploaded($event)"
+      />
+    }
 
     @if (attachments().length > 0) {
       <div class="overflow-x-auto">

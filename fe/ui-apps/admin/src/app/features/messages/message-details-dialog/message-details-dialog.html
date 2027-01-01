@@ -36,7 +36,7 @@
              inside a min-h-full column. -->
         <div class="relative min-h-64 flex-1 overflow-hidden rounded">
           <div class="absolute inset-0">
-            <app-ol-map>
+            <app-ol-map [controlTips]="controlTips()">
               <app-base-map-layers />
               <app-ol-message-details-layer [message]="m" [fitExtent]="true" />
               <app-ol-message-labels-layer
@@ -52,7 +52,7 @@
               labels and pushed them out of view).
             -->
               <app-ol-layer-switcher
-                class="absolute bottom-2 left-2 z-10"
+                class="absolute bottom-2 left-2 z-10 max-md:bottom-10"
                 [title]="'messages.map.layerSwitcher.title' | transloco"
               />
             </app-ol-map>

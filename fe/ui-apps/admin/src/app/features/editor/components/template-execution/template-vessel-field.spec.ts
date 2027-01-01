@@ -47,6 +47,35 @@ describe('TemplateVesselField distance unit', () => {
   });
 });
 
+describe('TemplateVesselField while typing', () => {
+  it('follows the name and the numbers before the field is left', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideTestTransloco(),
+        provideNiordIcons(),
+        { provide: TemplatesApiService, useValue: { validate: vi.fn() } },
+      ],
+    });
+    const fixture = TestBed.createComponent(TemplateVesselField);
+    const emitted = vi.fn();
+    fixture.componentInstance.valueChange.subscribe(emitted);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const type = (input: HTMLInputElement, text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+    };
+
+    type(el.querySelector<HTMLInputElement>('input[type="text"]')!, 'Tug');
+    expect(emitted).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Tug' }));
+    const [channel, minDist] = el.querySelectorAll<HTMLInputElement>('input[type="number"]');
+    type(channel, '16');
+    expect(emitted).toHaveBeenLastCalledWith(expect.objectContaining({ channel: 16 }));
+    type(minDist, '0.5');
+    expect(emitted).toHaveBeenLastCalledWith(expect.objectContaining({ minDist: 0.5 }));
+  });
+});
+
 describe('TemplateVesselField', () => {
   it('emits the merged vessel on a field change, seeding the defaults', () => {
     const { fixture, handle } = setup();

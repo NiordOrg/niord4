@@ -1,8 +1,10 @@
 import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { of } from 'rxjs';
+import { type Observable, of, Subject } from 'rxjs';
 
+import en from '../../../../../../../languages/en/i18n/admin/en.json';
 import { SingleTagField } from './single-tag-field';
 import { MESSAGE_TAGS_DATA_SOURCE } from '../message-tags-field/message-tags-data.token';
 import type { MessageTagsSearchParams } from '../message-tags-field/message-tags-data.token';
@@ -22,7 +24,9 @@ interface SetupOptions {
 function setup(opts: SetupOptions = {}) {
   const search = vi.fn(() => of(opts.searchResult ?? []));
   const searchScoped = vi.fn(() => of(opts.searchResult ?? []));
-  const resolveByIds = vi.fn(() => of(opts.resolveResult ?? []));
+  const resolveByIds = vi.fn<(ids: readonly string[]) => Observable<readonly MessageTag[]>>(() =>
+    of(opts.resolveResult ?? []),
+  );
 
   TestBed.configureTestingModule({
     providers: [
@@ -165,5 +169,75 @@ describe('SingleTagField', () => {
         types: ['DOMAIN'],
       } satisfies MessageTagsSearchParams);
     });
+  });
+
+  describe('more tags than one answer holds', () => {
+    const notice = () => document.querySelector('[data-testid="tags-truncated"]');
+
+    async function openWith(count: number, english = false) {
+      const searchResult = Array.from({ length: count }, (_, i) => mkTag(`t${i}`, `Tag ${i}`));
+      const { fixture } = setup({ searchResult });
+      if (english) {
+        TestBed.inject(TranslocoService).setTranslation(en, 'en');
+      }
+      (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(document.querySelectorAll('li button').length).toBe(count);
+      });
+    }
+
+    it('says so when the list is cut', async () => {
+      await openWith(1000, true);
+      expect(notice()?.textContent).toContain('Only the first 1,000 tags are listed;');
+    });
+
+    it('says nothing when the list is whole', async () => {
+      await openWith(120);
+      expect(notice()).toBeNull();
+    });
+  });
+
+  describe('a public tag of another domain', () => {
+    const own = mkTag('own', 'Own', 'PUBLIC');
+    const other: MessageTag = { ...mkTag('other', 'Other', 'PUBLIC'), otherDomain: true };
+
+    async function rows(changesTag: boolean, searchResult: readonly MessageTag[], count: number) {
+      const { fixture } = setup({ searchResult });
+      fixture.componentRef.setInput('changesTag', changesTag);
+      (fixture.nativeElement as HTMLElement).querySelector('button')!.click();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(document.querySelectorAll('li button').length).toBe(count);
+      });
+      return [...document.querySelectorAll('li button')].map((row) => row.textContent);
+    }
+
+    it('is offered where the tag is only read', async () => {
+      expect((await rows(false, [own, other], 2))[1]).toContain('Other');
+    });
+
+    it('is not offered where messages are added to the tag', async () => {
+      expect((await rows(true, [own, other], 1))[0]).toContain('Own');
+    });
+
+    it('still counts towards an answer that may have been cut', async () => {
+      await rows(true, [...Array.from({ length: 999 }, () => other), own], 1);
+      expect(document.querySelector('[data-testid="tags-truncated"]')).not.toBeNull();
+    });
+  });
+
+  it('shows the tag of the value set last, whichever answer comes last', () => {
+    const { fixture, comp, resolveByIds } = setup();
+    const answers = [new Subject<readonly MessageTag[]>(), new Subject<readonly MessageTag[]>()];
+    resolveByIds.mockReturnValueOnce(answers[0]).mockReturnValueOnce(answers[1]);
+    comp.value.set('t1');
+    fixture.detectChanges();
+    comp.value.set('t2');
+    fixture.detectChanges();
+
+    answers[1].next([mkTag('t2', 'Tag 2')]);
+    answers[0].next([mkTag('t1', 'Tag 1')]);
+    expect(internals(comp).selected()?.tagId).toBe('t2');
   });
 });

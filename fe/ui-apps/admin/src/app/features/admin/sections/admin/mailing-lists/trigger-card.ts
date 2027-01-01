@@ -9,6 +9,7 @@ import { ScriptResourcesField } from '../../../components/script-resources-field
 import { LanguageFlag } from '../../../../../shared/components/language-flag/language-flag';
 import { Icon } from '../../../../../shared/icons/icon';
 import { TimeField } from '../../../../../shared/forms/time-field/time-field';
+import { timeZoneOptions } from '../../../../../shared/utils/time-zone-options';
 import { getZonedDateParts } from '../../../../../shared/utils/zoned-date';
 import {
   MAILING_LIST_TRIGGER_TYPES,
@@ -73,12 +74,9 @@ export class TriggerCard {
     this.triggerField().scheduledExecutionTimeZone().invalid(),
   );
 
-  /** Timezone options; if the stored tz is outside the Intl list, keep it selectable. */
-  protected readonly timeZones = computed(() => {
-    const list = Intl.supportedValuesOf('timeZone');
-    const current = this.value().scheduledExecutionTimeZone;
-    return current && !list.includes(current) ? [current, ...list] : list;
-  });
+  protected readonly timeZones = computed(() =>
+    timeZoneOptions(this.value().scheduledExecutionTimeZone),
+  );
 
   /** Collapsed header summary — status list or schedule cadence, per type. */
   protected readonly summary = computed(() => {

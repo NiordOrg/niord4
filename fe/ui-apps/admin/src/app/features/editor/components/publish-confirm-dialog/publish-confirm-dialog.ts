@@ -2,6 +2,7 @@ import { Component, input, model, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 
+import { Icon } from '../../../../shared/icons/icon';
 import { Dialog } from '../../../../shared/components/dialog/dialog';
 import { MessageIdBadge } from '../../../messages/components/message-id-badge/message-id-badge';
 import type { Message } from '../../../messages/models/message.model';
@@ -9,11 +10,12 @@ import type { Message } from '../../../messages/models/message.model';
 /**
  * Publish confirmation. The cascade-cancel checkbox is offered ONLY when referenced PUBLISHED
  * messages exist; `confirmed` carries whether to also cancel them. Checkbox state is dialog-local
- * and reset each time the dialog opens.
+ * and reset each time the dialog opens. `withoutArea` adds the warning that the message has no area,
+ * `channelsWithoutText` the one that names the channels that are not stored.
  */
 @Component({
   selector: 'app-publish-confirm-dialog',
-  imports: [FormsModule, TranslocoPipe, Dialog, MessageIdBadge],
+  imports: [FormsModule, TranslocoPipe, Dialog, Icon, MessageIdBadge],
   template: `
     <app-dialog
       [visible]="visible()"
@@ -24,6 +26,23 @@ import type { Message } from '../../../messages/models/message.model';
       [style]="{ width: '32rem' }"
     >
       <p class="text-sm">{{ 'editor.status.publishDialog.prose' | transloco }}</p>
+
+      @if (withoutArea()) {
+        <p class="message message-warn mt-4">
+          <app-icon name="lucideTriangleAlert" class="message-icon" />
+          <span>{{ 'editor.status.noAreaWarning' | transloco }}</span>
+        </p>
+      }
+
+      @if (channelsWithoutText().length) {
+        <p class="message message-warn mt-4">
+          <app-icon name="lucideTriangleAlert" class="message-icon" />
+          <span>{{
+            'editor.save.channelsWithoutText'
+              | transloco: { channels: channelsWithoutText().join(', ') }
+          }}</span>
+        </p>
+      }
 
       @if (referencedMessages().length) {
         <div class="mt-4 flex flex-col gap-2">
@@ -62,6 +81,8 @@ import type { Message } from '../../../messages/models/message.model';
 export class PublishConfirmDialog {
   readonly visible = model(false);
   readonly referencedMessages = input<readonly Message[]>([]);
+  readonly withoutArea = input(false);
+  readonly channelsWithoutText = input<readonly string[]>([]);
   readonly confirmed = output<boolean>();
 
   protected readonly cancelReferenced = signal(false);

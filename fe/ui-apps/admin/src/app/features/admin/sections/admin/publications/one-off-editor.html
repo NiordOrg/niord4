@@ -4,9 +4,10 @@
   [visible]="model() !== undefined"
   [header]="headerKey()"
   [dirty]="changed()"
+  [saving]="saving()"
   initialFocus="first"
-  (closed)="closed.emit()"
-  (hidden)="hidden.emit()"
+  (closed)="close()"
+  (hidden)="saves.drawerHidden()"
 >
   @if (model()) {
     <form (submit)="$event.preventDefault(); save()" class="flex min-w-0 flex-col gap-5">
@@ -21,6 +22,12 @@
           <app-icon name="lucideTriangleAlert" class="message-icon" />
           <span>{{ 'admin.publications.otherDomainNote' | transloco: { domain } }}</span>
         </div>
+      }
+      <!-- Not a live region: the notice that came with it has said the same. -->
+      @if (bothChanged(); as fields) {
+        <p class="text-sm text-danger" data-testid="one-off-both-changed">
+          {{ 'admin.publications.error.bothChanged' | transloco: { fields } }}
+        </p>
       }
       <!--
         A list a picker below is filled from could not be read: said once, here,
@@ -91,9 +98,14 @@
           }
         </div>
 
-        @if (linkBacked()) {
+        @if (linkLanguages().length > 0) {
+          @if (!linkBacked()) {
+            <p class="text-sm font-medium text-fg-title">
+              {{ 'admin.publications.oneOff.link' | transloco }}
+            </p>
+          }
           <app-localized-inputs
-            [languages]="languages()"
+            [languages]="linkLanguages()"
             [value]="links()"
             (valueInput)="setLink($event)"
             inputIdPrefix="one-off-link"
@@ -113,6 +125,21 @@
               <app-copy-link-button [url]="row.url" />
             </p>
           }
+
+          <!-- A link is served before a file, so the file behind one is named here. -->
+          @for (row of filesBehindLinks(); track row.lang) {
+            <p
+              class="flex min-w-0 gap-2 text-xs text-fg-muted"
+              data-testid="one-off-link-before-file"
+            >
+              <span class="shrink-0 font-semibold">{{ row.lang.toUpperCase() }}</span>
+              <span class="min-w-0 break-words">
+                {{
+                  'admin.publications.oneOff.linkBeforeFile' | transloco: { fileName: row.fileName }
+                }}
+              </span>
+            </p>
+          }
         }
 
         @if (uploaded()) {
@@ -123,31 +150,32 @@
               waits for Save — it is a write of its own, and it takes effect on
               the publication rather than on the form.
             -->
-            @for (row of fileRows(); track row.lang) {
+            @for (row of fileRows(); track row.uploadLang) {
               <div class="flex flex-wrap items-center gap-2 text-sm">
                 <!-- The language only where the languages differ: a publication
                      with one file for all of them has one row, and a code in
                      front of it names a distinction it does not make. -->
-                @if (perLanguageFiles()) {
-                  <span class="shrink-0 text-xs font-semibold text-fg-muted">
-                    {{ row.lang.toUpperCase() }}
-                  </span>
+                @if (row.tag) {
+                  <span class="shrink-0 text-xs font-semibold text-fg-muted">{{ row.tag }}</span>
                 }
-                <label class="btn-secondary cursor-pointer text-xs">
-                  <input
-                    type="file"
-                    class="sr-only"
-                    [disabled]="uploading() || !writable()"
-                    (change)="onFileChosen(row.lang, $event)"
-                  />
-                  <app-icon name="lucideUpload" class="mr-1 text-xs" />
-                  {{
-                    (row.fileName
-                      ? 'admin.publications.oneOff.detail.replaceFile'
-                      : 'admin.publications.oneOff.detail.uploadFile'
-                    ) | transloco
-                  }}
-                </label>
+                @if (uploadsAsShown()) {
+                  <label class="btn-secondary cursor-pointer text-xs">
+                    <input
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      class="sr-only"
+                      [disabled]="uploading() || saving() || !writable()"
+                      (change)="onFileChosen(row.uploadLang, $event)"
+                    />
+                    <app-icon name="lucideUpload" class="mr-1 text-xs" />
+                    {{
+                      (row.holder
+                        ? 'admin.publications.oneOff.detail.replaceFile'
+                        : 'admin.publications.oneOff.detail.uploadFile'
+                      ) | transloco
+                    }}
+                  </label>
+                }
                 @if (row.fileName) {
                   <!-- Icon and name are one item, so a narrow row drops them
                        onto their own line together and the name wraps inside
@@ -165,6 +193,11 @@
                 }
               </div>
             }
+            @if (!uploadsAsShown()) {
+              <p class="text-xs text-fg-muted">
+                {{ 'admin.publications.oneOff.saveBeforeUpload' | transloco }}
+              </p>
+            }
           } @else {
             <!--
               A publication being created has nowhere to put the bytes yet: the
@@ -175,14 +208,9 @@
               {{ 'admin.publications.oneOff.uploadOnDetail' | transloco }}
             </p>
           }
-          <p class="text-xs text-fg-muted">
-            {{
-              (value().languageSpecific
-                ? 'admin.publications.oneOff.fileForEachLanguage'
-                : 'admin.publications.oneOff.oneFileForAllLanguages'
-              ) | transloco
-            }}
-          </p>
+          @if (fileCountKey(); as key) {
+            <p class="text-xs text-fg-muted">{{ key | transloco }}</p>
+          }
         }
       </div>
 

@@ -17,13 +17,16 @@
 package org.niord.core.publication.series;
 
 import org.springframework.stereotype.Service;
-import org.niord.core.publication.series.resolve.GapDetection;
 import org.niord.core.publication.series.resolve.IssueNaming;
 import org.niord.core.publication.series.resolve.TimeRelation;
 import org.niord.core.service.BaseService;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * The shape a new issue is born with, and the shape a published one settles into.
@@ -54,7 +57,7 @@ import java.util.List;
 public class IssueShape extends BaseService {
 
     /**
-     * Gives a newly built issue its nominal close, its numbers and its names.
+     * Gives a newly built issue its nominal close, its edition, its numbers and its names.
      *
      * Called with the issue still detached, before it is persisted, so a refusal
      * further along leaves nothing behind. Everything it reads about the series'
@@ -62,12 +65,55 @@ public class IssueShape extends BaseService {
      * would otherwise each have to work out which neighbour anchors the period --
      * and that is the derivation they were already getting different answers to.
      *
-     * @param now used only when a cadence has to be measured and there is no bound
-     *            to measure it around; never a clock read inside
+     * @param now the moment the issue is made; the period is measured from its bounds and its neighbours alone
      */
     public void apply(PublicationIssue issue, PublicationSeries series, Date now) {
-        shapeInterval(issue, series, now);
-        number(issue, series, false);
+        apply(issue, series, once(() -> siblings(series, issue)));
+    }
+
+    /**
+     * The same, for an issue that would follow a release which has not been made.
+     *
+     * The series' other issues are read with the issue being released taken out and
+     * {@code released}, its copy as the release would leave it, put in its place, so the
+     * neighbours are the ones the release itself would find.
+     */
+    void applyAfter(PublicationIssue issue, PublicationSeries series, PublicationIssue released) {
+        apply(issue, series, once(() -> siblingsAfter(series, released)));
+    }
+
+    private void apply(PublicationIssue issue, PublicationSeries series, Supplier<List<PublicationIssue>> siblings) {
+        shapeInterval(issue, series, siblings);
+        // After the close, which says which issue comes before this one, and before
+        // the names, which may print the edition.
+        issue.setEdition(String.valueOf(nextEdition(series, issue.effectiveCutoff(), siblings)));
+        number(issue, series, false, siblings);
+    }
+
+    /**
+     * A copy of the issue as a release at this cut-off would leave it: stamped, numbered and named.
+     *
+     * Never persisted, and the issue itself is not touched, so a screen can be told what a release would do
+     * before anybody makes it. It holds what the numbers, the names and the neighbours are read from and
+     * nothing else, and it goes through the same derivation the release goes through.
+     */
+    PublicationIssue asReleasedAt(PublicationIssue issue, PublicationSeries series, Date cutoff) {
+        PublicationIssue released = new PublicationIssue();
+        released.setId(issue.getId());
+        released.setPublicId(issue.getPublicId());
+        released.setSeries(series);
+        released.setSupersedes(issue.getSupersedes());
+        released.setIntervalFrom(issue.getIntervalFrom());
+        released.setIntervalTo(issue.getIntervalTo());
+        released.setEdition(issue.getEdition());
+        released.setWeekLabel(issue.getWeekLabel());
+        released.setYearLabel(issue.getYearLabel());
+        released.setCutoffStampedAt(cutoff);
+        for (PublicationIssueDesc desc : issue.getDescs()) {
+            released.createDesc(desc.getLang()).copyDesc(desc);
+        }
+        restamp(released, series);
+        return released;
     }
 
     /**
@@ -83,7 +129,7 @@ public class IssueShape extends BaseService {
      * nothing to say it had ever been made.
      */
     public void restamp(PublicationIssue issue, PublicationSeries series) {
-        number(issue, series, true);
+        number(issue, series, true, once(() -> siblings(series, issue)));
     }
 
     /**
@@ -97,7 +143,7 @@ public class IssueShape extends BaseService {
      * the period it renders.
      */
     public void renumber(PublicationIssue issue, PublicationSeries series) {
-        number(issue, series, false);
+        number(issue, series, false, once(() -> siblings(series, issue)));
     }
 
     /**
@@ -134,23 +180,22 @@ public class IssueShape extends BaseService {
     /**
      * Where the period closes, and how firm that bound is.
      *
-     * The arithmetic is the draft's, to the millisecond, because a gap row, the
-     * form it opens and the issue that form creates are three renderings of one
+     * The close is {@link CutoffSchedule}'s, as the draft's is, because a gap row,
+     * the form it opens and the issue that form creates are three renderings of one
      * interval. A caller that already decided the close -- a retro-creation
      * recovering a known period -- keeps it; this only fills a bound nobody set.
      */
-    private void shapeInterval(PublicationIssue issue, PublicationSeries series, Date now) {
+    private static void shapeInterval(PublicationIssue issue, PublicationSeries series,
+                                      Supplier<List<PublicationIssue>> siblings) {
         boolean tiles = series != null && series.getTimeRelation() != null
                 && series.getTimeRelation().tiles();
 
         // The instant the period hangs off: the bound the caller supplied, else
-        // the close of the newest issue that has one, else the series' declared
-        // first start. An issue still being worked on has no close, and chaining
-        // off it would open the next period at an instant that does not exist yet.
+        // the close of the previous issue, else the series' declared first start.
         Date anchor = issue.getIntervalFrom();
         PublicationIssue chained = anchor == null
-                ? newestDated(series, issue)
-                : closingAt(series, issue, anchor);
+                ? previousIssue(siblings.get())
+                : issueClosingAt(siblings.get(), anchor);
         if (anchor == null) {
             anchor = chained != null ? chained.effectiveCutoff()
                     : series == null ? null : series.getFirstIssueStartsAt();
@@ -167,18 +212,10 @@ public class IssueShape extends BaseService {
         }
 
         if (issue.getIntervalTo() == null && series != null && anchor != null) {
-            long period = GapDetection.periodMillisOf(
-                    series.getCadence() == null ? null : series.getCadence().name(),
-                    series.cutoffZone(), anchor);
-            Date close = null;
-            if (!tiles && chained == null) {
-                // The first edition of an in-force publication closes AT its
-                // declared boundary: that instant is the validity date the edition
-                // describes, not a period before it.
-                close = anchor;
-            } else if (period > 0) {
-                close = new Date(anchor.getTime() + period);
-            }
+            // The first edition of an in-force publication closes AT its declared
+            // boundary: that instant is the validity date the edition describes,
+            // not a period before it.
+            Date close = !tiles && chained == null ? anchor : CutoffSchedule.nextAfter(series, anchor);
             // A publication with no cadence has no nominal close to propose, and
             // inventing one would put a cut-off on the row that nothing decided.
             if (close != null) {
@@ -305,8 +342,9 @@ public class IssueShape extends BaseService {
      * shows it, and the suggestion falls back through the series name to the
      * series id rather than to a placeholder.
      */
-    private void number(PublicationIssue issue, PublicationSeries series, boolean keepChangedNames) {
-        IssueNaming.Numbers numbers = applyNumbers(issue, series, spanStart(issue, series));
+    private void number(PublicationIssue issue, PublicationSeries series, boolean keepChangedNames,
+                        Supplier<List<PublicationIssue>> siblings) {
+        IssueNaming.Numbers numbers = applyNumbers(issue, series, spanStart(issue, series, siblings));
         if (series == null) {
             return;
         }
@@ -325,12 +363,29 @@ public class IssueShape extends BaseService {
             if (desc.isNameOverridden() || renamedByHand) {
                 continue;
             }
-            String suggested = IssueLifecycleService.suggestName(series, desc.getLang(), numbers,
-                    PrintedNumbering.labelsOf(issue));
+            // A new edition with no cut-off has nothing to render its pattern from yet.
+            String suggested = numbers == null ? patternedNameBefore(issue, series, desc.getLang()) : null;
+            if (suggested == null) {
+                suggested = IssueLifecycleService.suggestName(series, desc.getLang(), numbers,
+                        PrintedNumbering.labelsOf(issue));
+            }
             if (suggested != null && !suggested.isBlank()) {
                 desc.setName(suggested);
             }
         }
+    }
+
+    /**
+     * What an issue is called in a language its series was given after the issue was made.
+     *
+     * From the numbers the issue has, as its other names were, and the others are not made again.
+     */
+    static String nameInNewLanguage(PublicationIssue issue, PublicationSeries series, String lang) {
+        IssueNaming.Numbers numbers = issue.effectiveCutoff() == null
+                ? null : IssuePublicationMapping.numbersOf(issue);
+        String lent = numbers == null ? patternedNameBefore(issue, series, lang) : null;
+        return lent != null ? lent
+                : IssueLifecycleService.suggestName(series, lang, numbers, PrintedNumbering.labelsOf(issue));
     }
 
     // ------------------------------------------------------------------ edition
@@ -338,17 +393,17 @@ public class IssueShape extends BaseService {
     /**
      * The edition a FRESH period's issue carries.
      *
-     * ONE for every series, because the first issue of a period IS its first
-     * edition -- and a period that has only ever had one edition should say so
-     * rather than say nothing. The column was write-once at import: 1,048 of the
+     * ONE for every series that is not numbered by a running edition number, because
+     * the first issue of a period IS its first edition -- and a period that has only
+     * ever had one edition should say so rather than say nothing. The column was
+     * write-once at import: 1,048 of the
      * 1,077 archived rows carry it because the previous system defaulted it on
      * every create, while every issue created here was born with no edition at
      * all. A publication whose file-name pattern names the edition then published
      * as "EfS-A-v-2027.pdf": the token expanded to the empty string, which is not
      * an unresolved token, so nothing refused it.
      *
-     * The draft proposes this and the create writes it, from here, so the number
-     * on the form is the number that lands.
+     * {@link #nextEdition} is what the draft proposes and every new issue is given.
      */
     public static final Integer FIRST_EDITION = 1;
 
@@ -372,6 +427,71 @@ public class IssueShape extends BaseService {
         return String.valueOf(previous == null ? FIRST_EDITION + 1 : previous + 1);
     }
 
+    /**
+     * The edition a fresh period's issue is given: the first, or the next running number.
+     *
+     * ONLY A SERIES NUMBERED BY A RUNNING EDITION NUMBER COUNTS. On any other series
+     * the number says how many times ONE period went out, so counting on from the
+     * issue before would answer a different question: a year somebody typed in the
+     * edition box would make the next period's first issue its 2027th edition.
+     *
+     * It counts from the issue before this one by cut-off, whatever became of that
+     * issue: a withdrawn one was published under its number. For the same reason an
+     * issue that takes over the period of a withdrawn one at the end of the series
+     * is numbered after it as well. An issue released in the place of a withdrawn
+     * one can have the earlier cut-off and the later number, so the latest issue
+     * before this one that stands is counted too. Where there is no such
+     * issue, or its edition is not a number, it goes on from the highest number in
+     * the series, and starts at one where there is none.
+     *
+     * The draft asks this too, so the number on the form is the number that lands.
+     *
+     * @param issue  the issue being shaped, or null for a draft, which has none
+     * @param cutoff where the issue's period closes, or null where nothing says
+     */
+    public Integer nextEdition(PublicationSeries series, PublicationIssue issue, Date cutoff) {
+        return nextEdition(series, cutoff, once(() -> siblings(series, issue)));
+    }
+
+    private static Integer nextEdition(PublicationSeries series, Date cutoff,
+                                       Supplier<List<PublicationIssue>> siblings) {
+        if (series == null || series.getNumberingScheme() != NumberingScheme.EDITION_SEQUENCE) {
+            return FIRST_EDITION;
+        }
+        PublicationIssue previous = cutoff == null
+                ? newestDated(siblings.get()) : newestDatedBefore(siblings.get(), cutoff);
+        PublicationIssue standing = newestDatedBefore(siblings.get().stream()
+                .filter(i -> i.getStatus() != IssueStatus.RETIRED).toList(), cutoff);
+        boolean last = cutoff != null && siblings.get().stream().noneMatch(i ->
+                i.getStatus() != IssueStatus.RETIRED && closesFrom(i, cutoff));
+        // An issue and its new edition can close at the same instant, and the later number is the one to go on from.
+        // The last issue of a series also goes on from the withdrawn ones that closed where it does, or later.
+        Integer counted = siblings.get().stream()
+                .filter(i -> closesWith(i, previous) || closesWith(i, standing)
+                        || last && closesFrom(i, cutoff))
+                .map(IssueShape::editionOf)
+                .filter(Objects::nonNull)
+                .max(Integer::compare)
+                .orElse(null);
+        if (counted == null) {
+            counted = siblings.get().stream()
+                    .map(IssueShape::editionOf)
+                    .filter(Objects::nonNull)
+                    .max(Integer::compare)
+                    .orElse(null);
+        }
+        return counted == null ? FIRST_EDITION : counted + 1;
+    }
+
+    private static boolean closesWith(PublicationIssue issue, PublicationIssue other) {
+        return other != null && issue.effectiveCutoff() != null
+                && issue.effectiveCutoff().getTime() == other.effectiveCutoff().getTime();
+    }
+
+    private static boolean closesFrom(PublicationIssue issue, Date instant) {
+        return issue.effectiveCutoff() != null && !issue.effectiveCutoff().before(instant);
+    }
+
     /** The edition as a number, where somebody wrote one. Free text otherwise. */
     public static Integer editionOf(PublicationIssue issue) {
         String edition = issue.getEdition();
@@ -385,14 +505,84 @@ public class IssueShape extends BaseService {
         }
     }
 
+    /**
+     * Gives a new edition the name of the issue it supersedes, in a series without a fixed frequency.
+     *
+     * Such an edition is the same document again: there is no period of its own for a
+     * name to render, and without this it was called what the series is called. A
+     * series WITH a frequency is left alone: its issues are named for their period,
+     * and the name follows the period the edition ends up with.
+     *
+     * PER LANGUAGE, and two kinds of name are carried over. One an admin typed is
+     * copied with its mark. One without a mark is copied where the series has no name
+     * pattern, and is then marked as well: publishing makes every unmarked name again,
+     * and without a pattern what it makes is the series' name. A name that is the
+     * series' own is nothing to carry over. A name the series' PATTERN made is not
+     * this method's: {@link #patternedNameBefore} lends it until the publish.
+     *
+     * Run after {@link #renumber}, which writes over every name that has no mark.
+     */
+    public void keepNamesOf(PublicationIssue predecessor, PublicationIssue edition, PublicationSeries series) {
+        if (series == null || !isUnscheduled(series)) {
+            return;
+        }
+        for (PublicationIssueDesc desc : edition.getDescs()) {
+            PublicationIssueDesc earlier = namedDesc(predecessor, desc.getLang());
+            if (earlier == null) {
+                continue;
+            }
+            if (earlier.isNameOverridden() || (!hasNamePattern(series, desc.getLang())
+                    && !earlier.getName().equals(desc.getName()))) {
+                desc.setName(earlier.getName());
+                desc.setNameOverridden(true);
+            }
+        }
+    }
+
+    /**
+     * What an edition without a cut-off is called where the series has a name pattern: what the issue it
+     * supersedes is called.
+     *
+     * Asked each time the names are made, so an edit of the open edition keeps the
+     * name too, and never marked, so the publish, which has a cut-off, renders the
+     * pattern. A name somebody typed is not lent here: {@link #keepNamesOf} copied it
+     * with its mark, and an admin who takes the mark off again wants the series' name.
+     *
+     * @return the name, or null where there is none to lend
+     */
+    private static String patternedNameBefore(PublicationIssue issue, PublicationSeries series, String lang) {
+        if (issue.getSupersedes() == null || !isUnscheduled(series) || !hasNamePattern(series, lang)) {
+            return null;
+        }
+        PublicationIssueDesc earlier = namedDesc(issue.getSupersedes(), lang);
+        return earlier == null || earlier.isNameOverridden() ? null : earlier.getName();
+    }
+
+    private static boolean isUnscheduled(PublicationSeries series) {
+        return series.getCadence() == null || series.getCadence() == SeriesCadence.NONE;
+    }
+
+    private static boolean hasNamePattern(PublicationSeries series, String lang) {
+        return series.getDescs().stream()
+                .anyMatch(d -> lang.equals(d.getLang()) && d.getNameSuggestionPattern() != null
+                        && !d.getNameSuggestionPattern().isBlank());
+    }
+
+    /** The issue's row in this language, or null where it has none or the row has no name. */
+    private static PublicationIssueDesc namedDesc(PublicationIssue issue, String lang) {
+        return issue.getDescs().stream()
+                .filter(d -> lang.equals(d.getLang()) && d.getName() != null && !d.getName().isBlank())
+                .findFirst().orElse(null);
+    }
+
     private boolean wasRenamedByHand(PublicationIssue issue) {
         if (issue.getId() == null) {
             return false;
         }
         return em.createQuery(
-                        "SELECT COUNT(a) FROM IssueAuditEntry a WHERE a.issue = :i AND a.action = :action",
+                        "SELECT COUNT(a) FROM IssueAuditEntry a WHERE a.issue.id = :i AND a.action = :action",
                         Long.class)
-                .setParameter("i", issue)
+                .setParameter("i", issue.getId())
                 .setParameter("action", AuditAction.NAME_CHANGED)
                 .getSingleResult() > 0;
     }
@@ -427,14 +617,25 @@ public class IssueShape extends BaseService {
      * series' own period, which moves the threshold's unit and is a separate
      * question about every publication in the estate.
      */
-    private Date spanStart(PublicationIssue issue, PublicationSeries series) {
+    private static Date spanStart(PublicationIssue issue, PublicationSeries series,
+                                  Supplier<List<PublicationIssue>> siblings) {
+        return spanStart(series, issue.getIntervalFrom(), issue.effectiveCutoff(), siblings);
+    }
+
+    /** The same for a period no issue has yet, so a draft is numbered as the issue created from it will be. */
+    Date spanStart(PublicationSeries series, Date from, Date close) {
+        return spanStart(series, from, close, once(() -> siblings(series, null)));
+    }
+
+    private static Date spanStart(PublicationSeries series, Date from, Date close,
+                                  Supplier<List<PublicationIssue>> siblings) {
         if (series == null || series.getCadence() != SeriesCadence.WEEKLY) {
             return null;
         }
         if (series.getTimeRelation() != null && series.getTimeRelation().tiles()) {
-            return issue.getIntervalFrom();
+            return from;
         }
-        PublicationIssue predecessor = newestDatedBefore(series, issue, issue.effectiveCutoff());
+        PublicationIssue predecessor = newestDatedBefore(siblings.get(), close);
         return predecessor == null ? null : predecessor.effectiveCutoff();
     }
 
@@ -448,11 +649,11 @@ public class IssueShape extends BaseService {
      * years AFTER it, and measuring a span backwards from that would be a
      * negative period rather than a predecessor.
      */
-    private PublicationIssue newestDatedBefore(PublicationSeries series, PublicationIssue issue, Date instant) {
+    private static PublicationIssue newestDatedBefore(List<PublicationIssue> siblings, Date instant) {
         if (instant == null) {
             return null;
         }
-        for (PublicationIssue sibling : siblings(series, issue)) {
+        for (PublicationIssue sibling : siblings) {
             Date close = sibling.effectiveCutoff();
             if (close != null && close.before(instant)) {
                 return sibling;
@@ -461,21 +662,56 @@ public class IssueShape extends BaseService {
         return null;
     }
 
-    /** The newest sibling that has a close to chain off, or null. */
-    private PublicationIssue newestDated(PublicationSeries series, PublicationIssue issue) {
-        for (PublicationIssue sibling : siblings(series, issue)) {
-            if (sibling.effectiveCutoff() != null) {
-                return sibling;
-            }
-        }
-        return null;
+    /**
+     * The issue a new one follows, or null at the head of the chain.
+     *
+     * The newest by cut-off that STANDS. A withdrawn issue does not: its period is free again, as it is for the
+     * missing rows of the list and for the checklist of a release, and an issue that started at its cut-off would
+     * leave the messages before it in no issue. An issue in preparation counts by its planned cut-off, and one
+     * without any cut-off does not, because a period cannot start at an instant that does not exist yet.
+     *
+     * The draft asks this too, so the form and the issue it creates follow the same issue.
+     *
+     * @param newestFirst the series' issues, newest close first
+     */
+    static PublicationIssue previousIssue(List<PublicationIssue> newestFirst) {
+        return previousIssue(newestFirst, null);
     }
 
-    /** The sibling whose period closed exactly at this instant, if any. */
-    private PublicationIssue closingAt(PublicationSeries series, PublicationIssue issue, Date instant) {
-        for (PublicationIssue sibling : siblings(series, issue)) {
-            Date close = sibling.effectiveCutoff();
-            if (close != null && close.getTime() == instant.getTime()) {
+    /** The same among the issues that closed no later than an instant; null is no limit. */
+    static PublicationIssue previousIssue(List<PublicationIssue> newestFirst, Date latest) {
+        return newestFirst.stream()
+                .filter(i -> i.getStatus() != IssueStatus.RETIRED && i.effectiveCutoff() != null
+                        && (latest == null || !i.effectiveCutoff().after(latest)))
+                .findFirst()
+                .map(i -> issueClosingAt(newestFirst, i.effectiveCutoff()))
+                .orElse(null);
+    }
+
+    /**
+     * The issue that stands and closed exactly at this instant, or null.
+     *
+     * An issue and its new edition can close at the same instant. A released one goes before one in preparation,
+     * and of two released ones the edition goes before the issue it replaces, directly or in turn.
+     */
+    static PublicationIssue issueClosingAt(List<PublicationIssue> issues, Date instant) {
+        List<PublicationIssue> closing = issues.stream()
+                .filter(i -> i.getStatus() != IssueStatus.RETIRED && i.effectiveCutoff() != null
+                        && i.effectiveCutoff().getTime() == instant.getTime())
+                .toList();
+        List<PublicationIssue> released = closing.stream()
+                .filter(i -> i.getStatus() == IssueStatus.PUBLISHED).toList();
+        List<PublicationIssue> candidates = released.isEmpty() ? closing : released;
+        return candidates.stream()
+                .filter(i -> candidates.stream().noneMatch(other -> other != i
+                        && IssueLifecycleService.withTheIssuesItReplaces(other).contains(i.getId())))
+                .findFirst().orElse(null);
+    }
+
+    /** The newest sibling that has a close, or null: a withdrawn issue's number was used too. */
+    private static PublicationIssue newestDated(List<PublicationIssue> siblings) {
+        for (PublicationIssue sibling : siblings) {
+            if (sibling.effectiveCutoff() != null) {
                 return sibling;
             }
         }
@@ -498,7 +734,36 @@ public class IssueShape extends BaseService {
                 .getResultList()
                 .stream()
                 .filter(other -> other != issue
-                        && (issue.getId() == null || !issue.getId().equals(other.getId())))
+                        && (issue == null || issue.getId() == null || !issue.getId().equals(other.getId())))
                 .toList();
+    }
+
+    /** The same order as the query's: the newest close first, one without a close last. */
+    private static final Comparator<PublicationIssue> NEWEST_FIRST = Comparator
+            .comparing(PublicationIssue::effectiveCutoff, Comparator.nullsFirst(Comparator.<Date>naturalOrder()))
+            .thenComparing(PublicationIssue::getPublicId, Comparator.nullsFirst(Comparator.<String>naturalOrder()))
+            .reversed();
+
+    /** The series' issues once this one has been released, which is where its own copy stands among them. */
+    private List<PublicationIssue> siblingsAfter(PublicationSeries series, PublicationIssue released) {
+        List<PublicationIssue> out = new ArrayList<>(siblings(series, released));
+        out.add(released);
+        out.sort(NEWEST_FIRST);
+        return out;
+    }
+
+    /** The list, read when it is first asked for and once: most shapes ask several times and some never do. */
+    private static Supplier<List<PublicationIssue>> once(Supplier<List<PublicationIssue>> read) {
+        return new Supplier<>() {
+            private List<PublicationIssue> siblings;
+
+            @Override
+            public List<PublicationIssue> get() {
+                if (siblings == null) {
+                    siblings = read.get();
+                }
+                return siblings;
+            }
+        };
     }
 }

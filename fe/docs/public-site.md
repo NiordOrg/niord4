@@ -75,8 +75,8 @@ under `ui-apps/info/`; `scripts/`, `styles/` and the shared folders are the work
   string — a badge or a label is a component with real elements.
 - **Three folders are shared, and the build reads all three**: `styles/` for the tokens and the
   classes both applications render, `shared-map/` for the OpenLayers map kit, imported as
-  `@niord/map/<file>`, and `shared-html/` for the message-HTML sanitiser, imported as
-  `@niord/html/<file>`. This site's chart is a thin component on `<app-ol-map>`: the map, its shell,
+  `@niord/map/<file>`, and `shared-html/` for the message-HTML sanitiser and the tab stop
+  of a box that scrolls sideways, imported as `@niord/html/<file>`. This site's chart is a thin component on `<app-ol-map>`: the map, its shell,
   the base layers, the layer switcher, the hit detection and the hover timing are the kit's. What
   belongs to this site sits beside it: the message features layer — which the chart, a message's
   dialog map and the teaser all draw with — in `shared/components/message-features-layer/`, and
@@ -139,6 +139,14 @@ under `ui-apps/info/`; `scripts/`, `styles/` and the shared folders are the work
   whose choice was written under the older bare name keeps it — the service carries that name over
   once and then removes it. Storage can throw or come back empty, so every read degrades to the
   default rather than failing a render.
+- **What a page's address holds wins over what is remembered.** `lang` is one visit's language:
+  the language switcher takes it out of the address, so a reload keeps the reader's choice, and the
+  teaser's link names the language the teaser is in. `publicationId` is the publication the three
+  message views browse. `tab`, `from` and `to` are the tab and the period of the publications page,
+  which is gone while a publication is browsed, so Back finds them there. A page writes its own
+  address in place (`replaceUrl`, with `scroll: 'manual'`), so a choice adds no step for Back and
+  does not move the page. It writes only what it would read back: a date with its year half typed
+  changes nothing in the address, and stays in its field.
 - **Same-origin `/rest`.** Every call is a relative `/rest/public/v1/…`; there is no base-URL prefix,
   no interceptor rewriting one, and the site reaches the backend on its own origin only (the backend
   lets other sites read `/rest/public/v1`; this site does not use that). The one function that touches a
@@ -149,7 +157,8 @@ under `ui-apps/info/`; `scripts/`, `styles/` and the shared folders are the work
   deployment's repository, and is left as it was written. The dev server proxies `/rest` and
   `/wms` — see `proxy.conf.mjs`.
 - **Printing is the backend's PDF.** Both print buttons open a `/rest/message-reports/…` address
-  in a tab of its own: `report.pdf` for the filtered list and `message/<id>.pdf` for one message,
+  in a tab of its own, which shows the document because the backend sends it with
+  `Content-Disposition: inline`: `report.pdf` for the filtered list and `message/<id>.pdf` for one message,
   both anonymous, both composed in `features/messages/message-pdf-url.ts`. The list names the
   backend's `public` report, the standard layout without the front page the editors' prints open
   with, and the backend dates both in the zone of the domain the messages come from. That endpoint
@@ -181,8 +190,9 @@ under `ui-apps/info/`; `scripts/`, `styles/` and the shared folders are the work
   legal document with no text in the reader's language arrives in one it has — on a Kalaallisut
   page of a deployment whose warnings are written in Danish, nearly every one arrives in Danish.
   The element that renders such text binds `[appContentLang]` (`shared/directives/content-lang.ts`)
-  to the language the text came in, which sets `lang` wherever that is not the page's, and the flag
-  beside a title or a subject
+  to the language the text came in, which sets `lang` wherever that is not the page's. The flag
+  beside a title or a subject, in the lists as on the map (`<app-language-flag>`,
+  `shared/components/language-flag/language-flag.ts`),
   names the language in its alternative text (`ARIA_LANGUAGE_FLAG`); a language the build names no
   flag for shows its code as text instead. A language is named in itself — Dansk, English,
   Kalaallisut — by its label in the build's `language.config.ts` (`AppConfigService.languageName`),
@@ -283,6 +293,7 @@ npm run layout:info      # the layout in Chromium, against the last build: every
                          # filter chips (a browsed issue's too), forced colours, link styles, printed
                          # link addresses, scroll regions that follow their content, the chart's
                          # controls clear of the panel of messages without a position, the
+                         # layer switcher clear of credits that wrap on a phone, the
                          # test-data watermark under every control and taking no click; every page
                          # under the image's CSP over plain HTTP, map tiles included — run after
                          # build:info (a manual check on the base build; the Example country job

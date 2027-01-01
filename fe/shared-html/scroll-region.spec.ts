@@ -1,7 +1,31 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
 import { ScrollRegion } from './scroll-region';
-import { FakeResizeObserver } from '../../testing/fake-resize-observer';
+
+/** A resize observer the spec drives by hand: jsdom has none, and it lays nothing out to measure. */
+class FakeResizeObserver {
+  static last: FakeResizeObserver | undefined;
+
+  disconnected = false;
+
+  constructor(private readonly callback: ResizeObserverCallback) {
+    FakeResizeObserver.last = this;
+  }
+
+  observe(): void {
+    // The box is reported by hand.
+  }
+
+  disconnect(): void {
+    this.disconnected = true;
+  }
+
+  report(): void {
+    this.callback([], this as unknown as ResizeObserver);
+  }
+}
 
 @Component({
   selector: 'app-scroll-region-host',
@@ -12,7 +36,7 @@ import { FakeResizeObserver } from '../../testing/fake-resize-observer';
   </div>`,
 })
 class ScrollRegionHost {
-  readonly name = signal('Positions');
+  readonly name = signal<string | null>('Positions');
   readonly down = signal(false);
   readonly text = signal('55° 41,123′N');
   readonly kind = signal('short');
@@ -211,6 +235,18 @@ describe('ScrollRegion', () => {
     layOut(160, 160);
 
     expect(box.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('leaves a box without a name out of the tab order, however wide its content', () => {
+    const { fixture, box, layOut } = render();
+    fixture.componentInstance.name.set(null);
+    TestBed.tick();
+
+    layOut(480, 160);
+
+    expect(box.hasAttribute('tabindex')).toBe(false);
+    expect(box.hasAttribute('role')).toBe(false);
+    expect(box.hasAttribute('aria-label')).toBe(false);
   });
 
   it('renames the region when its label changes', () => {

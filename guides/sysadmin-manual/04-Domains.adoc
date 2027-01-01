@@ -57,13 +57,16 @@ image::DomainsEditPage.png[The Edit Domain drawer, 324]
 
 | Time Zone
 | Required. The time zone of the domain: the dates and times users enter and see in the domain, such
-  as a message's publish dates, are read in it.
+  as a message's publish dates, are read in it. The list gives each zone under its present name, in
+  every browser. A domain saved with a former name of a zone keeps it until you choose another; both
+  names give the same times.
 
 | Map Center
 | Optional: three fields, in this order the *Latitude*, the *Longitude* and the *Zoom Level* (3 to
   15) of the view a map shows when it has nothing to show of its own, such as the messages map, the
   front page's map or the position editor of a new message (see the
   link:../editor-manual/manual.html#position-editor[Position Editor]). An empty field shows its name.
+  The latitude must be from -90 to 90 and the longitude from -180 to 180.
 
 | Message Sort Order
 | How the domain's message lists are sorted at first: by _Area_, _ID_ or _Date_, each _ascending_ or
@@ -85,9 +88,9 @@ image::DomainsEditPage.png[The Edit Domain drawer, 324]
 | The message series of the domain: editors create messages of these series only.
 
 | Publish
-| *Promulgate messages by default*: when a client of Niord's public interface asks for messages
-  without naming a domain, a message series or a publication, it gets the messages of the active
-  domains that have this ticked.
+| *The public site and the public API show this domain's published messages*: when a client of
+  Niord's public interface asks for messages without naming a domain, a message series or a publication, it gets
+  the messages of the active domains that have this ticked.
 
 | AtoNs
 | *Integrate with AtoN module*: kept with the domain for an aids-to-navigation module that is not
@@ -122,7 +125,8 @@ JSON file, and *Import...*, which uploads such a file and runs the _domain-impor
 <<sysadmin-lists,Working with the Sysadmin Lists>>).
 
 The import adds the domains the file has and Niord lacks, with the areas, categories and message
-series they name: one Niord lacks is created from the file, and one it has is used as it is. A domain that
+series they name: one Niord lacks is created from the file, and one it has is used as it is. A new message series whose ID holds a
+character that is not allowed (see <<message-series,Message Series>>) stops the import, and the job's log says so. A domain that
 exists already, by its Keycloak ID, is left as it is: an import never changes it. The import does
 not create clients in Keycloak; use *Create in Keycloak* for each new domain.
 

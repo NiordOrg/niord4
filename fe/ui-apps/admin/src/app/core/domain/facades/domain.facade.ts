@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, Signal } from '@angular/core';
 import { Router, type ActivatedRouteSnapshot } from '@angular/router';
 
-import { AuthFacade } from '../../auth/facades/auth.facade';
+import { AuthFacade, type AuthRole } from '../../auth/facades/auth.facade';
 import type {
   Domain,
   DomainCapabilities,
@@ -11,6 +11,10 @@ import type {
 } from '../models/domain.model';
 import { parseMessageSortOrder } from '../models/domain.model';
 import { DomainService } from '../services/domain.service';
+import { withoutSessionDomain, withSessionDomain } from '../services/session-domain-address';
+
+/** Where a desk change lands when the page the reader is on is not theirs at the new desk. */
+const MESSAGE_LIST = '/messages';
 
 @Injectable({ providedIn: 'root' })
 export class DomainFacade {
@@ -180,7 +184,14 @@ export class DomainFacade {
   }
 
   /**
-   * Take a desk into the session and reload the application under it.
+   * Reload the application under another desk.
+   *
+   * THE DESK TRAVELS ON THE ADDRESS, and nothing changes here: neither the session
+   * domain nor the remembered one. A page with unsaved changes makes the browser ask
+   * before it leaves, and no event tells that the reader stayed, so a desk taken
+   * before the page is left would leave them in the new one with work of the old.
+   * The start-up takes the desk from the address and then takes it off again
+   * (`startSessionDomain`).
    *
    * The reload is deliberate: it forces a fresh bootstrap, so every domain-scoped
    * piece of state (filter slices, selection, paged results, per-domain
@@ -204,21 +215,42 @@ export class DomainFacade {
    * read off the deepest activated route, a child's declaration winning over its
    * parent's. Nothing here knows which pages those are, or why.
    *
-   * `keepAddress` overrides any declaration, for the one caller that means the
+   * A page that asks for a role the reader does not hold at the desk just chosen is
+   * the other exception: reloading it could only end in the role guard's refusal, so
+   * the reload lands on that desk's message list, which asks for no role.
+   *
+   * `keepAddress` overrides both, for the one caller that means the
    * address it is on: a refusal offering "switch to the owning desk" is switching
    * TO the desk that can finally render this very page.
    */
   selectSessionDomain(domainId: string | undefined, options?: { keepAddress?: boolean }): void {
-    this.service.setSessionDomain(this.service.resolveById(domainId));
-    const declared = options?.keepAddress ? undefined : this.deskChangeTarget();
-    this.navigateTo(declared ?? window.location.pathname + window.location.search);
+    const domain = this.service.resolveById(domainId);
+    if (!domain) {
+      return;
+    }
+    const here = window.location.pathname + window.location.search;
+    const target = options?.keepAddress ? here : (this.deskChangeTarget(domain.domainId) ?? here);
+    // A reload onto the same address adds no step to the browser's history.
+    const replace = withoutSessionDomain(target) === withoutSessionDomain(here);
+    this.navigateTo(withSessionDomain(target, domain.domainId), replace);
   }
 
-  /** The `onDeskChange` address declared by the deepest route that declares one. */
-  private deskChangeTarget(): string | undefined {
+  /**
+   * The message list when the reader is signed in and may not open this page at the new desk,
+   * otherwise the `onDeskChange` address declared by the deepest route that declares one.
+   */
+  private deskChangeTarget(domainId: string): string | undefined {
     let route: ActivatedRouteSnapshot | null = this.router.routerState.snapshot.root;
     let target: string | undefined;
     while (route) {
+      const required = route.data?.['rolesRequired'] as readonly AuthRole[] | undefined;
+      if (
+        required?.length &&
+        this.auth.isAuthenticated() &&
+        !this.auth.holdsAnyIn(domainId, required)
+      ) {
+        return MESSAGE_LIST;
+      }
       const declared: unknown = route.data?.['onDeskChange'];
       if (typeof declared === 'string' && declared.length > 0) {
         target = declared;
@@ -234,8 +266,12 @@ export class DomainFacade {
    * Overridden in a subclass by the spec that asserts the address survives the
    * switch — assigning to `location.href` in a test navigates the runner.
    */
-  protected navigateTo(url: string): void {
-    window.location.href = url;
+  protected navigateTo(url: string, replace: boolean): void {
+    if (replace) {
+      window.location.replace(url);
+    } else {
+      window.location.assign(url);
+    }
   }
 
   setSearchDomain(domain: Domain | undefined): void {

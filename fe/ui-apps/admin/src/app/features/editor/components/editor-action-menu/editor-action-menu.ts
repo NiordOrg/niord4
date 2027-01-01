@@ -236,7 +236,11 @@ export class EditorActionMenu {
    * so it comes from the thread the route-provided store fetches on editor entry.
    */
   protected readonly commentCount = this.commentsStore.count;
-  private readonly onEditRoute = computed<boolean>(() => this.url().includes('/editor/edit'));
+  /** The edit form is on screen: a message being edited, a new one, or a copy not yet saved. */
+  private readonly onEditRoute = computed<boolean>(() => {
+    const url = this.url();
+    return url.includes('/editor/edit') || url.includes('/editor/copy/');
+  });
 
   /**
    * 0 = never opened; suppress the tag-membership fetch until the Actions menu first opens. Each

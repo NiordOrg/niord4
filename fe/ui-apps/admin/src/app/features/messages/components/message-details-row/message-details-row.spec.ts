@@ -8,6 +8,7 @@ import { LanguageService } from '../../../../core/main-shell/services/language.s
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { provideFakeMessageTagActions } from '../../testing/fake-message-tag-actions';
+import { MessageSelectionService } from '../../services/message-selection.service';
 import type { Message } from '../../models/message.model';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import {
@@ -88,6 +89,23 @@ describe('MessageDetailsRow', () => {
     expect(wrapper.className).toContain('opacity-0');
     expect(wrapper.className).toContain('group-hover:opacity-100');
     expect(wrapper.className).toContain('group-focus-within:opacity-100');
+    // A touch screen has no hover to reveal it with.
+    expect(wrapper.className).toContain('[@media(hover:none)]:opacity-100');
+  });
+
+  it('marks the overlay of a selected message, which the styles of the star tell apart', () => {
+    // Where nothing hovers, the styles set the unselected star beside the map symbol.
+    const { fixture } = setup(baseMessage);
+    const wrapper = fixture.nativeElement.querySelector('app-message-selection-toggle')
+      ?.parentElement as HTMLElement;
+    expect(wrapper.classList).toContain('selection-star-overlay');
+    expect(wrapper.classList).not.toContain('is-selected');
+    expect(wrapper.querySelectorAll('input[type=checkbox]')).toHaveLength(1);
+
+    TestBed.inject(MessageSelectionService).select(baseMessage);
+    fixture.detectChanges();
+    expect(wrapper.classList).toContain('is-selected');
+    expect(wrapper.querySelectorAll('input[type=checkbox]')).toHaveLength(1);
   });
 
   it('renders the originalInformation star when message.originalInformation === true', () => {

@@ -1,5 +1,5 @@
 import { Injectable, inject } from '@angular/core';
-import type { Observable } from 'rxjs';
+import type { Observable, Subscription } from 'rxjs';
 
 import { NotificationService } from '../../../core/notifications/notification.service';
 import type { MessageStatus } from '../../../shared/models/message-status.model';
@@ -25,16 +25,21 @@ export class MessageAreaSortLauncher {
   private readonly tags = inject(TagsApiService);
   private readonly notifications = inject(NotificationService);
 
+  /** The temp tag being made for a heading: the sort asked for last is the one that opens. */
+  private tagRequest: Subscription | undefined;
+
   sortAreaHeading(area: MessageArea): void {
     const ids = this.messageIdsUnderHeading(area.id);
     if (ids.length === 0) return;
-    this.tags.createTempMessageTag(ids, TEMP_TAG_TTL).subscribe({
+    this.tagRequest?.unsubscribe();
+    this.tagRequest = this.tags.createTempMessageTag(ids, TEMP_TAG_TTL).subscribe({
       next: (tag) => this.openThenRefresh(this.dialog.openWithTag(tag.tagId)),
       error: () => this.notifications.error('messages.sortArea.toast.error'),
     });
   }
 
   sortInteractive(status: MessageStatus): void {
+    this.tagRequest?.unsubscribe();
     this.openThenRefresh(this.dialog.openInteractive(status));
   }
 

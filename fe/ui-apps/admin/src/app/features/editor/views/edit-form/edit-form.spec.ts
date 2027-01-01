@@ -1,6 +1,6 @@
 import { Location } from '@angular/common';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
@@ -43,6 +43,7 @@ interface EditFormHandle {
   readonly readOnly: () => boolean;
   save(): void;
   onPartDrop(event: { previousIndex: number; currentIndex: number }): void;
+  onPreviewFocus(request: { fieldId: string; index: number }): void;
 }
 
 const draft: Message = {
@@ -58,6 +59,8 @@ const draft: Message = {
 };
 
 function setup(opts: { admin?: boolean; loadError?: number } = {}) {
+  /** The status service's `changingOpenMessage`. */
+  const changingStatus = signal(false);
   // Force the narrow breakpoint so the inline live-preview pane is not mounted (drawer stays closed).
   vi.stubGlobal(
     'matchMedia',
@@ -88,11 +91,14 @@ function setup(opts: { admin?: boolean; loadError?: number } = {}) {
     copyMessageTemplate: vi.fn(() => of(draft)),
     newMessageTemplate: vi.fn(() => of(draft)),
     saveMessage: vi.fn((message: Message) => of(message)),
+    attachmentUploadRepoPath: (message: Message) =>
+      `/rest/messages/attachments/${message.editRepoPath}/${message.revision}`,
   };
   const notify = { error: vi.fn(), success: vi.fn(), info: vi.fn(), warn: vi.fn() };
   const router = {
     navigate: vi.fn(),
     url: '/editor/edit/m-1',
+    currentNavigation: () => null,
     events: of(),
     // The editor header's route-based <app-help-anchor> reads routerState.snapshot via HelpUrlService.
     routerState: { snapshot: { root: { data: {}, firstChild: null } } },
@@ -122,7 +128,14 @@ function setup(opts: { admin?: boolean; loadError?: number } = {}) {
       },
       { provide: MessageDetailsDialogService, useValue: { open: vi.fn(), close: vi.fn() } },
       // The preview's projected status-flow injects the route-scoped status service.
-      { provide: MessageStatusService, useValue: { validateForPublish: vi.fn(() => true) } },
+      {
+        provide: MessageStatusService,
+        useValue: {
+          busy: changingStatus,
+          changingOpenMessage: changingStatus,
+          validateForPublish: vi.fn(() => true),
+        },
+      },
       { provide: Router, useValue: router },
       { provide: Location, useValue: { back: vi.fn() } },
       { provide: ActivatedRoute, useValue: route },
@@ -134,7 +147,15 @@ function setup(opts: { admin?: boolean; loadError?: number } = {}) {
   fixture.detectChanges();
   TestBed.tick();
   const view = fixture.componentInstance as unknown as EditFormHandle;
-  return { view, fixture, api, notify, router, facade: TestBed.inject(EditorFacade) };
+  return {
+    view,
+    fixture,
+    api,
+    notify,
+    router,
+    changingStatus,
+    facade: TestBed.inject(EditorFacade),
+  };
 }
 
 describe('EditForm', () => {
@@ -276,6 +297,24 @@ describe('EditForm', () => {
     expect(view.form.followUpDate().disabled()).toBe(false);
   });
 
+  it('opens the referenced message from the read-only view', () => {
+    const { view, fixture, facade } = setup();
+    facade.applyLoaded({ ...draft, status: 'PUBLISHED' });
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(view.readOnly()).toBe(true);
+
+    const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(
+      'app-message-details-renderer .reference-link',
+    );
+    link!.click();
+
+    expect(TestBed.inject(MessageDetailsDialogService).open).toHaveBeenCalledExactlyOnceWith(
+      'NW-100',
+      ['NW-100'],
+    );
+  });
+
   it('gates the publication field on showField(publication)', () => {
     const { fixture, facade } = setup();
     const host = fixture.nativeElement as HTMLElement;
@@ -286,6 +325,148 @@ describe('EditForm', () => {
     TestBed.tick();
     fixture.detectChanges();
     expect(host.querySelector('app-publication-field')).not.toBeNull();
+  });
+
+  it.each<[string, string, Partial<Message>]>([
+    [
+      'attachments',
+      'app-attachments-field',
+      { attachments: [{ path: 'a/b.pdf', fileName: 'b.pdf' }] },
+    ],
+    ['layout', 'app-layout-field', { separatePage: true }],
+    ['layout', 'app-layout-field', { thumbnailPath: 'a/custom_thumb_256.png' }],
+    ['source', 'app-source-field', { descs: [{ lang: 'da', source: 'KDI' }] }],
+    ['publication', 'app-publication-field', { descs: [{ lang: 'en', publication: 'List 1' }] }],
+    [
+      'publication',
+      'app-publication-field',
+      { descs: [{ lang: 'en', internalPublication: 'List 2' }] },
+    ],
+  ])('shows the %s row of a message that holds something in it', (fieldId, selector, held) => {
+    const { fixture, facade } = setup();
+    const row = () => (fixture.nativeElement as HTMLElement).querySelector(selector);
+    const show = (message: Message) => {
+      facade.applyLoaded(message);
+      TestBed.tick();
+      fixture.detectChanges();
+    };
+    show({ ...draft, editorFields: { [fieldId]: false } });
+    expect(row()).toBeNull();
+    show({ ...draft, editorFields: { [fieldId]: false }, ...held });
+    expect(row()).not.toBeNull();
+
+    // Emptied by hand: the row does not go from under the pointer, but with the save.
+    facade.patchMessage({
+      attachments: [],
+      separatePage: false,
+      thumbnailPath: undefined,
+      descs: [],
+    });
+    fixture.detectChanges();
+    expect(row()).not.toBeNull();
+    show({ ...draft, editorFields: { [fieldId]: false } });
+    expect(row()).toBeNull();
+  });
+
+  it('a click on the source in the preview opens the row of a source the set-up leaves out', () => {
+    const { view, fixture, facade } = setup();
+    facade.applyLoaded({
+      ...draft,
+      editorFields: { source: false },
+      descs: [{ lang: 'en', source: 'KDI' }],
+    });
+    TestBed.tick();
+    fixture.detectChanges();
+    view.onPreviewFocus({ fieldId: 'source', index: 0 });
+    expect(
+      document.activeElement?.closest('[data-field-row]')?.getAttribute('data-field-row'),
+    ).toBe('source');
+  });
+
+  it('has its one tab stop among the rows on the first, Type', async () => {
+    const { fixture } = setup();
+    await fixture.whenStable();
+    const heads = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('.ed-row-head[tabindex="0"]'),
+    ];
+    expect(
+      heads.map((head) => head.closest('[data-field-row]')?.getAttribute('data-field-row')),
+    ).toEqual(['type']);
+  });
+
+  it('a save right after a change of type waits for what the type brings', () => {
+    const { view, facade, api } = setup();
+    const answer = new Subject<Message>();
+    api.adjustEditableMessage.mockReturnValue(answer);
+    view.form.type().value.set('LOCAL_WARNING');
+    TestBed.tick();
+    facade.save().subscribe();
+    expect(api.saveMessage).not.toHaveBeenCalled();
+
+    const promulgations = [{ type: { typeId: 'navtex' } }] as Message['promulgations'];
+    answer.next({ id: 'm-1', promulgations } as Message);
+    answer.complete();
+    expect(api.saveMessage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ type: 'LOCAL_WARNING', promulgations }),
+    );
+  });
+
+  it('keeps a field the user added when the message is saved', () => {
+    const { fixture, facade, api } = setup();
+    facade.applyLoaded(draft);
+    TestBed.tick();
+    TestBed.inject(EditorFieldsService).toggleOptIn('source');
+    api.editableDetails.mockReturnValueOnce(of(draft));
+    facade.save().subscribe();
+    TestBed.tick();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-source-field')).not.toBeNull();
+  });
+
+  it('shows the progress bar, and no field of the message open before, while another is read', () => {
+    const { fixture, facade, api } = setup();
+    const host = fixture.nativeElement as HTMLElement;
+    const answer = new Subject<Message>();
+    api.editableDetails.mockReturnValueOnce(answer);
+    facade.loadExisting('m-2');
+    fixture.detectChanges();
+    expect(host.querySelector('app-section-panel')).toBeNull();
+    expect(host.querySelector('app-status-flow')).toBeNull();
+    expect(host.querySelector('app-progress-bar')).not.toBeNull();
+
+    answer.next({ ...draft, id: 'm-2', shortId: 'NW-002' });
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(host.querySelector('app-section-panel')).not.toBeNull();
+    expect(facade.message()?.shortId).toBe('NW-002');
+    expect(facade.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('the form pane is inert during a status change and the reload after it', () => {
+    const { fixture, facade, api, changingStatus } = setup();
+    const pane = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="edit-form-pane"]')!;
+    expect(pane().hasAttribute('inert')).toBe(false);
+
+    changingStatus.set(true);
+    fixture.detectChanges();
+    expect(pane().hasAttribute('inert')).toBe(true);
+    expect(pane().getAttribute('aria-busy')).toBe('true');
+
+    // The service starts the reload before it stops being busy.
+    const answer = new Subject<Message>();
+    api.editableDetails.mockReturnValueOnce(answer);
+    facade.reload();
+    changingStatus.set(false);
+    fixture.detectChanges();
+    expect(pane().hasAttribute('inert')).toBe(true);
+
+    answer.next({ ...draft, status: 'VERIFIED' });
+    answer.complete();
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(facade.message()?.status).toBe('VERIFIED');
+    expect(pane().hasAttribute('inert')).toBe(false);
   });
 
   describe('while a save is in flight', () => {
@@ -355,6 +536,147 @@ describe('EditForm', () => {
       expect(header).not.toBeNull();
       expect(header?.closest('[inert]')).toBeNull();
       expect(pane(fixture).querySelector('app-section-panel')).not.toBeNull();
+    });
+  });
+
+  describe('while a file uploads', () => {
+    const stored: Message = { ...draft, editRepoPath: 'temp/one', revision: 3 };
+    const attachment = { path: 'temp/one/3/chart.pdf', fileName: 'chart.pdf' };
+
+    type Ctx = ReturnType<typeof setup>;
+
+    async function open(message: Message) {
+      const ctx = setup();
+      ctx.fixture.autoDetectChanges();
+      ctx.facade.applyLoaded(message);
+      TestBed.inject(EditorFieldsService).expand('attachments');
+      TestBed.inject(EditorFieldsService).expand('layout');
+      await ctx.fixture.whenStable();
+      return ctx;
+    }
+
+    async function pick({ fixture }: Ctx, field: string): Promise<void> {
+      const input = (fixture.nativeElement as HTMLElement).querySelector(
+        `${field} input[type="file"]`,
+      ) as HTMLInputElement;
+      Object.defineProperty(input, 'files', {
+        value: [new File(['x'], 'chart.pdf')],
+        configurable: true,
+      });
+      input.dispatchEvent(new Event('change'));
+      await fixture.whenStable();
+    }
+
+    const upload = (path: string) =>
+      TestBed.inject(HttpTestingController).expectOne((request) => request.url.includes(path));
+
+    async function pressSave({ fixture }: Ctx): Promise<void> {
+      const save = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        'header button.btn-primary',
+      )!;
+      expect(save.disabled).toBe(false);
+      save.click();
+      await fixture.whenStable();
+    }
+
+    /** The backend's answer to a save: the message with a new edit folder. */
+    const answersWithNewFolder = ({ api }: Ctx) =>
+      api.editableDetails.mockImplementation(() =>
+        of({ ...api.saveMessage.mock.lastCall![0], editRepoPath: 'temp/two', revision: 4 }),
+      );
+
+    it('Save waits for an attachment, which is saved with the message', async () => {
+      const ctx = await open({ ...stored, editorFields: { attachments: true } });
+      answersWithNewFolder(ctx);
+      ctx.view.form.shortId().value.set('NW-001');
+      await pick(ctx, 'app-attachments-field');
+      const request = upload('/messages/attachments/temp/one/3');
+
+      await pressSave(ctx);
+      expect(ctx.api.saveMessage).not.toHaveBeenCalled();
+      expect(request.cancelled).toBe(false);
+
+      request.flush([attachment]);
+      await ctx.fixture.whenStable();
+      expect(ctx.api.saveMessage).toHaveBeenCalledTimes(1);
+      expect(ctx.api.saveMessage.mock.lastCall![0]).toMatchObject({
+        shortId: 'NW-001',
+        attachments: [attachment],
+      });
+      expect(ctx.facade.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('a failed upload does not hold back the rest of the message', async () => {
+      const ctx = await open({ ...stored, editorFields: { attachments: true } });
+      ctx.view.form.shortId().value.set('NW-001');
+      await pick(ctx, 'app-attachments-field');
+      const request = upload('/messages/attachments/temp/one/3');
+      await pressSave(ctx);
+
+      request.flush('', { status: 500, statusText: 'Server Error' });
+      await ctx.fixture.whenStable();
+      expect(ctx.notify.error).toHaveBeenCalledWith('shared.fileUpload.error', {
+        fileName: 'chart.pdf',
+      });
+      expect(ctx.api.saveMessage).toHaveBeenCalledTimes(1);
+      expect(ctx.api.saveMessage.mock.lastCall![0].attachments ?? []).toEqual([]);
+    });
+
+    it('Save waits for a thumbnail in a field the user added', async () => {
+      const ctx = await open(stored);
+      TestBed.inject(EditorFieldsService).toggleOptIn('layout');
+      await ctx.fixture.whenStable();
+      answersWithNewFolder(ctx);
+      ctx.view.form.shortId().value.set('NW-001');
+      await pick(ctx, 'app-layout-field');
+      const request = upload('/message-map-image/temp/one/3');
+
+      await pressSave(ctx);
+      expect(ctx.api.saveMessage).not.toHaveBeenCalled();
+      expect(request.cancelled).toBe(false);
+
+      request.flush('temp/one/3/custom_thumb_256.png');
+      await ctx.fixture.whenStable();
+      expect(ctx.api.saveMessage.mock.lastCall![0]).toMatchObject({
+        thumbnailPath: 'temp/one/3/custom_thumb_256.png',
+      });
+    });
+
+    it.each([
+      ['attachments', 'app-attachments-field'],
+      ['layout', 'app-layout-field'],
+    ])('the row of an upload stays when the field %s is taken away', async (fieldId, selector) => {
+      const ctx = await open(stored);
+      const fields = TestBed.inject(EditorFieldsService);
+      const row = () => (ctx.fixture.nativeElement as HTMLElement).querySelector(selector);
+      fields.toggleOptIn(fieldId);
+      await ctx.fixture.whenStable();
+      await pick(ctx, selector);
+      const request = upload('temp/one/3');
+
+      fields.toggleOptIn(fieldId);
+      await ctx.fixture.whenStable();
+      expect(request.cancelled).toBe(false);
+      expect(row()).not.toBeNull();
+
+      request.flush(fieldId === 'layout' ? 'temp/one/3/t.png' : [attachment]);
+      await ctx.fixture.whenStable();
+      expect(ctx.facade.hasUnsavedChanges()).toBe(true);
+      // The message holds the file now, so its row stays.
+      expect(row()).not.toBeNull();
+    });
+
+    it('a reload ends the upload to the edit folder that is given up', async () => {
+      const ctx = await open({ ...stored, editorFields: { attachments: true } });
+      await pick(ctx, 'app-attachments-field');
+      const request = upload('/messages/attachments/temp/one/3');
+      ctx.api.editableDetails.mockReturnValueOnce(
+        of({ ...stored, editorFields: { attachments: true }, editRepoPath: 'temp/two' }),
+      );
+      ctx.facade.reload();
+      await ctx.fixture.whenStable();
+      expect(request.cancelled).toBe(true);
+      expect(ctx.facade.hasUnsavedChanges()).toBe(false);
     });
   });
 

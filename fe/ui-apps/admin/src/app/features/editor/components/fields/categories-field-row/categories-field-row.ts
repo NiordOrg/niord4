@@ -1,9 +1,8 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 
 import { DomainFacade } from '../../../../../core/domain/facades/domain.facade';
-import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { Icon } from '../../../../../shared/icons/icon';
 import { CategoriesField } from '../../../../messages/components/categories-field/categories-field';
 import type { CategoryRef } from '../../../../messages/models/messages-filter-params.model';
@@ -16,7 +15,7 @@ import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
  * The always-shown `categories` field row.
  *
  * The CATEGORIES picker (reused `CategoriesField`, domain-scoped, multiple) is structural — its
- * selection flows through `facade.setCategories` (mark dirty only, no adjust). The
+ * selection flows through `facade.setCategories` (mark dirty + adjust: a category shows fields). The
  * category-template **execution** launcher is the "Run template…" button (shown when the domain
  * exposes executable templates), which seeds a clone of the working message into the execution view
  * and enters the
@@ -48,6 +47,7 @@ import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
           <button
             type="button"
             class="link-button is-subtle inline-flex items-center gap-1 self-start text-xs"
+            [disabled]="facade.uploading()"
             (click)="runTemplate()"
           >
             <app-icon name="lucidePlay" />
@@ -62,7 +62,6 @@ import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
 export class CategoriesFieldRow {
   protected readonly facade = inject(EditorFacade);
   protected readonly fields = inject(EditorFieldsService);
-  private readonly language = inject(LanguageService);
   private readonly domain = inject(DomainFacade);
   private readonly router = inject(Router);
   private readonly seedStore = inject(TemplateExecutionSeedStore);
@@ -79,22 +78,18 @@ export class CategoriesFieldRow {
     () => this.domain.sessionDomain()?.domainId ?? null,
   );
 
-  protected readonly categoryNames = computed<string>(() => {
-    const lang = this.language.selectedLanguage();
-    return this.categories()
-      .map((category) => {
-        const descs = category.descs ?? [];
-        return (descs.find((entry) => entry.lang === lang) ?? descs[0])?.name ?? '';
-      })
-      .filter((name) => name.length > 0)
-      .join(', ');
-  });
+  /** The picker is there while the row is closed too, and knows the names in each language. */
+  private readonly picker = viewChild.required(CategoriesField);
+  protected readonly categoryNames = computed(() => this.picker().namesOf(this.categories()));
 
   protected onCategoriesChange(categories: readonly CategoryRef[]): void {
     this.facade.setCategories(categories);
   }
 
-  /** Seed a clone of the working message and enter the execution view (Cancel returns here). */
+  /**
+   * Seed a clone of the working message and enter the execution view (Cancel returns here). Disabled
+   * while a file uploads: the clone, which the result is made from, would not have it.
+   */
   protected runTemplate(): void {
     const message = this.facade.message();
     if (!message) {

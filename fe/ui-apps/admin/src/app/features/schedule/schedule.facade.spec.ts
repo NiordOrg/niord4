@@ -5,10 +5,12 @@ import { of } from 'rxjs';
 
 import { DomainFacade } from '../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../core/main-shell/services/language.service';
+import { DiscardConfirmService } from '../../shared/services/discard-confirm.service';
 import { wallClockIn } from '../../shared/testing/zone-testing';
 import type { AreaRef } from '../messages/models/messages-filter-params.model';
 import type { FiringAreaPeriods } from './models/firing-area-periods.model';
 import { ScheduleApiService } from './services/api/schedule-api.service';
+import { OpenPeriodRows } from './services/open-period-rows';
 import { ScheduleFacade } from './schedule.facade';
 
 // R(10) ─ C(20) ─ G1(31), G2(32)
@@ -37,6 +39,8 @@ function setup(result: readonly FiringAreaPeriods[], firingSchedule = true) {
   TestBed.configureTestingModule({
     providers: [
       ScheduleFacade,
+      OpenPeriodRows,
+      { provide: DiscardConfirmService, useValue: { confirmDiscard: vi.fn() } },
       { provide: ScheduleApiService, useValue: { searchFiringAreaPeriods: search } },
       { provide: LanguageService, useValue: { selectedLanguage: signal('en') } },
       { provide: DomainFacade, useValue: { capabilities } },
@@ -102,15 +106,15 @@ describe('ScheduleFacade', () => {
     expect(facade.rows().map((r) => r.fap.area.id)).toEqual([31]);
   });
 
-  it('setDate normalises the pick to the local-noon day anchor', () => {
+  it('selectDay normalises the pick to the local-noon day anchor', () => {
     const { facade } = setup([]);
-    facade.setDate(new Date(2026, 5, 15, 3, 30)); // 03:30 → noon
+    facade.selectDay(new Date(2026, 5, 15, 3, 30)); // 03:30 → noon
     expect(facade.date().getTime()).toBe(new Date(2026, 5, 15, 12, 0, 0, 0).getTime());
   });
 
   it('the day anchor reads as the picked day in every zone the installation uses', () => {
     const { facade } = setup([]);
-    facade.setDate(new Date(2026, 5, 15, 3, 30));
+    facade.selectDay(new Date(2026, 5, 15, 3, 30));
     // The server resolves the schedule day from this instant in the session domain's zone —
     // a firing area has none of its own; noon is the midpoint that survives that reading
     // whichever zone the desk works in.
@@ -134,7 +138,7 @@ describe('ScheduleFacade', () => {
       [2026, 5, 15],
     ];
     for (const [year, month, day] of days) {
-      facade.setDate(new Date(year, month, day, 9, 0));
+      facade.selectDay(new Date(year, month, day, 9, 0));
       facade.offsetDate(1);
       expect(facade.date().getTime()).toBe(new Date(year, month, day + 1, 12, 0, 0, 0).getTime());
       facade.offsetDate(-1);

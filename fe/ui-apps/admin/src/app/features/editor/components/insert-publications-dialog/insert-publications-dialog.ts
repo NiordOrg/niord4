@@ -1,6 +1,16 @@
-import { Component, computed, DestroyRef, inject, input, model, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  model,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslocoPipe } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { DomainFacade } from '../../../../core/domain/facades/domain.facade';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
@@ -198,7 +208,28 @@ export class InsertPublicationsDialog {
     );
   });
 
+  /** The reads under way: the publication at the cursor, its fields, and the updated message. */
+  private lookupRead: Subscription | undefined;
+  private prefillRead: Subscription | undefined;
+  private updateRead: Subscription | undefined;
+
+  constructor() {
+    // Closing the dialog ends them, so a cancelled update changes nothing in the message.
+    effect(() => {
+      if (!this.visible()) {
+        this.endReads();
+      }
+    });
+  }
+
+  private endReads(): void {
+    this.lookupRead?.unsubscribe();
+    this.prefillRead?.unsubscribe();
+    this.updateRead?.unsubscribe();
+  }
+
   protected onOpened(): void {
+    this.endReads();
     this.parameters.set('');
     this.link.set('');
     this.picked.set(undefined);
@@ -209,7 +240,7 @@ export class InsertPublicationsDialog {
     }
     // EDIT mode: resolve the publication by id (re-resolved every open, so reopening on the same span
     // never shows a stale/empty picker), then prefill from the message.
-    this.publicationsApi
+    this.lookupRead = this.publicationsApi
       .getByIds([id])
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -226,6 +257,7 @@ export class InsertPublicationsDialog {
   protected onPublicationChange(items: readonly PublicationRef[]): void {
     // Single-select field: the array holds zero or one item.
     const next = items[0];
+    this.endReads();
     this.picked.set(next);
     // Reset parameters/link on every selection change, then re-prefill from the message.
     this.parameters.set('');
@@ -240,7 +272,7 @@ export class InsertPublicationsDialog {
     if (!message) {
       return;
     }
-    this.api
+    this.prefillRead = this.api
       .extractMessagePublication(message, publicationId, this.lang())
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
@@ -261,7 +293,8 @@ export class InsertPublicationsDialog {
     if (!pub || !message) {
       return;
     }
-    this.api
+    this.updateRead?.unsubscribe();
+    this.updateRead = this.api
       .updateMessagePublications(message, {
         publicationId: pub.publicationId,
         parameters: this.parameters() || undefined,

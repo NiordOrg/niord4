@@ -19,6 +19,7 @@ import type {
   MessagePart,
   MessageType,
 } from '../../../messages/models/message.model';
+import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { ManageOptionalFields } from '../../components/manage-optional-fields/manage-optional-fields';
 import { EditorViewHeader } from '../../components/editor-view-header/editor-view-header';
 import { AreasVicinityField } from '../../components/fields/areas-vicinity-field/areas-vicinity-field';
@@ -40,6 +41,7 @@ import { SectionPanel } from '../../components/section-panel/section-panel';
 import { LivePreview, type PreviewFocusRequest } from '../../components/live-preview/live-preview';
 import { StatusFlow } from '../../components/status-flow/status-flow';
 import { type EditorEditType, EditorFacade } from '../../services/editor-facade';
+import { MessageStatusService } from '../../services/message-status.service';
 import { EditorFieldsService } from '../../services/editor-fields.service';
 
 /** ≤1080 px flips the preview from an inline splitter pane to a header-triggered drawer. */
@@ -100,9 +102,9 @@ function stableJson(value: unknown): string {
  * on type/series, debounced on number/vicinity) computed INSIDE the sync point by diffing the model
  * — no per-field `valueChange` handler writes the same slice twice. Field editability is a single
  * `editableNow()`-driven schema `disabled` gate. Structural ops are facade/service mutators. While
- * a save is in flight (`facade.saving()`) the whole form pane is inert, not disabled: the save
- * repopulates the form from the server's copy, so an edit made in the round trip would be lost
- * without a word, and folding `saving()` into `editableNow()` would unmount the part editors and
+ * a save, a status change of this message or a reload is in flight (`locked()`) the whole form pane is
+ * inert, not disabled: the answer repopulates the form from the server's copy, so an edit made in the
+ * round trip would be lost without a word, and folding it into `editableNow()` would unmount the part editors and
  * the Save button for the round trip.
  *
  * Mounted on the `edit/:id`, `copy/:id(/:referenceType)` and `edit` (template) routes; the route
@@ -157,11 +159,26 @@ function stableJson(value: unknown): string {
 export class EditForm {
   private readonly route = inject(ActivatedRoute);
   private readonly language = inject(LanguageService);
+  private readonly detailsDialog = inject(MessageDetailsDialogService);
   private readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly facade = inject(EditorFacade);
   protected readonly fields = inject(EditorFieldsService);
 
+  private readonly statusService = inject(MessageStatusService);
+
   protected readonly editableNow = this.facade.editableNow;
+
+  /**
+   * An answer that repopulates the form is on its way: a save, a status change of this message, the
+   * reload after it (or the header's), or a new message going back into the editor from a template.
+   */
+  protected readonly locked = computed<boolean>(
+    () =>
+      this.facade.saving() ||
+      this.facade.reloading() ||
+      this.facade.loadStatus() === 'loading' ||
+      this.statusService.changingOpenMessage(),
+  );
 
   // Per-date readonly-by-status, layered on the `editableNow`
   // baseline in the schema below: the publish-From is editable only while DRAFT|VERIFIED, while the
@@ -285,6 +302,10 @@ export class EditForm {
         this.formModel.set(next);
       });
     });
+  }
+
+  protected openReference(messageId: string): void {
+    this.detailsDialog.open(messageId, [messageId]);
   }
 
   // ── Value layer (single write path) ──────────────────────────────────────────

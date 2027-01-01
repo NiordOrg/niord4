@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { form, FormField, max, min, required } from '@angular/forms/signals';
 import { TranslocoPipe } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { LocaleFormatService } from '../../../../../core/main-shell/services/locale-format.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
@@ -123,6 +124,9 @@ export class NextNumberPopover {
    */
   private lastSeededKey: string | null = null;
 
+  /** The number being computed. */
+  private computing?: Subscription;
+
   constructor() {
     // Seed the input once per fetch key. Keyed on status (not value): a reopen
     // refetches through loading→resolved even when the server returns the same
@@ -141,6 +145,16 @@ export class NextNumberPopover {
         this.lastSeededKey = key;
         this.form.nextNumber().value.set(value ?? null);
       });
+    });
+
+    // A computed number belongs to the series and the year it was asked for, and to that opening of
+    // the popover: the answer is dropped once one of them has changed.
+    effect((onCleanup) => {
+      if (this.shown()) {
+        this.seriesId();
+        this.year();
+        onCleanup(() => this.computing?.unsubscribe());
+      }
     });
 
     // Initial focus lands on the number input when the popover opens.
@@ -180,7 +194,8 @@ export class NextNumberPopover {
     if (year === null) {
       return;
     }
-    this.api.computeNextNumber(this.seriesId(), year).subscribe({
+    this.computing?.unsubscribe();
+    this.computing = this.api.computeNextNumber(this.seriesId(), year).subscribe({
       next: (nextNumber) => this.form.nextNumber().value.set(nextNumber ?? null),
       error: () => this.notifications.error('admin.series.nextNumber.toast.computeError'),
     });

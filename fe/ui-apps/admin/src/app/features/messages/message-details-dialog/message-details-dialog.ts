@@ -18,17 +18,16 @@ import { Drawer } from '../../../shared/components/drawer/drawer';
 import { LanguageToggle } from '../../../shared/components/language-toggle/language-toggle';
 import { Icon } from '../../../shared/icons/icon';
 import { BaseMapLayers } from '../../../shared/components/ol-map/base-map-layers';
+import { mapControlTips } from '../../../shared/components/ol-map/map-control-tips';
 import { OlLayerSwitcher } from '@niord/map/ol-layer-switcher';
 import { OlMap } from '@niord/map/ol-map';
 import { MapShellService } from '@niord/map/map-shell.service';
 import { MessageDetailsMenu } from '../message-details-menu/message-details-menu';
-import {
-  MessageDetailsRenderer,
-  type ForeignLanguage,
-} from '../components/message-details-renderer/message-details-renderer';
+import { MessageDetailsRenderer } from '../components/message-details-renderer/message-details-renderer';
 import { OlMessageDetailsLayer } from '../components/map-layers/ol-message-details-layer';
 import { OlMessageLabelsLayer } from '../components/map-layers/ol-message-labels-layer';
 import { MessageTagsDialogService } from '../dialogs/message-tags-dialog/message-tags-dialog.service';
+import type { ForeignLanguage } from '../services/message-description.service';
 import { MessageSelectionService } from '../services/message-selection.service';
 import {
   MessageDetailsDialogService,
@@ -68,6 +67,8 @@ export class MessageDetailsDialog {
   private readonly notifications = inject(NotificationService);
   private readonly transloco = inject(TranslocoService);
   private readonly config = inject(APP_CONFIG);
+
+  protected readonly controlTips = mapControlTips();
 
   // Translated layer-switcher label. Reads as `translateSignal('key')()`
   // in the template (the function-call form is required because translateSignal

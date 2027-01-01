@@ -17,13 +17,16 @@
   (moveDown)="moveSibling(false)"
   (deleteRequested)="deleteSelected()"
   (nodeMoved)="onNodeMoved($event)"
+  (moveRefused)="onMoveRefused()"
   (retry)="facade.refresh()"
 >
   <app-category-editor
     [model]="editorModel()"
-    (saved)="onEditorSaved()"
+    (saved)="onEditorSaved($event)"
     (cancelled)="onEditorCancel()"
     (dirtyChange)="editorDirty.set($event)"
+    (savingChange)="editorSaving.set($event)"
+    (unanswered)="refresh()"
     (typeChange)="liveType.set($event)"
   />
 </app-master-detail-tree-admin>
@@ -32,7 +35,12 @@
   titleKey="admin.categories.import.title"
   [uploadUrl]="api.uploadUrl()"
   entityKey="admin.sections.categories.label"
+  jobLink="/sysadmin/batch/category-import"
   (closed)="onImportClosed()"
 />
 
 <app-confirm />
+
+<app-message-details-dialog />
+<app-message-copy-dialog />
+<app-message-print-dialog />

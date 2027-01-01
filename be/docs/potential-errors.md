@@ -202,33 +202,6 @@ _(`model.search` — `PagedSearchParamsVo` and `PagedSearchResultVo` — was cov
   the guard is added, make it one visited set threaded through both the parent walk (180-181) and the children
   (200).
 
-## CAT3. Moving a category or area among siblings that share a sort order can do nothing, in an order nobody saw
-
-- **Location:** `niord/src/main/java/org/niord/core/service/TreeBaseService.java`,
-  `changeSortOrder(Class, Integer, boolean)`, reached through `CategoryService.changeSortOrder` and
-  `AreaService.changeSortOrder` (`PUT /rest/categories/change-sort-order`, `PUT /rest/areas/change-sort-order`);
-  `TreeBaseEntity.compareTo` and the `@OrderBy("siblingSortOrder ASC")` on `TreeBaseEntity.children`.
-- **Description:** the siblings are the parent's `children`, which the database returns ordered by
-  `siblingSortOrder` alone, so siblings that share a value come back in whatever order PostgreSQL picks.
-  `Collections.sort` keeps that order (`compareTo` answers `0` on a tie and the sort is stable), the moved
-  node's index is read from it, and the tie repair then numbers the siblings `0, 1, 2, …` in that same order.
-  Which of two tied siblings counts as the upper one is therefore the database's choice at that moment: when
-  the node being moved up happens to come back first, its index is `0`, nothing moves, and the endpoint answers
-  `false` — after the repair has already saved new sort orders for every sibling.
-- **Why it looks wrong:** a tie is the ordinary case, not a bootstrap leftover: a category or area created
-  without an explicit sort order gets `0.0`, so every such sibling ties with the others. The tree the editor
-  sees orders tied siblings the same arbitrary way (the children by the same `@OrderBy`, the roots by the same
-  `compareTo`), and nothing ties that read to the one `changeSortOrder` makes, so "move up" on the node shown
-  second can do nothing, or move the node relative to an order the editor never saw. A tie-breaker on the id —
-  in `compareTo`, the `@OrderBy` and the repair — would make both reads agree.
-- **Exposed by:** `CategoryRestServiceITTest.changeSortOrderAsAdminReturnsTrue` failed once in Backend CI
-  (`expected: <true> but was: <false>`) and passed on the re-run. It creates two children of a fresh parent,
-  both at `0.0`, and moves the second up. `AreaRestServiceITTest.changeSortOrderAsAdminReturnsTrue` hit the
-  same thing earlier and was made deterministic by giving the two children distinct sort orders first; its
-  comment still names the entry for that flake, which was deleted when the test was pinned. The error hunt's fix
-  stage (2026-11-13) gave `CategoryRestServiceITTest`'s two children distinct sort orders (0 and 10) the same way.
-  The production behaviour was not changed by any of them.
-
 # Potential errors — `web` package (`DictionaryRestService`)
 
 Suspected issues found while adding integration tests for `org.niord.web.DictionaryRestService`
@@ -581,27 +554,6 @@ pins the current (surprising) behaviour is named with a `_documentsBehavior` suf
   `fields(ALL)` returns a complete `MessageDesc`.
 
 ---
-
-# Potential errors — `core.message.batch` import writer
-
-## BATCH3. `AbstractMessageImportWriter.saveMessageTag` `@Transactional` is a no-op on self-invocation
-
-- **Location:** `niord/src/main/java/org/niord/core/message/batch/AbstractMessageImportWriter.java`,
-  lines 56-64 — `@Transactional protected MessageTag saveMessageTag(MessageTag tag)`, called from
-  `BatchMessageImportWriter.writeItems` / `BatchMsgArchiveImportWriter.writeItems` (same bean).
-- **Description:** `saveMessageTag` is annotated `@Transactional`, but it is `protected` and is only ever
-  invoked via `this.saveMessageTag(tag)` from `writeItems` of the same bean. Spring applies `@Transactional`
-  through the bean proxy, so a self-invocation bypasses the proxy and the advice never runs — the annotation
-  has no effect here. The tag persistence therefore relies entirely on the ambient transaction (the JSR-352
-  chunk-step transaction in production, the test's transaction in the IT), not on the annotation.
-- **Why it looks wrong:** the annotation advertises a transaction boundary that does not exist, which is
-  misleading and would silently lose its (apparent) `REQUIRED` semantics if `writeItems` were ever called
-  outside an active transaction. `protected` visibility makes it un-proxyable on a self-call regardless.
-- **Exposed by:** `BatchMessageImportReaderWriterITTest.writerAddsImportedMessagesToTag` — the tag is
-  persisted correctly, but only because the writer is driven inside `@TestTransaction`; the test asserts the
-  committed `messageCount`/membership rather than relying on `saveMessageTag` opening its own transaction.
-- **Severity:** Low/latent — works today because the batch job XML runs the writer inside a chunk transaction.
-  Pinned, not fixed.
 
 # Potential errors — `core.area`
 
@@ -1110,27 +1062,21 @@ Found by the inventory behind `docs/code-data-config-plan.md` (2026-10-19/20).
   stored ones. Neither national deployment uses Twitter/X promulgation (the owner, 2026-11-19); the code is left as
   it is and is planned for removal.
 
-## PROM8. A promulgation type with transmitters, areas or saved Twitter settings cannot be deleted
+## PROM8. A Twitter promulgation type whose settings were once saved cannot be deleted
 
-- **Location:** `org/niord/core/promulgation/PromulgationTypeService.deletePromulgationType` (385-392, a plain
-  `remove` of the type); the foreign keys on `PromulgationType` from `TwitterSettings`, `NavtexTransmitter`,
-  `SafetyNetArea` and `BaseMessagePromulgation` (`db/changelog/changes/V001__baseline_schema.sql` 3418, 3502,
-  3712, 3985, none with `ON DELETE`, and no later changeset touches them); `TwitterSettingsRestService` (GET, POST,
-  PUT, no DELETE).
-- **Description:** deleting a type removes the type row only, so a transmitter, an area or a settings row of the
-  type makes the database refuse, and the page says "Error deleting promulgation type" without a reason.
-  Transmitters and areas can be deleted in their dialogs first; Twitter settings cannot be deleted anywhere, so a
-  Twitter type whose settings were once saved can never be deleted, only made inactive [read in the schema and the code; no delete was tried on the rig].
-- **Why it looks wrong:** a type's transmitters, areas and settings are its own configuration, not records that
-  refer to it from outside, and the sysadmin gets no reason and, for Twitter, no way out. A type that messages were
-  promulgated with is a different case: keeping it for their history is right, and the refusal should say so.
-  A contact on mailing lists is taken off them when it is deleted. An area, category or message series in use is
-  refused with a 409 that names its uses since 2026-11-13; that refusal is the model for this one.
+- **Location:** `org/niord/core/promulgation/PromulgationTypeService.deletePromulgationType`, which refuses a type
+  with Twitter settings (409); `TwitterSettingsRestService` (GET, POST, PUT, no DELETE).
+- **Description:** a type that messages, NAVTEX transmitters, SafetyNET areas or Twitter settings refer to is refused
+  with a 409 that names them. Transmitters and areas can be deleted in their dialogs first; Twitter settings cannot
+  be deleted anywhere, so a Twitter type whose settings were once saved can only be made inactive, which the refusal
+  says.
+- **Why it looks wrong:** the settings are the type's own configuration, not records that refer to it from outside,
+  and the sysadmin has no way to remove them.
 - **Exposed by:** the user guides' screenshot rig (2026-11-11). The system administrators' manual
   (`guides/sysadmin-manual/05-PromulgationTypes.adoc`, _Deleting a Promulgation Type_) describes the refusals as
-  they are; change it with the fix.
-- **Severity:** Low. Fix: delete the type's own transmitters, areas and settings with it, and refuse a type that
-  messages refer to with that reason.
+  they are; change it with a fix.
+- **Severity:** Low; Twitter promulgation is planned for removal (PROM7), and the entry goes with it. Fix, should it
+  stay: delete the settings with their type.
 
 ## PROM12. A promulgation without a type answers 500
 
@@ -1156,16 +1102,13 @@ Found by the inventory behind `docs/code-data-config-plan.md` (2026-10-19/20).
   case seen was a release import. In `niord_test` and `niord_guides` (read on 2026-11-11) every
   history follows row version + 1 except `templates/messages/nm-accumulated-report-pdf.ftl`, the one resource
   this backend has changed: two entries, both version 1 (created 2026-09-14, release import 2026-11-02), row version 1.
-- **Why it looks wrong:** the History dialog keys its rows and its selection on the version
-  (`fe/ui-apps/admin/.../sysadmin/script-resources/script-resource-history-dialog.ts` 57-62 and `.html` 25-38): ticking
-  either version-1 row ticks both and shows the two compared, neither can be shown alone, and a third tick selects
-  three rows and shows nothing [read in the code; not clicked on the rig].
+- **Why it looks wrong:** two entries of one resource have the same version number, so the number does not say which
+  revision is meant: the History dialog lists both as version 1.
 - **Exposed by:** the user guides' screenshot rig (2026-11-11, `guides/sysadmin-manual/09-ScriptResources.adoc`,
   `ScriptResourceHistory.png`, which shows the two rows). Not reproduced over the editor's REST calls by the error
   hunt of 2026-11-12 (track A1): `AdminDataRoundTripITTest#aScriptResourceKeepsItsContentAndNumbersItsHistory` (a
   guard) reads 1, 2, 3; the release import's path is the one to re-check.
-- **Severity:** Low. Fix: number an entry one above the resource's highest history version, and key the dialog on
-  the entry's id.
+- **Severity:** Low. Fix: number an entry one above the resource's highest history version.
 
 ## KEYCLOAK3. The integration tests sign in against Keycloak 22.0.5, a version no environment runs
 
@@ -1232,7 +1175,7 @@ outside the repository.
 The fix stage of 2026-11-13 fixed every entry of the hunt that is no longer listed: each fix came with a regression
 test, most of them the entry's `_documentsBug` pin turned round, and git history keeps the entries it removed. The
 entries still listed are of three kinds: those the fix stage left on purpose, each saying why and what is
-recommended, for the owner to decide (MAILLIST1, SERIES7, SCRIPT10, API3, SETTINGS-7, MSG6); the part of
+recommended, for the owner to decide (MAILLIST1, SERIES7, SCRIPT10, API3, SETTINGS-7); the part of
 an entry the fix stage fixed only in part (DOMAIN2); and, under a line of their own at the end
 of the section, the faults the fix stage met on its way and did not fix. Paths are under `niord/src/main/java/`
 unless they say otherwise.
@@ -1338,37 +1281,6 @@ unless they say otherwise.
 system: a duty officer's scenarios in a browser on the local rig (tracks E1 to E4), the old system held against the
 new (F1, F2), every endpoint called once per role (D1, D2a, D2b) and the three backends' logs read after the wave
 (the soak track).
-
-## MSG6. A cancellation warning's reference names the cancelled warning by its uid, where every other reference shows a short id
-
-- **Location:** `org/niord/core/message/MessageService.java` `composeCancellationWarning` (880:
-  `reference.setMessageId(source.getUid())`; the title at 885 uses `defaultIfBlank(source.getShortId(),
-  source.getUid())`); the readers that print the stored id as it is: `bootstrap/templates/messages/message-support.ftl`
-  355-359 (the PDF and the details), `MessageMapper.java` 235 (the public `MessageVo`), and the admin app's
-  `fe/ui-apps/admin/src/app/features/messages/components/message-reference-type/message-reference-type.html` 3.
-- **Description:** NW-355-26, the cancellation warning of NW-354-26, reads "References
-  8aa22d57-7858-4f6e-ad9e-30c54b4f0305 - (cancelled)." in its PDF, in the admin app's status page and preview, and
-  as `references[0].messageId` in the public API. A reference an editor adds by hand stores the short id (NW-354-26's
-  reads NW-353-26); in `niord_test` 7,942 references hold a short id and 2 a uid. The uid is the documented and
-  tested choice (`docs/s124-cancellation-plan.md` 127, `MessageCancellationWarningTest` 136), but neither gives a
-  reason, and every reader of a reference also takes a short id: `S124Service` 280 and `S124DatasetService` 278
-  resolve it through `messageService.resolveMessage`, and the named query `Message.findIdsByMessageIds` matches uid or
-  short id. `bootstrap/templates/tmpl/navtex.ftl` 22 would print the uid in a NAVTEX cancellation line too; no NAVTEX
-  text is generated for a cancellation warning, so that is latent.
-- **Why it looks wrong:** the References line shows an internal id where every other reference shows the warning's
-  number. Nothing is lost: the title just above it reads "Cancellation of NW-354-26", and since 2026-11-13 the
-  mailing-list mail of a cancellation warning prints that title too.
-- **Exposed by:** the error hunt of 2026-11-12, wave 3, track E1, a duty officer's scenario in a browser on the
-  local rig: after cancelling NW-354-26, an anonymous GET of `/rest/message-reports/message/NW-355-26.pdf?lang=en`
-  and of `/rest/public/v1/message/NW-355-26?lang=en` showed the uid, and the Reference rows of NW-355-26 and
-  NW-354-26 held the uid and NW-353-26. The pinned test asserts the uid.
-- **Severity:** Low — cosmetic and inconsistent, no information lost. Fix: store
-  `StringUtils.defaultIfBlank(source.getShortId(), source.getUid())` as the reference's `messageId`, as the title
-  does, and change the plan document's field table and `MessageCancellationWarningTest` with it; or resolve the id to
-  a short id where it is rendered.
-- **Left by the fix stage (2026-11-13):** the uid is the documented choice, and about ten test classes find minted
-  warnings by it; recommended: keep the uid, or, if the owner wants the short id shown, store it for new
-  cancellation warnings in one change with the plan document and those tests.
 
 ## DOMAIN2. The backend drops or keeps unknown references without a word
 
@@ -1513,20 +1425,12 @@ code by the developer or the checker of the cluster named; most were not run.
 - **Location:** `org/niord/core/publication/series/IssueLifecycleService.java` (New edition).
 - **Description:** since 2026-11-13 New edition answers with the open successor while one is OPEN. Once that
   successor is PUBLISHED, New edition on the predecessor makes another "edition 2" beside the published one.
+  A series that selects its messages by period refuses it (`ISSUE_INTERVAL_OVERLAP`), because the published
+  edition covers that period; a series without periods still makes it.
 - **Why it looks wrong:** two editions of the same number for one issue.
 - **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B24 (the plan's named risk; not run).
 - **Severity:** Low. Fix: refuse New edition on an issue that a published edition already supersedes, or make the
   edition from the latest edition.
-
-## CONTACT3. Changing a contact's address to one another contact has answers 500
-
-- **Location:** `org/niord/core/user/ContactService.java` `updateContact`, which copies the new address without
-  asking whether another contact has it.
-- **Description:** the update fails at the flush on the unique key and answers 500; creating a contact with a
-  taken address answers 400 since 2026-11-13.
-- **Why it looks wrong:** a client's mistake answered as a server fault, and the create and the update disagree.
-- **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B14 (read in the code; not run).
-- **Severity:** Low. Fix: the create's check in the update, answering 400.
 
 ## DOMAIN3. An update can blank every name of an area, a category or a source
 
@@ -1538,26 +1442,15 @@ code by the developer or the checker of the cluster named; most were not run.
 - **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B14 (its checker; read in the code).
 - **Severity:** Low. Fix: the same check on update.
 
-## SERIES4. The message-series refusals run the id into the text
+## MAILLIST7. A test of a trigger list that holds a null trigger answers 500
 
-- **Location:** `org/niord/core/message/MessageSeriesService.java` `createMessageSeries` and `updateMessageSeries`.
-- **Description:** the refusals read "Cannot create message series with duplicate message series IDs<id>" and
-  "... non-existing message series IDs<id>", with no space before the id.
-- **Why it looks wrong:** a sysadmin reads a run-together id.
-- **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B14b.
-- **Severity:** Low, cosmetic. Fix: a space, or the id in quotes.
-
-## MAILLIST7. A test of a status-change trigger without a message, or with a null trigger, answers 500
-
-- **Location:** `org/niord/web/MailingListRestService.java` `test-execute-trigger`;
-  `MailingListExecutionService.executeStatusChangeTrigger`.
-- **Description:** a test of a STATUS_CHANGE trigger without `messageId`, or with one that names no message, passes
-  a null message to `executeStatusChangeTrigger` [not checked whether that fails]; a trigger list holding a null
-  element still answers 500.
+- **Location:** `org/niord/web/MailingListRestService.java` `test-execute-trigger`.
+- **Description:** a trigger list holding a null element answers 500. A test of a STATUS_CHANGE trigger without a
+  message is refused with 400, and one with an id that names no message with 404.
 - **Why it looks wrong:** a client's mistake answered as a server fault, as the other message-side writes no longer
   do since 2026-11-13.
 - **Exposed by:** the error hunt's fix stage, 2026-11-13, cluster B18 (read in the code; not run).
-- **Severity:** Low. Fix: 400 for a missing or unknown message and for a null trigger.
+- **Severity:** Low. Fix: 400 for a null trigger.
 
 ## CG7. A `-` before the longitude is read as a divider, and the hemisphere letter decides
 
@@ -1690,19 +1583,19 @@ code by the developer or the checker of the cluster named; most were not run.
     and keeps the order it was written with. `MessageRoundTripITTest` (186) then picks the categories by position
     again.
 
-## KEYCLOAK2. A Keycloak user read that Keycloak refuses, or cannot answer, shows an empty list; a user write a 500
+## KEYCLOAK2. A Keycloak user read that Keycloak refuses, or cannot answer, shows an empty list; a user delete a 500
 
 - **Location:** `org/niord/core/user/UserService.java`: the reads `searchKeycloakUsers`, `getKeycloakGroups` and
-  `getKeycloakUserGroups`, which catch every failure of the Keycloak admin call and answer an empty list; the user
-  writes `addKeycloakUser`, `updateKeycloakUser` and `deleteKeycloakUser`, whose own failure reaches the dispatcher.
+  `getKeycloakUserGroups`, which catch every failure of the Keycloak admin call and answer an empty list; and
+  `deleteKeycloakUser`, whose own failure reaches the dispatcher.
   Behind the `kc-*` handlers of `UserRestService`.
 - **Description:** when Keycloak refuses (403) or fails (503; an outage is the realistic case) an administrator's
   call from Admin > Users & Contacts > Users, the reads answer 200 `[]`: the Users tab shows "No users match the
-  search" instead of its error banner, and the editor shows no groups and no error. A refused or failed create
-  (`POST /rest/users/kc-user`) answers 500 with no detail, and the editor shows "User operation failed". The update
-  and the delete (`PUT` and `DELETE /rest/users/kc-user/{userId}`) read the account's roles first, and a Keycloak that
-  refuses or fails that read gives 403, 404 or 502 with a sentence; only a Keycloak that answers the read and then
-  refuses or fails the write itself still gives the 500.
+  search" instead of its error banner, and the editor shows no groups and no error. The delete
+  (`DELETE /rest/users/kc-user/{userId}`) reads the account's roles first, and a Keycloak that refuses or fails that
+  read gives 403, 404 or 502 with a sentence; only a Keycloak that answers the read and then refuses or fails the
+  delete itself still gives a 500 with no detail. The create and the update answer every refusal and failure with a
+  sentence.
 - **Why it looks wrong:** an outage looks like an empty directory. Both are the old system's behaviour (the same
   `UserService`), and neither claims a success.
 - **Exposed by:** the error hunt's wave 3b endpoint sweep, 2026-11-14: the `admin` cells of the Keycloak handlers
@@ -1711,9 +1604,9 @@ code by the developer or the checker of the cluster named; most were not run.
   503. The group join and leave, which answered 204 and toasted "User joined group" / "User left group", were
   fixed on 2026-11-14 (wave 3b fix lane C): they answer 403, 404 or 502 with a sentence, which the editor shows.
 - **Severity:** Low. Fix: let the reads throw as the join and leave do (`UserService.groupChangeFailed`, the typed
-  `KeycloakAdminException`), so the users facade shows its error banner; give the user writes the same 403 / 502
+  `KeycloakAdminException`), so the users facade shows its error banner; give the delete the same 403 / 502
   answers. That changes `UserRestServiceITTest`'s pinned empty lists (`kcUsersWithBareTokenReturnsEmptyList`,
-  `kcGroupsWithBareTokenReturnsEmptyList`) and the sweep's four KEYCLOAK2 cells.
+  `kcGroupsWithBareTokenReturnsEmptyList`) and the sweep's three KEYCLOAK2 cells.
 
 # Potential errors — the error hunt's phase 2 (2026-11-15)
 

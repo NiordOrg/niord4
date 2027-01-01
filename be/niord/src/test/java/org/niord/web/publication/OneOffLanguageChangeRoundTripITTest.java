@@ -18,8 +18,8 @@ package org.niord.web.publication;
 
 import org.junit.jupiter.api.Test;
 import org.niord.core.publication.TestIds;
+import org.niord.test.PdfFixtures;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -131,7 +131,7 @@ class OneOffLanguageChangeRoundTripITTest extends PublicationHttpFixture {
         for (String lang : List.of("da", "en")) {
             int v = intOf(object(as("admin").get(ISSUES + "/editable-issue/" + issue)), "version");
             given().auth().oauth2(accessToken("admin")).header("NiordDomain", DOMAIN)
-                    .multiPart("file", "list-" + lang + ".pdf", ("bytes " + lang).getBytes(StandardCharsets.UTF_8),
+                    .multiPart("file", "list-" + lang + ".pdf", PdfFixtures.bytesWithHeader(lang),
                             "application/pdf")
                     .post(ISSUES + "/issue/" + issue + "/file/" + lang + "?version=" + v).then().statusCode(200);
         }

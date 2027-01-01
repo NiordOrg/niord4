@@ -1,16 +1,21 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
+import en from '../../../../../../../../languages/en/i18n/admin/en.json';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { ConfirmService } from '../../../../shared/services/confirm.service';
 import { LastTagSelectionService } from '../../services/last-tag-selection.service';
-import { TagsApiService } from '../../services/api/tags-api.service';
+import { TAG_SEARCH_LIMIT, TagsApiService } from '../../services/api/tags-api.service';
 import { APP_CONFIG } from '../../../../core/config/app-config.token';
+import { Drawer } from '../../../../shared/components/drawer/drawer';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import { provideFakeAuthFacade } from '../../../../shared/testing/fake-auth';
+import { provideFakeMessageTagActions } from '../../testing/fake-message-tag-actions';
 import { MessageTagsDialog } from './message-tags-dialog';
 import { MessageTagsDialogService } from './message-tags-dialog.service';
 import type { MessageTag } from '../../../../shared/models/message-tag.model';
@@ -62,7 +67,8 @@ function setup(opts: SetupOptions = {}) {
   } as unknown as LastTagSelectionService;
 
   const error = vi.fn();
-  const notifications = { error } as unknown as NotificationService;
+  const success = vi.fn();
+  const notifications = { error, success } as unknown as NotificationService;
 
   const confirmAccept = vi.fn();
 
@@ -89,6 +95,7 @@ function setup(opts: SetupOptions = {}) {
       { provide: TagsApiService, useValue: api },
       { provide: LastTagSelectionService, useValue: lastTag },
       { provide: NotificationService, useValue: notifications },
+      provideFakeMessageTagActions(),
     ],
   });
 
@@ -123,6 +130,7 @@ function setup(opts: SetupOptions = {}) {
     saveLastSelection,
     clearLastSelection,
     notifyError: error,
+    notifySuccess: success,
     confirmAccept,
   };
 }
@@ -278,12 +286,46 @@ describe('MessageTagsDialog — CRUD', () => {
     expect(clearMessageTagMessages).toHaveBeenCalledWith('x');
   });
 
+  it.each(['DOMAIN', 'PUBLIC'] as const)(
+    'clearing a shared tag (%s) asks first, and clears on accept only',
+    async (type) => {
+      const env = setup({ tags: [mkTag()] });
+      const confirm = env.fixture.debugElement.injector.get(ConfirmService);
+      let accept: (() => void) | undefined;
+      vi.spyOn(confirm, 'confirmDestructive').mockImplementation((opts) => {
+        accept = opts.accept;
+      });
+      env.dialogService.open();
+      await settle();
+
+      (env.comp as unknown as { clearTagMessages: (t: MessageTag) => void }).clearTagMessages(
+        mkTag({ tagId: 'x', type, messageCount: 3 }),
+      );
+      expect(env.clearMessageTagMessages).not.toHaveBeenCalled();
+      expect(accept).toBeDefined();
+
+      accept?.();
+      expect(env.clearMessageTagMessages).toHaveBeenCalledWith('x');
+    },
+  );
+
+  it('clearing a private tag asks nothing', async () => {
+    const { dialogService, comp, clearMessageTagMessages, confirmAccept } = setup();
+    dialogService.open();
+    await settle();
+    (comp as unknown as { clearTagMessages: (t: MessageTag) => void }).clearTagMessages(
+      mkTag({ tagId: 'mine', messageCount: 3 }),
+    );
+    expect(confirmAccept).not.toHaveBeenCalled();
+    expect(clearMessageTagMessages).toHaveBeenCalledWith('mine');
+  });
+
   it('unlockTag asks for confirmation and unlocks on accept', async () => {
     const { dialogService, comp, unlockMessageTag, confirmAccept } = setup({ tags: [mkTag()] });
     dialogService.open();
     await settle();
     (comp as unknown as { unlockTag: (t: MessageTag) => void }).unlockTag(
-      mkTag({ tagId: 'x', locked: true }),
+      mkTag({ tagId: 'x', type: 'DOMAIN', locked: true }),
     );
     expect(confirmAccept).toHaveBeenCalled();
     expect(unlockMessageTag).toHaveBeenCalledWith('x');
@@ -479,6 +521,130 @@ describe('MessageTagsDialog — a refused save', () => {
   });
 });
 
+describe("MessageTagsDialog — a locked private tag is its owner's", () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  const button = (title: string) =>
+    document.querySelector<HTMLButtonElement>(`button[title="${title}"]`);
+  const UNLOCK = 'messages.tags.dialog.action.unlock';
+  const DELETE = 'messages.tags.dialog.action.delete';
+
+  it('its owner unlocks it with an ordinary change, which keeps the rest of the tag', async () => {
+    const env = setup();
+    await openWith(env, [
+      mkTag({ tagId: 'mine', name: 'Mine', locked: true, expiryDate: '2027-01-31T12:00:00.000Z' }),
+    ]);
+
+    button(UNLOCK)?.click();
+
+    expect(env.confirmAccept).toHaveBeenCalled();
+    expect(env.updateMessageTag).toHaveBeenCalledWith({
+      tagId: 'mine',
+      name: 'Mine',
+      type: 'PRIVATE',
+      locked: false,
+      expiryDate: '2027-01-31T12:00:00.000Z',
+    });
+    // The unlock address is the administrator's: it refuses the owner.
+    expect(env.unlockMessageTag).not.toHaveBeenCalled();
+    env.httpMock.match(() => true);
+  });
+
+  it('its owner deletes it', async () => {
+    const env = setup();
+    await openWith(env, [mkTag({ tagId: 'mine', name: 'Mine', locked: true })]);
+
+    button(DELETE)?.click();
+
+    expect(env.deleteMessageTag).toHaveBeenCalledWith('mine');
+    env.httpMock.match(() => true);
+  });
+
+  it('a locked shared tag still offers nothing to a user who is not an administrator', async () => {
+    const env = setup();
+    await openWith(env, [mkTag({ tagId: 'shared', type: 'DOMAIN', locked: true })]);
+
+    expect(button(UNLOCK)).toBeNull();
+    expect(button(DELETE)).toBeNull();
+    env.httpMock.match(() => true);
+  });
+});
+
+describe('MessageTagsDialog — a public tag of another domain', () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  const titles = () =>
+    Array.from(document.querySelectorAll('tbody button')).map(
+      (el) => el.getAttribute('title') ?? el.textContent?.trim(),
+    );
+  const ACTION = 'messages.tags.dialog.action';
+
+  it('is listed without clear, edit and delete; it can still be copied', async () => {
+    const env = setup();
+    await openWith(env, [mkTag({ type: 'PUBLIC', messageCount: 3, otherDomain: true })]);
+
+    expect(document.querySelector('tbody')?.textContent).toContain('Tag 1');
+    expect(titles()).toEqual([`${ACTION}.copy`]);
+    env.httpMock.match(() => true);
+  });
+
+  it('is not offered to an administrator for unlocking, which its domain does', async () => {
+    const env = setup({ admin: true });
+    await openWith(env, [mkTag({ type: 'PUBLIC', locked: true, otherDomain: true })]);
+
+    expect(titles()).toEqual([]);
+    env.httpMock.match(() => true);
+  });
+
+  it('a public tag of the current domain keeps them all', async () => {
+    const env = setup();
+    await openWith(env, [mkTag({ type: 'PUBLIC', messageCount: 3 })]);
+
+    expect(titles()).toEqual(
+      ['clear', 'edit', 'copy', 'delete'].map((action) => `${ACTION}.${action}`),
+    );
+    env.httpMock.match(() => true);
+  });
+});
+
+describe('MessageTagsDialog — more tags than one answer holds', () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  const notice = () => document.querySelector('[data-testid="tags-truncated"]');
+  const manyTags = (count: number) =>
+    Array.from({ length: count }, (_, i) => mkTag({ tagId: `t${i}`, name: `Tag ${i}` }));
+
+  it('asks for as many tags as the backend gives', async () => {
+    const { dialogService, httpMock } = setup();
+    dialogService.open();
+    await settle();
+    const req = httpMock.expectOne((r) => r.url === '/rest/tags/search');
+    expect(req.request.params.get('limit')).toBe('1000');
+    req.flush([]);
+  });
+
+  it('says so when the list is cut', async () => {
+    const env = setup();
+    TestBed.inject(TranslocoService).setTranslation(en, 'en');
+    await openWith(env, manyTags(TAG_SEARCH_LIMIT));
+    expect(notice()?.textContent).toContain('Only the first 1,000 tags are listed;');
+    env.httpMock.match(() => true);
+  });
+
+  it('says nothing when the list is whole', async () => {
+    const env = setup();
+    await openWith(env, manyTags(120));
+    expect(notice()).toBeNull();
+    env.httpMock.match(() => true);
+  });
+});
+
 describe('MessageTagsDialog — the Type column', () => {
   afterEach(() => {
     document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
@@ -501,5 +667,116 @@ describe('MessageTagsDialog — the Type column', () => {
       'messages.tags.dialog.filter.type.public',
     ]);
     env.httpMock.match(() => true);
+  });
+});
+
+describe('MessageTagsDialog — a save that takes a while', () => {
+  type SaveAccess = DraftAccess & { saveDisabled: () => boolean };
+
+  function saving() {
+    const env = setup();
+    const answers: Subject<MessageTag>[] = [];
+    const answerLater = () => {
+      const answer = new Subject<MessageTag>();
+      answers.push(answer);
+      return answer.asObservable();
+    };
+    env.createMessageTag.mockImplementation(answerLater as never);
+    env.updateMessageTag.mockImplementation(answerLater as never);
+    const c = env.comp as unknown as SaveAccess;
+    c.addTag();
+    c.form.name().value.set('First');
+    c.saveTag();
+    return { ...env, c, answers };
+  }
+
+  it('says that the tag is saved, once the answer is there', () => {
+    const { notifySuccess, notifyError, answers } = saving();
+    expect(notifySuccess).not.toHaveBeenCalled();
+    answers[0].next(mkTag());
+    expect(notifySuccess).toHaveBeenCalledExactlyOnceWith('messages.tags.dialog.saved');
+    expect(notifyError).not.toHaveBeenCalled();
+  });
+
+  it('says so for a changed tag too', () => {
+    const { comp, updateMessageTag, notifySuccess } = setup();
+    const c = comp as unknown as SaveAccess;
+    c.editTag(mkTag());
+    c.form.locked().value.set(true);
+    c.saveTag();
+    expect(updateMessageTag).toHaveBeenCalledTimes(1);
+    expect(notifySuccess).toHaveBeenCalledExactlyOnceWith('messages.tags.dialog.saved');
+  });
+
+  it('says so when the drawer was closed, and the page left, before the answer', () => {
+    const { comp, dialogService, fixture, notifySuccess, answers } = saving();
+    dialogService.open();
+    (comp as unknown as { onClose(): void }).onClose();
+    expect(dialogService.visible()).toBe(false);
+    fixture.destroy();
+    answers[0].next(mkTag());
+    expect(notifySuccess).toHaveBeenCalledExactlyOnceWith('messages.tags.dialog.saved');
+  });
+
+  it('a failed save gives no success notice', () => {
+    const { notifySuccess, notifyError, answers } = saving();
+    answers[0].error(new HttpErrorResponse({ status: 500 }));
+    expect(notifyError).toHaveBeenCalledWith('messages.tags.dialog.error');
+    expect(notifySuccess).not.toHaveBeenCalled();
+  });
+
+  it('sends a tag once, however often Save or Enter is pressed', () => {
+    const { c, createMessageTag } = saving();
+    expect(c.saveDisabled()).toBe(true);
+    c.saveTag();
+    expect(createMessageTag).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the drawer that the save runs, so that closing it says so', () => {
+    const { c, fixture, answers } = saving();
+    const shell = fixture.debugElement.query(By.directive(Drawer)).componentInstance as Drawer;
+    fixture.detectChanges();
+    expect(shell.saving()).toBe(true);
+    answers[0].error(new HttpErrorResponse({ status: 500 }));
+    fixture.detectChanges();
+    expect(shell.saving()).toBe(false);
+    expect(c.saveDisabled()).toBe(false);
+  });
+
+  it('can be sent again after a refusal', () => {
+    const { c, createMessageTag, answers } = saving();
+    answers[0].error(new HttpErrorResponse({ status: 500 }));
+    expect(c.saveDisabled()).toBe(false);
+    c.saveTag();
+    expect(createMessageTag).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a new row opened meanwhile as it is, and lets it be saved', () => {
+    const { c, createMessageTag, answers } = saving();
+    c.cancelEdit();
+    c.addTag();
+    c.form.name().value.set('Second');
+    expect(c.saveDisabled()).toBe(false);
+
+    answers[0].next(mkTag());
+    expect(c.draft()?.mode).toBe('new');
+    expect(c.form.name().value()).toBe('Second');
+
+    c.saveTag();
+    expect(createMessageTag).toHaveBeenCalledTimes(2);
+    answers[1].next(mkTag());
+    expect(c.draft()).toBeNull();
+  });
+
+  it('an earlier answer does not let the row that is being saved be sent twice', () => {
+    const { c, updateMessageTag, answers } = saving();
+    c.cancelEdit();
+    c.editTag(mkTag({ tagId: 'other' }));
+    c.form.locked().value.set(true);
+    c.saveTag();
+    answers[0].next(mkTag());
+    c.saveTag();
+    expect(updateMessageTag).toHaveBeenCalledTimes(1);
+    expect(c.draft()).toEqual({ mode: 'edit', tagId: 'other' });
   });
 });

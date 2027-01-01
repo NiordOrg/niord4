@@ -11,8 +11,10 @@ import { NotificationService } from '../../../../../core/notifications/notificat
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { provideTestSessionZone } from '../../../../../shared/testing/zone-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import type { AdminMessageSeries } from '../../../models/admin-message-series.model';
 import { SeriesEditorModel, SeriesPage } from './series-page';
+import { SeriesEditor } from './series-editor';
 
 const LIST_URL = '/rest/message-series/all?messageNumbers=true';
 
@@ -268,5 +270,19 @@ describe('SeriesPage', () => {
       mode: 'add',
       series: { ...NW_YEARLY, seriesId: '' },
     });
+  });
+
+  it('a save of an entry opened before keeps the open one', async () => {
+    const { fixture } = await setup([NW_YEARLY]);
+    expectPageKeepsTheOpenEntry(fixture, SeriesEditor);
+  });
+
+  it('marks a series whose ID holds a character that is not allowed, and no other', async () => {
+    const { fixture } = await setup([NW_YEARLY, { ...FA_CONTINUOUS, seriesId: 'dma fa' }]);
+    const rows = [...(fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr')];
+    expect(rows.map((row) => row.textContent?.includes('admin.series.invalidId'))).toEqual([
+      false,
+      true,
+    ]);
   });
 });

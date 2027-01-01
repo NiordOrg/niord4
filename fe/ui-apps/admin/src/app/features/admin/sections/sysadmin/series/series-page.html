@@ -61,7 +61,15 @@
         <tbody>
           @for (row of pageRows(); track row.series.seriesId) {
             <tr>
-              <td>{{ row.series.seriesId }}</td>
+              <td>
+                {{ row.series.seriesId }}
+                @if (row.idInvalid) {
+                  <span class="mt-0.5 flex gap-1 text-xs text-warning">
+                    <app-icon name="lucideTriangleAlert" class="mt-0.5" />
+                    {{ 'admin.series.invalidId' | transloco }}
+                  </span>
+                }
+              </td>
               <td>{{ row.typeLabel }}</td>
               <td>{{ row.sequenceLabel }}</td>
               <td>{{ row.series.shortFormat }}</td>
@@ -109,7 +117,7 @@
 
   <app-series-editor
     [model]="editorModel()"
-    (saved)="onEditorSaved()"
+    (saved)="onEditorSaved($event)"
     (closed)="onEditorClosed()"
   />
 

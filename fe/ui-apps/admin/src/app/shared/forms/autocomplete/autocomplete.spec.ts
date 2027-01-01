@@ -18,6 +18,7 @@ const B: Item = { id: 2, name: 'Bravo' };
     [value]="value()"
     [suggestions]="suggestions()"
     [itemLabel]="labelOf"
+    [inputId]="inputId()"
     [multiple]="multiple()"
     [fetchError]="fetchError()"
     [leadingIcon]="leadingIcon()"
@@ -37,6 +38,7 @@ const B: Item = { id: 2, name: 'Bravo' };
 class Host {
   readonly value = signal<Item[]>([]);
   readonly suggestions = signal<Item[]>([]);
+  readonly inputId = signal('');
   readonly multiple = signal(true);
   readonly fetchError = signal(false);
   readonly leadingIcon = signal<string | undefined>(undefined);
@@ -76,6 +78,14 @@ describe('Autocomplete (app-autocomplete primitive)', () => {
   it('does not portal a panel until opened', () => {
     setup();
     expect(q('.ac-panel')).toBeNull();
+  });
+
+  it('has the id it is given, and none without one', async () => {
+    const fixture = setup();
+    expect(input(fixture.nativeElement).getAttribute('id')).toBeNull();
+    fixture.componentInstance.inputId.set('letter');
+    await fixture.whenStable();
+    expect(input(fixture.nativeElement).getAttribute('id')).toBe('letter');
   });
 
   it('renders a removable chip per value item and hides the placeholder', async () => {

@@ -331,11 +331,12 @@ class FiringScheduleRestServiceITTest extends ITTest {
     }
 
     /** Creates an inactive schedule for niord-fa, which its editors need to read and save its periods */
-    private void createFaSchedule() {
+    private int createFaSchedule() {
         int id = given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(scheduleBody(null, 30))
                 .when().post("/rest/firing-schedules/firing-schedule/")
                 .then().statusCode(200).extract().path("id");
         createdScheduleIds.add(id);
+        return id;
     }
 
     /**
@@ -844,6 +845,50 @@ class FiringScheduleRestServiceITTest extends ITTest {
 
         given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").when().get("/rest/firing-schedules/all").then().statusCode(200)
                 .body("findAll { it.domain.domainId == '" + SEED_FA_DOMAIN_ID + "' }.size()", is(1));
+    }
+
+    @Test
+    void movingAFiringScheduleOntoADomainThatHasOneAnswers409AndMovesNothing() {
+        createFaSchedule();
+        Map<String, Object> other = scheduleBody(null, 7);
+        other.put("domain", Map.of("domainId", NO_SCHEDULE_DOMAIN_ID));
+        int id = given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(other)
+                .when().post("/rest/firing-schedules/firing-schedule/")
+                .then().statusCode(200).extract().path("id");
+        createdScheduleIds.add(id);
+
+        given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(scheduleBody(id, 9))
+                .when().put("/rest/firing-schedules/firing-schedule/" + id)
+                .then().statusCode(409)
+                .body("detail", containsString("The domain " + SEED_FA_DOMAIN_ID + " already has a firing schedule"));
+
+        given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").when().get("/rest/firing-schedules/all").then().statusCode(200)
+                .body("find { it.id == " + id + " }.domain.domainId", is(NO_SCHEDULE_DOMAIN_ID))
+                .body("find { it.id == " + id + " }.scheduleDays", is(7))
+                .body("findAll { it.domain.domainId == '" + SEED_FA_DOMAIN_ID + "' }.size()", is(1));
+
+        // Saved on the domain it has, it is not refused for being there itself
+        other.put("id", id);
+        other.put("scheduleDays", 9);
+        given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(other)
+                .when().put("/rest/firing-schedules/firing-schedule/" + id)
+                .then().statusCode(200).body("scheduleDays", is(9));
+    }
+
+    @Test
+    void aFiringScheduleIsMovedToAFreeDomainAndBack() {
+        // Both ways, so that one of them writes the domain it moves to before the one it leaves
+        int id = createFaSchedule();
+        for (String domainId : List.of(NO_SCHEDULE_DOMAIN_ID, SEED_FA_DOMAIN_ID)) {
+            Map<String, Object> body = scheduleBody(id, 7);
+            body.put("domain", Map.of("domainId", domainId));
+            given().auth().oauth2(accessToken()).contentType(ContentType.JSON).body(body)
+                    .when().put("/rest/firing-schedules/firing-schedule/" + id)
+                    .then().statusCode(200).body("domain.domainId", is(domainId));
+
+            given().auth().oauth2(accessToken("user")).header("NiordDomain", "niord-nw").when().get("/rest/firing-schedules/all").then().statusCode(200)
+                    .body("findAll { it.id == " + id + " }.domain.domainId", is(List.of(domainId)));
+        }
     }
 
     // ------------------------------------------------------------------------------------------- //

@@ -140,13 +140,44 @@ class AbstractBatchableRestServiceTest {
         verifyNoInteractions(batchService);
     }
 
-    /** The JSON check accepts any whole JSON value, nested or a lone scalar, and starts the job */
+    /** A list of objects, whatever they hold, and an empty list start the job */
     @Test
-    void aJsonFileOfAnyWholeValueIsAccepted() throws Exception {
-        for (String content : new String[] { "[]", "{\"a\": [1, {\"b\": [true, null, \"x\"]}]}", "42", "\"text\"" }) {
+    void aJsonFileThatHoldsAListOfObjectsIsAccepted() throws Exception {
+        for (String content : new String[] { "[]", "[{}]", "[{\"a\": [1, {\"b\": [true, null, \"x\"]}]}, {\"c\": 1}]" }) {
             String answer = upload.upload(jsonUpload(content));
             assertTrue(answer.contains("Started batch job 'chart-import' with file charts.json"), content);
         }
+    }
+
+    /** Whole JSON of another shape than a list of objects is refused with a sentence of its own, and no job starts */
+    @Test
+    void aJsonFileThatHoldsNoListOfObjectsIsRefused() {
+        for (String content : new String[] { "{\"a\": [{\"b\": 1}]}", "42", "\"text\"", "null", "[1]", "[{}, \"x\"]",
+                "[null]", "[[{}]]" }) {
+            NiordWebException e = assertThrows(NiordWebException.class, () -> upload.upload(jsonUpload(content)),
+                    content);
+
+            assertEquals(400, e.getStatusCode().value(), content);
+            assertEquals("The file charts.json does not hold a list of entries, as an exported file does, so nothing is"
+                    + " imported", e.getReason(), content);
+        }
+        verifyNoInteractions(batchService);
+    }
+
+    /** A file of another name is refused, whatever it holds, and no job starts */
+    @Test
+    void aFileThatIsNoJsonFileByItsNameIsRefused() {
+        for (String name : new String[] { "charts.zip", "charts.txt", "charts", "charts.json.bak" }) {
+            MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
+            request.addFile(new MockMultipartFile("file", name, "application/json",
+                    "[]".getBytes(StandardCharsets.UTF_8)));
+
+            NiordWebException e = assertThrows(NiordWebException.class, () -> upload.upload(request), name);
+
+            assertEquals(400, e.getStatusCode().value(), name);
+            assertEquals("The file " + name + " is not a .json file, so nothing is imported", e.getReason());
+        }
+        verifyNoInteractions(batchService);
     }
 
     /**
@@ -196,18 +227,18 @@ class AbstractBatchableRestServiceTest {
     }
 
     /**
-     * A file that is one string is checked as it streams by, not held: the upload of one of 20 million characters
+     * A long string in a file is checked as it streams by, not held: the upload of one of 20 million characters
      * allocates less on its thread than a quarter of the file's size (holding the string as text takes twice the
      * size), and its job starts
      */
     @Test
-    void aJsonFileThatIsOneStringIsCheckedWithoutHoldingIt() throws Exception {
+    void aLongStringInAJsonFileIsCheckedWithoutHoldingIt() throws Exception {
         ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
         assumeTrue(threads.isThreadAllocatedMemorySupported() && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM does not count a thread's allocations");
-        upload.upload(oneStringUpload(1_000));   // the classes and the mapper's set-up are not counted below
+        upload.upload(longStringUpload(1_000));   // the classes and the mapper's set-up are not counted below
         long length = 20_000_000;
-        MockMultipartHttpServletRequest request = oneStringUpload(length);
+        MockMultipartHttpServletRequest request = longStringUpload(length);
 
         long before = threads.getCurrentThreadAllocatedBytes();
         String answer = upload.upload(request);
@@ -217,33 +248,38 @@ class AbstractBatchableRestServiceTest {
         assertTrue(allocated < length / 4, "the check allocated " + allocated + " bytes for a file of " + length);
     }
 
-    private static MockMultipartHttpServletRequest oneStringUpload(long length) {
+    private static MockMultipartHttpServletRequest longStringUpload(long length) {
         MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
-        request.addFile(new StreamPart("long.json", () -> oneString(length)));
+        request.addFile(new StreamPart("long.json", () -> longString(length)));
         return request;
     }
 
-    /** A stream of one JSON string of the given number of characters, made as it is read */
-    private static InputStream oneString(long length) {
+    /** A stream of a list of one entry, whose value is a string of the given number of characters, made as it is read */
+    private static InputStream longString(long length) {
+        byte[] start = "[{\"a\": \"".getBytes(StandardCharsets.UTF_8);
+        byte[] end = "\"}]".getBytes(StandardCharsets.UTF_8);
         return new InputStream() {
-            private final long end = length + 2;
+            private final long total = start.length + length + end.length;
             private long position;
 
             @Override
             public int read() {
-                if (position >= end) {
+                if (position >= total) {
                     return -1;
                 }
                 long at = position++;
-                return at == 0 || at == end - 1 ? '"' : 'a';
+                if (at < start.length) {
+                    return start[(int) at];
+                }
+                return at < start.length + length ? 'a' : end[(int) (at - start.length - length)];
             }
 
             @Override
             public int read(byte[] buffer, int offset, int count) {
-                if (position >= end) {
+                if (position >= total) {
                     return -1;
                 }
-                int n = (int) Math.min(count, end - position);
+                int n = (int) Math.min(count, total - position);
                 for (int i = 0; i < n; i++) {
                     buffer[offset + i] = (byte) read();
                 }
@@ -363,14 +399,24 @@ class AbstractBatchableRestServiceTest {
 
     /**
      * No upload is held in memory: each reading of a file opens a stream of its own from the uploaded part and closes
-     * it, and the job is given the part's own stream, unread. A ".json" file is read three times (the JSON check, the
-     * endpoint's check, the job start), any other file twice; a part read whole (getBytes, getResource, transferTo)
+     * it, and the job is given the part's own stream, unread. A JSON list is read three times (the JSON check, the
+     * endpoint's check, the job start), the file of an endpoint that takes another kind twice; a part read whole (getBytes, getResource, transferTo)
      * fails the test.
      */
     @Test
     void eachReadingOpensAStreamOfItsOwnFromThePartAndNothingHoldsTheUploadInMemory() throws Exception {
+        readsThroughStreamsOfItsOwn(true, new CountingPart("charts.json", "[{\"a\": 1}, {\"b\": \"text\"}]"));
+        readsThroughStreamsOfItsOwn(false, new CountingPart("charts.zip", "not read as JSON"));
+    }
+
+    private static void readsThroughStreamsOfItsOwn(boolean jsonLists, CountingPart part) throws Exception {
         List<InputStream> checked = new ArrayList<>();
         Upload reading = new Upload() {
+            @Override
+            protected boolean takesJsonLists() {
+                return jsonLists;
+            }
+
             @Override
             protected void checkBatchJob(String batchJobName, String fileName, InputStream inputStream,
                                          Map<String, Object> params) throws Exception {
@@ -380,32 +426,25 @@ class AbstractBatchableRestServiceTest {
                 }
             }
         };
+        BatchService batchService = mock(BatchService.class);
         reading.batchService = batchService;
-        CountingPart json = new CountingPart("charts.json", "[{\"a\": 1}, \"text\"]");
-        CountingPart archive = new CountingPart("charts.zip", "not read as JSON");
         MockMultipartHttpServletRequest request = new MockMultipartHttpServletRequest();
-        request.addFile(json);
-        request.addFile(archive);
+        request.addFile(part);
 
         String answer = reading.upload(request);
 
-        assertTrue(answer.contains("with file charts.json") && answer.contains("with file charts.zip"), answer);
-        assertEquals(3, json.opened.size(), "the JSON check, the endpoint's check and the job start");
-        assertEquals(2, archive.opened.size(), "the endpoint's check and the job start");
-        for (CountingPart part : List.of(json, archive)) {
-            for (CountingStream stream : part.opened) {
-                assertTrue(stream.closed, "every stream opened from " + part.name + " is closed");
-            }
+        assertTrue(answer.contains("with file " + part.name), answer);
+        int check = jsonLists ? 1 : 0;
+        assertEquals(check + 2, part.opened.size(), "the JSON check of a list, the endpoint's check and the job start");
+        for (CountingStream stream : part.opened) {
+            assertTrue(stream.closed, "every stream opened from " + part.name + " is closed");
         }
-        assertTrue(holds(checked, json.opened.get(1)) && holds(checked, archive.opened.get(0)),
-                "the endpoint's check reads a stream opened from the part");
+        assertTrue(holds(checked, part.opened.get(check)), "the endpoint's check reads a stream opened from the part");
         org.mockito.ArgumentCaptor<InputStream> started = org.mockito.ArgumentCaptor.forClass(InputStream.class);
-        verify(batchService, org.mockito.Mockito.times(2))
-                .startBatchJobWithDataFile(eq("chart-import"), started.capture(), anyString(), any());
-        assertTrue(holds(started.getAllValues(), json.opened.get(2)) && holds(started.getAllValues(), archive.opened.get(1)),
-                "the job is given the part's own stream");
-        assertEquals(0, json.opened.get(2).position(), "nothing of the job's stream is read before the job has it");
-        assertEquals(0, archive.opened.get(1).position(), "nothing of the job's stream is read before the job has it");
+        verify(batchService).startBatchJobWithDataFile(eq("chart-import"), started.capture(), eq(part.name), any());
+        assertTrue(holds(started.getAllValues(), part.opened.get(check + 1)), "the job is given the part's own stream");
+        assertEquals(0, part.opened.get(check + 1).position(),
+                "nothing of the job's stream is read before the job has it");
     }
 
     /** Whether the list holds this very stream (not an equal copy) */
@@ -509,7 +548,7 @@ class AbstractBatchableRestServiceTest {
     void anUploadThereIsNoRoomForIsRefusedAndStartsNoJob() throws Exception {
         MockMultipartHttpServletRequest request = request(Map.of());
         request.addFile(new MockMultipartFile("file", "more.json", "application/json",
-                "[1]".getBytes(StandardCharsets.UTF_8)));
+                "[ ]".getBytes(StandardCharsets.UTF_8)));
         doThrow(new NiordWebException("no room", 413)).when(batchService).checkRoomForUpload(5);
 
         NiordWebException e = assertThrows(NiordWebException.class, () -> upload.upload(request));

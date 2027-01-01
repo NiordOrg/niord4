@@ -77,6 +77,9 @@ public class IssueReportParamInjectionITTest extends ITTest {
     @Autowired
     IssueEditService editService;
 
+    @Autowired
+    IssueShape shape;
+
     @PersistenceContext
     EntityManager em;
 
@@ -260,6 +263,43 @@ public class IssueReportParamInjectionITTest extends ITTest {
             assertEquals(expected.getValue(), paramsFromPublishing(three).get("weeks"),
                     "an issue of a series named by " + expected.getKey() + " is headed by other weeks than its name");
         }
+    }
+
+    /**
+     * A preview is headed as the document a release at the same instant would be. The issue is planned to close in
+     * the first week of 2027 and is previewed and released in week 36 of 2026: every number, and the name on the
+     * front page, is that of week 36. FAILS where the preview is headed by the planned cut-off, week 1 of 2027.
+     */
+    @Test
+    @Transactional
+    public void apreviewIsHeadedAsTheReleaseAtTheSameInstantIs() {
+        PublicationSeries s = series();
+        // Numbered by the week it closes in alone: a weekly series would name the whole span, 36 to 1
+        s.setCadence(SeriesCadence.MONTHLY);
+        s.getDescs().get(0).setNameSuggestionPattern("Uge ${week}, ${year}");
+        PublicationIssue i = issue(s);
+        i.setIntervalTo(new Date(CUTOFF + 18 * WEEK));
+        i.setIntervalToSource(IntervalBoundSource.NOMINAL);
+        shape.renumber(i, s);
+        em.flush();
+        assertEquals(2027, i.getYear(), "the fixture's planned cut-off is not in another year");
+        assertEquals(1, i.getWeek(), "the fixture's planned cut-off is not in another week");
+        String plannedName = i.getDescs().get(0).getName();
+
+        StubIssueRenderService.reset();
+        publishService.preview(i.getId(), new Date(CUTOFF));
+        IssueRenderService.RenderRequest preview = StubIssueRenderService.lastRequest();
+
+        assertEquals("36", preview.reportParams().get("week"), "the preview is headed by the planned week");
+        assertEquals("2026", preview.reportParams().get("year"), "the preview is headed by the planned year");
+        assertEquals(2027, i.getYear(), "a preview renumbered the issue");
+        assertEquals(1, i.getWeek(), "a preview renumbered the issue");
+        assertEquals(plannedName, i.getDescs().get(0).getName(), "a preview renamed the issue");
+
+        Map<String, Object> released = paramsFromPublishing(i);
+        assertEquals(released, preview.reportParams(), "the preview and the release are headed differently");
+        assertEquals("Uge 36, 2026", preview.searchCriteriaCaption(), "the front page of the preview has the planned name");
+        assertEquals(StubIssueRenderService.lastRequest().searchCriteriaCaption(), preview.searchCriteriaCaption());
     }
 
     /**

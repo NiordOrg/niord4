@@ -9,6 +9,7 @@ import { LanguageService } from '../../../../../core/main-shell/services/languag
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import type { AdminMessageSeries } from '../../../models/admin-message-series.model';
 import { SeriesEditor } from './series-editor';
 import type { SeriesEditorModel } from './series-page';
@@ -364,5 +365,74 @@ describe('SeriesEditor', () => {
     httpTesting.expectOne(`/rest/message-series/series/dma-nw/number/${year}`).flush(43);
     expect(editor.displayNextNumber()).toBe(43);
     expect(host.model()).toBeDefined(); // the drawer stayed open
+  });
+
+  it('the next number of the series before, answered late, is not shown for the open one', () => {
+    const { fixture, host, httpTesting } = setup();
+    const url = (id: string) =>
+      `/rest/message-series/series/${id}/number/${new Date().getFullYear()}`;
+    const editor = open(fixture, host, { mode: 'edit', series: NW_YEARLY });
+    editor.onNextNumberUpdated();
+    const late = httpTesting.expectOne(url('dma-nw'));
+    host.model.set(undefined);
+    fixture.detectChanges();
+    open(fixture, host, {
+      mode: 'edit',
+      series: { ...NW_YEARLY, seriesId: 'dma-fa', nextMessageNumber: 7 },
+    });
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush(43);
+    expect(editor.displayNextNumber()).toBe(7);
+
+    editor.onNextNumberUpdated();
+    httpTesting.expectOne(url('dma-fa')).flush(8);
+    expect(editor.displayNextNumber()).toBe(8);
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { mode: 'edit', series: NW_YEARLY },
+      NW_YEARLY.seriesId,
+    );
+  });
+
+  it('a new series takes only the characters an ID may hold, and the field says which', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor = open(fixture, host, { mode: 'add', series: NEW_SERIES });
+    expect(document.body.textContent).toContain('admin.series.hint.seriesId');
+
+    for (const seriesId of ['dma nw', 'dma/nw', 'dma-æ', 'dma%', ' dma']) {
+      editor.form.seriesId().value.set(seriesId);
+      fixture.detectChanges();
+      expect(editor.saveDisabled(), seriesId).toBe(true);
+      expect(document.body.textContent, seriesId).toContain('admin.series.error.seriesId');
+    }
+    editor.save();
+    httpTesting.expectNone(() => true);
+
+    editor.form.seriesId().value.set('DMA_nw.2-x');
+    fixture.detectChanges();
+    expect(editor.saveDisabled()).toBe(false);
+    expect(document.body.textContent).not.toContain('admin.series.error.seriesId');
+  });
+
+  it('a series whose ID breaks the rule can still be saved, and the drawer says what to do', () => {
+    const { fixture, host, httpTesting } = setup();
+    const series = { ...NW_YEARLY, seriesId: 'dma nw' };
+    const editor = open(fixture, host, { mode: 'edit', series });
+    expect(document.body.textContent).toContain('admin.series.invalidId');
+
+    editor.form.shortFormat().value.set('changed');
+    expect(editor.saveDisabled()).toBe(false);
+    editor.save();
+    httpTesting.expectOne((request) => request.method === 'PUT').flush(series);
   });
 });

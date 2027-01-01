@@ -43,6 +43,7 @@ import org.niord.core.changes.ChangeAction;
 import org.niord.core.changes.ChangeKind;
 import org.niord.core.changes.ChangeRecordService;
 import org.niord.core.domain.Domain;
+import org.niord.core.keycloak.KeycloakAdminException.Refusal;
 import org.niord.core.settings.Setting.Type;
 import org.niord.core.settings.annotation.Setting;
 import org.niord.core.user.Roles;
@@ -54,6 +55,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -83,6 +85,9 @@ public class KeycloakIntegrationService {
 
     /** The Spring property naming the token issuer: {@code <Keycloak URL>/realms/<realm>} */
     public static final String ISSUER_URI_PROPERTY = "spring.security.oauth2.resourceserver.jwt.issuer-uri";
+
+    /** Keycloak's required action that asks the user for a new password at the next sign-in */
+    private static final String UPDATE_PASSWORD = "UPDATE_PASSWORD";
 
     @Inject
     CurrentUserContext currentUserContext;
@@ -224,12 +229,38 @@ public class KeycloakIntegrationService {
      */
     private <R> R adminCall(AdminOp<R> op) throws Exception {
         try (Keycloak keycloak = keycloakAdmin()) {
-            return op.apply(keycloak.realm(realm()));
-        } catch (WebApplicationException e) {
-            int status = e.getResponse() != null ? e.getResponse().getStatus() : -1;
-            throw new KeycloakAdminException("Unable to execute Keycloak admin request, status = " + status,
-                    status, e);
+            try {
+                return op.apply(keycloak.realm(realm()));
+            } catch (WebApplicationException e) {
+                // Inside the client's block: the body of the answer cannot be read once the client is closed
+                int status = e.getResponse() != null ? e.getResponse().getStatus() : -1;
+                throw new KeycloakAdminException("Unable to execute Keycloak admin request, status = " + status,
+                        status, e, refusals(e.getResponse()));
+            }
         }
+    }
+
+    /**
+     * Reads what Keycloak has against a request from the body of its answer: one {@code errorMessage}, with the
+     * {@code field} it is about when there is one, or several of them in {@code errors}; and for a password the
+     * realm's password policy refuses, an {@code error_description}. Anything else gives no reason.
+     */
+    private static List<Refusal> refusals(Response response) {
+        List<Refusal> refusals = new ArrayList<>();
+        try {
+            JsonNode body = JsonMapper.shared().readTree(response.readEntity(String.class));
+            for (JsonNode error : body.path("errors").isArray() ? body.path("errors") : List.of(body)) {
+                String reason = StringUtils.firstNonBlank(error.path("errorMessage").asString(""),
+                        error.path("error_description").asString(""));
+                String field = StringUtils.trimToNull(error.path("field").asString(""));
+                if (reason != null || field != null) {
+                    refusals.add(new Refusal(field, reason));
+                }
+            }
+        } catch (RuntimeException e) {
+            // No body, or not JSON: the status alone says what happened
+        }
+        return refusals;
     }
 
     /** An admin operation performed against the {@link RealmResource} of the Niord realm. */
@@ -355,6 +386,8 @@ public class KeycloakIntegrationService {
      * Adds the user to Keycloak. The password is set on the account Keycloak answers it created; a Keycloak id in the
      * template is ignored.
      * @param user the template user to add
+     * @throws KeycloakAdminException when Keycloak does not create the account
+     * @throws KeycloakPasswordException when the account is created, but its password is not set
      */
     public void addKeycloakUser(UserVo user) throws Exception {
 
@@ -376,8 +409,8 @@ public class KeycloakIntegrationService {
                 // creation (e.g. 409 duplicate username/email, 400 validation) must be detected and
                 // propagated here — otherwise the caller would sync a user Keycloak never created.
                 if (response.getStatus() < 200 || response.getStatus() > 299) {
-                    throw new Exception("Unable to create Keycloak user " + user.getUsername()
-                            + ", status = " + response.getStatus());
+                    throw new KeycloakAdminException("Unable to create Keycloak user " + user.getUsername()
+                            + ", status = " + response.getStatus(), response.getStatus(), null, refusals(response));
                 }
                 // The Location header carries the new account's id, which only the password step needs
                 if (!withPassword) {
@@ -392,17 +425,20 @@ public class KeycloakIntegrationService {
         changeRecordService.recordMade(ChangeKind.USER, user.getUsername(), ChangeAction.CREATED, null);
 
         if (withPassword) {
-            resetKeycloakPassword(createdId, user.getUsername(), user.getKeycloakPassword());
+            resetKeycloakPassword(createdId, user, asksForNewPassword(user.getKeycloakActions()));
         }
     }
 
     /**
-     * Updates the user in Keycloak and the local Niord DB
+     * Updates the user in Keycloak and the local Niord DB. A template without actions keeps the ones the account has
+     * pending; so a new password for a user who is still to choose their own is temporary, as the first one was.
      * @param user the template user to update
+     * @throws KeycloakAdminException when Keycloak does not change the account
+     * @throws KeycloakPasswordException when the account is changed, but its password is not set
      */
     public void updateKeycloakUser(UserVo user) throws Exception {
 
-        List<String> changedFields = adminCall(realm -> {
+        AccountUpdate update = adminCall(realm -> {
             UserResource userResource = realm.users().get(user.getKeycloakId());
 
             // Look up the original user
@@ -420,16 +456,25 @@ public class KeycloakIntegrationService {
             }
 
             userResource.update(origUser);
-            return changed;
+            return new AccountUpdate(changed, asksForNewPassword(origUser.getRequiredActions()));
         });
-        if (!changedFields.isEmpty()) {
+        if (!update.changedFields().isEmpty()) {
             changeRecordService.recordMade(ChangeKind.USER, user.getUsername(), ChangeAction.UPDATED,
-                    Map.of("changed", changedFields));
+                    Map.of("changed", update.changedFields()));
         }
 
         if (StringUtils.isNotBlank(user.getKeycloakPassword())) {
-            resetKeycloakPassword(user.getKeycloakId(), user.getUsername(), user.getKeycloakPassword());
+            resetKeycloakPassword(user.getKeycloakId(), user, update.asksForNewPassword());
         }
+    }
+
+    /** What an update changed on the account, and whether the account is left with a pending password change **/
+    private record AccountUpdate(List<String> changedFields, boolean asksForNewPassword) {
+    }
+
+    /** Whether the actions, which may be null, ask the user to choose a new password at the next sign-in **/
+    private static boolean asksForNewPassword(List<String> actions) {
+        return actions != null && actions.contains(UPDATE_PASSWORD);
     }
 
     /**
@@ -473,17 +518,25 @@ public class KeycloakIntegrationService {
     /**
      * Sets the password of the account with the given Keycloak id. The log says whose password was set and by whom,
      * never the password.
+     * <p>
+     * The password is temporary when the user is to choose a new one (the required action UPDATE_PASSWORD): Keycloak
+     * takes that action off an account whose password is set as one that is not temporary.
      */
-    private void resetKeycloakPassword(String userId, String username, String password) throws Exception {
-        adminCall(realm -> {
-            CredentialRepresentation credential = new CredentialRepresentation();
-            credential.setType(CredentialRepresentation.PASSWORD);
-            credential.setValue(password);
-            credential.setTemporary(false);
+    private void resetKeycloakPassword(String userId, UserVo user, boolean temporary) throws KeycloakPasswordException {
+        String username = user.getUsername();
+        try {
+            adminCall(realm -> {
+                CredentialRepresentation credential = new CredentialRepresentation();
+                credential.setType(CredentialRepresentation.PASSWORD);
+                credential.setValue(user.getKeycloakPassword());
+                credential.setTemporary(temporary);
 
-            realm.users().get(userId).resetPassword(credential);
-            return null;
-        });
+                realm.users().get(userId).resetPassword(credential);
+                return null;
+            });
+        } catch (Exception e) {
+            throw new KeycloakPasswordException(e);
+        }
         log.info("Password of Keycloak user " + username + " set by "
                 + currentUserContext.getCallerPrincipal().getClaimAsString("preferred_username"));
         changeRecordService.recordMade(ChangeKind.USER, username, ChangeAction.UPDATED, Map.of("password", "set"));

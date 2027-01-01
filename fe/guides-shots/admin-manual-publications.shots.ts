@@ -242,10 +242,7 @@ test.describe('admin-manual', () => {
 
   test('admin-manual/PublicationOpenIssue.png', async ({ page }) => {
     await openInForceIssue(page);
-    // The issue's History card is left out: with one entry it reads "1 entries", a plural the
-    // application's English texts have no singular for. PublicationIssueHistory.png shows it.
-    const history = cardOf(page.getByText('History', { exact: true }).first());
-    await shot(page, { hide: [history] });
+    await shot(page);
   });
 
   test('admin-manual/PublicationIssueLeftOut.png', async ({ page }) => {

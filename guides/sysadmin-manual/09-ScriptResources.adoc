@@ -309,8 +309,8 @@ Each revision shows a version number, when it was made, the user who made it and
 on this page, _Import_ for an import, the bootstrap of a new deployment included. Revisions made before Niord
 recorded the source show none. Two revisions can have the same version number, as the two in the picture do; when
 each was made tells them apart. Tick one revision to see its content, or two to see their differences side by
-side. In the picture, a template that the import of a release changed is compared with its revision from before
-that import.
+side, the older on the left. No more than two can be ticked: untick one to choose another. In the
+picture, a template that the import of a release changed is compared with its revision from before that import.
 
 [#deleting-a-script-resource]
 === Deleting a Script Resource
@@ -339,7 +339,8 @@ The menu of the gear button (_Script resource actions_) has *Export...* and *Imp
 ----
 
 *Import...* opens the _Upload Script Resources File_ dialog. Choose a file in this format, for example a release
-file. Niord first shows what the import would do, and writes nothing until you click *Import ticked*:
+file. A file that is not a `.json` file in this format is refused, and the dialog says what is wrong with it.
+Niord first shows what the import would do, and writes nothing until you click *Import ticked*:
 
 image::ScriptResourceImportPreview.png[Script Resource Import Preview, 600]
 

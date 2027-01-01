@@ -1,4 +1,13 @@
-import { Component, computed, inject, input, output } from '@angular/core';
+import {
+  afterNextRender,
+  type AfterRenderRef,
+  Component,
+  computed,
+  inject,
+  Injector,
+  input,
+  output,
+} from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { combineLatest, map, of, switchMap } from 'rxjs';
@@ -30,7 +39,8 @@ export interface LocalizedValueInput {
  * set (restricted contexts, tests).
  *
  * `disabled` locks the whole group (the autoTitle case); `(inputFocus)` fires
- * with the focused language for the vicinity copy-on-focus hook.
+ * with the focused language for the vicinity copy-on-focus hook. A text the host puts into a blank
+ * field in answer to it is selected, so that typing replaces it.
  */
 @Component({
   selector: 'app-localized-inputs',
@@ -57,7 +67,7 @@ export interface LocalizedValueInput {
             <textarea
               class="w-full pl-9 text-input"
               rows="2"
-              [id]="item.inputId"
+              [attr.id]="item.inputId"
               [value]="valueFor(item.lang)"
               [disabled]="disabled()"
               [placeholder]="placeholderFor(item.lang)"
@@ -65,14 +75,14 @@ export interface LocalizedValueInput {
                 'shared.forms.localizedInputs.inputAria' | transloco: { language: item.label }
               "
               (input)="emit(item.lang, $event)"
-              (focus)="inputFocus.emit(item.lang)"
-              (blur)="inputBlur.emit(item.lang)"
+              (focus)="onFocus(item.lang, $event)"
+              (blur)="onBlur(item.lang)"
             ></textarea>
           } @else {
             <input
               type="text"
               class="w-full pl-9 text-input"
-              [id]="item.inputId"
+              [attr.id]="item.inputId"
               [value]="valueFor(item.lang)"
               [disabled]="disabled()"
               [placeholder]="placeholderFor(item.lang)"
@@ -80,8 +90,8 @@ export interface LocalizedValueInput {
                 'shared.forms.localizedInputs.inputAria' | transloco: { language: item.label }
               "
               (input)="emit(item.lang, $event)"
-              (focus)="inputFocus.emit(item.lang)"
-              (blur)="inputBlur.emit(item.lang)"
+              (focus)="onFocus(item.lang, $event)"
+              (blur)="onBlur(item.lang)"
             />
           }
         </span>
@@ -93,6 +103,10 @@ export interface LocalizedValueInput {
 export class LocalizedInputs {
   private readonly language = inject(LanguageService);
   private readonly transloco = inject(TranslocoService);
+  private readonly injector = inject(Injector);
+
+  /** Waits for the text a host may put into the blank field just entered; dropped by typing. */
+  private pendingSelection: AfterRenderRef | undefined;
 
   /** Model languages to render (one input each). Defaults to the configured list. */
   readonly languages = input<readonly string[] | undefined>(undefined);
@@ -177,7 +191,23 @@ export class LocalizedInputs {
     return this.placeholderKey() ? (this.placeholderMap()[lang] ?? '') : this.placeholder();
   }
 
+  protected onFocus(lang: string, event: Event): void {
+    const field = event.target as HTMLInputElement | HTMLTextAreaElement;
+    const wasBlank = field.value === '';
+    this.inputFocus.emit(lang);
+    if (wasBlank) {
+      this.pendingSelection?.destroy();
+      this.pendingSelection = afterNextRender(() => field.select(), { injector: this.injector });
+    }
+  }
+
+  protected onBlur(lang: string): void {
+    this.pendingSelection?.destroy();
+    this.inputBlur.emit(lang);
+  }
+
   protected emit(lang: string, event: Event): void {
+    this.pendingSelection?.destroy();
     this.valueInput.emit({
       lang,
       value: (event.target as HTMLInputElement | HTMLTextAreaElement).value,

@@ -12,6 +12,7 @@ import { LanguageService } from '../../../../../core/main-shell/services/languag
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
 import type { MessageReport } from '../../../../../shared/models/print/message-report.model';
+import { DiscardConfirmService } from '../../../../../shared/services/discard-confirm.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
 import { provideTestSessionZone, wallClockIn } from '../../../../../shared/testing/zone-testing';
 import type {
@@ -1291,6 +1292,8 @@ describe('PublicationSeriesEditor', () => {
     expect(line).not.toBeNull();
     expect(line?.textContent).toContain('admin.publications.series.nextIssueCreation.MANUAL');
     expect(line?.textContent).toContain('admin.publications.series.hint.nextIssueByHand');
+    // Not "a one-off": a series with no fixed frequency can hold many issues.
+    expect(document.body.textContent).toContain('admin.publications.series.hint.noFixedFrequency');
     // No control at all, not a locked one.
     expect(document.querySelector('#series-next-issue')).toBeNull();
 
@@ -2386,5 +2389,161 @@ describe('PublicationSeriesEditor — a series another domain owns', () => {
 
     expect(editor.writable()).toBe(true);
     expect(editor.otherDomainId()).toBeUndefined();
+  });
+});
+
+describe('PublicationSeriesEditor — an answer about the series open before', () => {
+  afterEach(() => {
+    TestBed.inject(HttpTestingController).verify();
+    document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.replaceChildren());
+  });
+
+  const OTHER: PublicationSeries = { ...WEEKLY, seriesId: 'annual-list', version: 9 };
+
+  function openOther(ctx: ReturnType<typeof setup>): void {
+    ctx.host.model.set(undefined);
+    ctx.fixture.detectChanges();
+    open(ctx.fixture, ctx.host, { mode: 'edit', series: OTHER }, ctx.httpTesting);
+  }
+
+  it('does not show its rules for the open one', () => {
+    const ctx = setup(DOMAINS);
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.validate();
+    const late = ctx.httpTesting.expectOne((r) => r.url.includes('/validate'));
+    openOther(ctx);
+
+    // An ended read is cancelled; one that is still listened to gives its late answer.
+    if (!late.cancelled) late.flush([{ rule: 'S-19', field: 'categoryId', message: 'x' }]);
+    expect(editor.validation()).toBeUndefined();
+  });
+
+  it('does not send its series, read again after a refused save, as the open one', () => {
+    const ctx = setup(DOMAINS);
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    ctx.httpTesting
+      .expectOne((r) => r.method === 'PUT')
+      .flush({ code: 'STALE_VERSION' }, { status: 409, statusText: 'Conflict' });
+    const late = ctx.httpTesting.expectOne('/rest/publication-series/editable-series/weekly-ntm');
+    openOther(ctx);
+
+    if (!late.cancelled) late.flush({ ...WEEKLY, importSource: 'legacy-import', version: 5 });
+    editor.setDescField('en', 'name', 'Annual list');
+    editor.save();
+    const put = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    expect(put.request.url).toBe('/rest/publication-series/series/annual-list');
+    expect((put.request.body as PublicationSeries).version).toBe(9);
+    expect((put.request.body as PublicationSeries).importSource).not.toBe('legacy-import');
+    put.flush(OTHER);
+  });
+
+  it('a late refusal of its save neither checks the open one nor ends its save', () => {
+    const ctx = setup(DOMAINS);
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    const late = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    openOther(ctx);
+    editor.setDescField('en', 'name', 'Annual list');
+
+    late.flush({ code: 'OTHER' }, { status: 400, statusText: 'Bad Request' });
+    ctx.httpTesting.expectNone((r) => r.url.includes('/validate'));
+    expect(TestBed.inject(NotificationService).error).toHaveBeenCalledExactlyOnceWith(
+      'admin.shell.aboutEntry',
+      { entry: 'Weekly notices to mariners', notice: 'admin.publications.series.toast.saveError' },
+    );
+  });
+
+  it('closed while its save runs, says that the save runs', () => {
+    const ctx = setup(DOMAINS);
+    const ask = vi
+      .spyOn(TestBed.inject(DiscardConfirmService), 'confirmDiscard')
+      .mockReturnValue(Promise.resolve(false));
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    ctx.fixture.detectChanges();
+    pane()!.querySelector<HTMLButtonElement>('header button')!.click();
+    expect(ask).toHaveBeenCalledExactlyOnceWith('shared.discard.saving');
+    ctx.httpTesting.expectOne((r) => r.method === 'PUT').flush(WEEKLY);
+  });
+
+  it('its save, answered late, names the series it was opened on', () => {
+    const ctx = setup(DOMAINS);
+    const component = ctx.fixture.debugElement.children[0]
+      .componentInstance as PublicationSeriesEditor;
+    const told: unknown[] = [];
+    component.saved.subscribe((event) => told.push(event));
+    const opened: SeriesEditorModel = { mode: 'edit', series: WEEKLY };
+    const editor = open(ctx.fixture, ctx.host, opened, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    const late = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    openOther(ctx);
+
+    late.flush(WEEKLY);
+    expect(told).toEqual([{ opened, series: WEEKLY }]);
+    expect((told[0] as { opened: unknown }).opened).toBe(opened);
+  });
+
+  /** What the host reads again hangs on `saved`, and an editor the host has destroyed tells nobody. */
+  it('its save under way holds back the word that the drawer is gone', () => {
+    const ctx = setup(DOMAINS);
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    const late = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    const drawerPane = pane()!;
+    ctx.host.model.set(undefined);
+    ctx.fixture.detectChanges();
+    endSlideOut(drawerPane);
+    expect(ctx.host.hiddenCount).toBe(0);
+
+    late.flush(WEEKLY);
+    expect(ctx.host.savedCount).toBe(1);
+    expect(ctx.host.hiddenCount).toBe(1);
+  });
+
+  it('its save, refused after the drawer has gone, lets the drawer go too', () => {
+    const ctx = setup(DOMAINS);
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    const late = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    const drawerPane = pane()!;
+    ctx.host.model.set(undefined);
+    ctx.fixture.detectChanges();
+    endSlideOut(drawerPane);
+
+    late.flush({ code: 'OTHER' }, { status: 400, statusText: 'Bad Request' });
+    expect(ctx.host.hiddenCount).toBe(1);
+  });
+
+  /** The same series, opened again before its save was answered, was opened on the old values. */
+  it('its save, answered late, brings the same series up to date when it is open again', () => {
+    const ctx = setup(DOMAINS);
+    const editor = open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+    editor.setDescField('en', 'name', 'Weekly notices to mariners');
+    editor.save();
+    const late = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    ctx.host.model.set(undefined);
+    ctx.fixture.detectChanges();
+    open(ctx.fixture, ctx.host, { mode: 'edit', series: WEEKLY }, ctx.httpTesting);
+
+    late.flush({
+      ...WEEKLY,
+      version: 77,
+      descs: [{ lang: 'en', name: 'Weekly notices to mariners' }],
+    });
+    expect(editor.descs()['en'].name).toBe('Weekly notices to mariners');
+    expect(editor.changed()).toBe(false);
+
+    editor.setDescField('en', 'name', 'Weekly notices');
+    editor.save();
+    const put = ctx.httpTesting.expectOne((r) => r.method === 'PUT');
+    expect((put.request.body as PublicationSeries).version).toBe(77);
+    put.flush(WEEKLY);
   });
 });

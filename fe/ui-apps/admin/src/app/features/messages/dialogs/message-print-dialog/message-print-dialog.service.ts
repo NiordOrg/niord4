@@ -8,6 +8,12 @@ import type {
 } from '../../../../shared/models/print/print-settings.model';
 import type { MessageReport } from '../../../../shared/models/print/message-report.model';
 
+/**
+ * The most messages one printed list holds, kept equal to the backend's own maximum
+ * (`MessageReportRestService`), which cuts a longer list without saying so.
+ */
+export const MESSAGE_PRINT_LIMIT = 1000;
+
 export interface PrintRequest {
   readonly settings: PrintSettings;
   readonly reportParams: ReportParams;

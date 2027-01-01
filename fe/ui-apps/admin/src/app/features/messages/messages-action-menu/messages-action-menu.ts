@@ -146,7 +146,11 @@ export class MessagesActionMenu {
     const sel = this.selection.selectedCount();
 
     const items: MenuItem[] = [];
-    items.push(this.actionItem(this.t.print(), 'lucidePrinter', () => this.runPrintList()));
+    // A list without messages would print as an empty page.
+    items.push({
+      ...this.actionItem(this.t.print(), 'lucidePrinter', () => this.runPrintList()),
+      disabled: this.list.foundNothing(),
+    });
     if (hasDomainRole && sel > 0) {
       items.push(
         this.actionItem(this.t.printSelection(), 'lucidePrinter', () => this.runPrintSelection()),

@@ -30,13 +30,14 @@ Resolve every such href and every copied link through `ApiUrlResolver.absoluteAp
 
 ### Headers, roles and diagnosing 401/403
 
-Two interceptors decorate requests whose URL falls inside `apiBaseUrl` or the WMS URL
+Three interceptors decorate requests whose URL falls inside `apiBaseUrl` or the WMS URL
 (`ui-apps/admin/src/app/core/interceptors/`):
 
 | Interceptor              | Adds                      | Notes                                                                                                                                                                                                                                        |
 | ------------------------ | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `authTokenInterceptor`   | `Authorization: Bearer …` | Only when authenticated; refreshes first. A 401 drops the session to guest locally — never a redirect. A background read neither refreshes nor drops the session ([platform.md → Token refresh and 401](platform.md#token-refresh-and-401)). |
 | `niordDomainInterceptor` | `NiordDomain: <domainId>` | Only when a session domain is set.                                                                                                                                                                                                           |
+| `strictQueryInterceptor` | —                         | Adds no header: writes the query values percent-encoded in full. Angular's own codec leaves a bare `;`, which a proxy may read as `&`, and the rest of the value is lost. Build parameters as usual, with no codec of your own.              |
 
 Which URLs count as the backend, and why the match is `urlMatchesPrefix` rather than `startsWith`,
 is in [platform.md](platform.md) → _Interceptor scoping_.
@@ -178,7 +179,9 @@ is the only home for the pattern: `openTicketed(url, role?)` appends `?ticket=`/
 new tab, and `openPublic(url)` is the explicit no-ticket mode for anonymous endpoints (adding a ticket
 there would misrepresent the endpoint's auth contract); the domains export is the one left. The exports
 of areas, charts, sources and categories ask for a `user` ticket, those of dictionaries and parameter
-types for a `sysadmin` one; without the role each answers 403. Both methods live in `ui-apps/admin/src/app/core/auth/services/`.
+types for a `sysadmin` one; without the role each answers 403. The answer of an export names its file in a
+`Content-Disposition: attachment` header (`areas.json`, `contacts.csv`), so the browser saves it; the backend sets it
+with `@ExportFile` on the handler, and a refusal carries none. Both methods live in `ui-apps/admin/src/app/core/auth/services/`.
 
 ---
 
@@ -197,6 +200,9 @@ The workhorse read, and the one that lies most quietly.
 - **The uid is `id`.** `Message.id` is the UUID; `shortId` is the printed number and is absent until a
   message is numbered. There is no separate `uid` field on the public shape. Selection, tagging and
   bulk operations key on `id`.
+- **`kind` is sent to staff only.** `messages/search` and `messages/message/{id}` give each message's
+  `kind` (`WARNING`, `CANCELLATION`) to a caller with the `user` role in the current domain, and leave it
+  out for everybody else. The public API never sends it.
 - Page size is `maxSize`, page index is `page` (zero-based). `MessagesApiService.searchMessages` owns
   `lang`, `page`, `maxSize`, `viewMode` and `includeNoPos` and overwrites any same-named key in the
   caller's filter string. Map view asks for `viewMode=map` and a 1000-row page; other views take 200
@@ -204,9 +210,10 @@ The workhorse read, and the one that lies most quietly.
 - **`maxSize` has a ceiling of 1000** on every search built from request parameters (`messages/search`,
   and the report, mail and export searches before they set their own size): a larger value is cut to
   1000 and a value below 1 is raised to 1, silently. Ask for more than 1000 and you get 1000.
-- **A search that cannot run is an error, never an empty page.** A signed-in caller's free-text
-  `query=` the index cannot parse (an unbalanced quote, say) answers **400**; a search that fails (an
-  unreadable index, a database fault) answers **5xx**. The same holds for the print, the export and the
+- **A search that cannot run is an error, never an empty page.** A free-text `query=` with
+  more words than the index takes in one query (1024) answers **400**; a search that fails (an
+  unreadable index, a database fault) answers **5xx**. Text that is no query, such as one with an unbalanced
+  quote, is not an error: it is matched as plain words (below). The same holds for the print, the export and the
   message mail, which search the same way.
 - **A free-text search right after a backend start can be short, and says so.** The backend builds its
   text index again after each start, which takes minutes on a large database; until it is complete a
@@ -217,7 +224,9 @@ The workhorse read, and the one that lies most quietly.
 - **Callers without an identity get plain-word free text.** For a request with no token and no ticket,
   `query=` is matched as literal words (no wildcards, regular expressions, phrases or `AND`/`OR`/`NOT`)
   and cut to 256 characters, and `username`, `userType` and `comments` are ignored. A ticketed request
-  (a print) keeps all three and the full query syntax, because the ticket names the user.
+  (a print) keeps all three and the query syntax, because the ticket names the user. Text that is no
+  query (`A/1 2026`, an unclosed quote), names a field (`NW:012`) or holds a regular expression (`A/1 B/1`) is
+  matched as literal words for them too, not refused.
 - The URL contract for filters — key order, repeated keys, which slices are emitted when — is owned by
   `messages-filter-params.serializer.ts` alone. See [features/messages.md](features/messages.md).
 
@@ -227,9 +236,9 @@ for a `user` ticket whenever the user holds that role in the session domain, and
 role only for a guest or a signed-in user with no role there. The export always asks for a `user`
 ticket, since it takes that role:
 
-- **Identity:** the request names a user (`userService.currentUser() != null`), through a token or a
-  ticket, with or without roles. It decides the `username`, `userType` and `comments` filters and the
-  plain-word free text above, and the tier a `publication=` filter resolves at.
+- **Identity:** the caller is staff of the domain it names (`userService.isStaffCaller()`): a token with
+  the `user` role there, or a ticket issued to such a user, with or without roles. It decides the
+  `username`, `userType` and `comments` filters and the plain-word free text above, and the tier a `publication=` filter resolves at.
 - **Role:** the caller holds the `user` role in the domain it names
   (`userService.isCallerInRole(USER)`; the `NiordDomain` header adds only the roles the token holds
   there, and a ticket carries only the roles it was asked for with). It decides the status floor
@@ -244,7 +253,7 @@ ticket, since it takes that role:
 **`publication=` refusals.** A publication that cannot be resolved to a message set answers **400 with
 an error code starting `PUBLICATION`**. That refusal is about one filter chip, not about the list:
 reported as a list failure it reads as "search is broken", and swallowed it reads as "this publication
-is empty", which is worse because it looks like an answer. `publicationFilterErrorDetail`
+is empty", which is worse because it looks like an answer. `publicationFilterError`
 (`ui-apps/admin/src/app/features/messages/services/publication-filter-error.ts`) matches the code **prefix** rather
 than an enumeration, so a new refusal code keeps explaining itself.
 
@@ -277,11 +286,14 @@ are not wildcards) and `maxGroupCount` is kept within 1–50.
 - For a series that numbers its messages itself (`YEARLY`, `CONTINUOUS`) `number` and `shortId` in the body are
   ignored. For the others `shortId` is the editor's; giving a message that is public already one that a public
   message of another series has is a `400`.
+- A `PUT` that would take the `shortId`, or the title in every language, from a published message is a `400` with
+  the reason; one that lacks it already is saved.
 
 **Verify and Publish** (`PUT /messages/message/{id}/status`, `PUT /messages/update-statuses`) are refused with a
 `409` whose `refusals` list each message and its reasons, by code: `NO_TITLE`, `MANDATORY_PROMULGATION_OFF` (with
-`types`), `SHORT_ID_TAKEN` (a hand-given ID that a public message of another series has) and `SCHEDULED` (with
-`date`, for a publish only).
+`types`), `SHORT_ID_TAKEN` (a hand-given ID that a public message of another series has), `SHORT_ID_MISSING` (no
+ID, nor a number its short format makes one from, in a `MANUAL` series) and `SCHEDULED` (with `date`, for a publish
+only).
 
 `editorFields` is a server-derived `fieldId → shown` map (from the message's area, category and series
 plus a system setting) and is **consume-only** — never sent back as an authority.
@@ -300,6 +312,10 @@ plus a system setting) and is **consume-only** — never sent back as an authori
 - **Promulgations must round-trip opaquely.** The backend stamps a Jackson `@class` discriminator on
   each promulgation; the request body's list is abstract, so stripping or normalising `@class` makes
   the save 500. Carry them verbatim and discriminate in the UI on `type.serviceId`.
+- A reference's `messageId` is what the message stores: a short id as a rule, and the UID of the cancelled
+  message on a cancellation warning. Beside a UID on a `CANCELLATION` reference every read gives `shortId`,
+  the cancelled message's short id, when that message is public and has one: show `shortId || messageId`, open
+  by `messageId`. It is read-only; a write ignores it.
 - `POST /messages/adjust-editable-message` re-derives computed fields (areas, charts, title, source)
   for an in-flight draft; `?inclPromulgations=true` extends it to promulgation text.
 
@@ -417,11 +433,13 @@ permits (3 by default) while its PDF is made, on either endpoint. When none is f
 **503** at once, a problem+json body with `Retry-After: 10`, before anything is searched or looked up;
 the same request a moment later can succeed. Such a PDF is rendered in full before its first byte is
 sent, and never with map thumbnails. A signed-in or ticketed caller takes no permit, and its PDF is
-streamed as it is rendered. The public site opens both PDFs in a new tab, so its container answers
-that 503 with a page of the site's own (`ui-apps/info/public/pdf-busy.html`), still a 503 with
-`Retry-After: 10`, which says in the language the PDF was asked in (the bundle's `PDF_BUSY`) that
-documents are being prepared for other readers and to try again in a moment. Any other failure of
-the two — a 400, 403, 404 or 500, or a backend that does not answer — gets the site's
+streamed as it is rendered; it may take five minutes in all (`spring.mvc.async.request-timeout`, a
+default of niord-base), and one not begun by then is answered **503**.
+
+The public site opens both PDFs in a new tab, so its container answers the 503 of a busy backend with
+a page of the site's own (`ui-apps/info/public/pdf-busy.html`), still a 503 with `Retry-After: 10`,
+which says in the language the PDF was asked in (the bundle's `PDF_BUSY`) that documents are being
+prepared for other readers and to try again in a moment. Any other failure of the two — a 400, 403, 404 or 500, or a backend that does not answer — gets the site's
 `pdf-failed.html` with the failure's status, which says the document failed to load
 (`DOCUMENT_LOAD_FAILED`). The administration app fetches its prints rather than navigating to them,
 and says in a toast when one fails (`MessagePrintService`).
@@ -463,12 +481,13 @@ The second shape exists because the backend's position templates iterate it as a
 preview. `template-execute-fields.ts` builds it via `serializeReadableCoordinates`; do not hand-roll a
 second builder.
 
-The backend refuses two things in that body. A template parameter string that contains the start of a
+The backend refuses these things in that body. A template parameter string that contains the start of a
 markup tag (`<` followed by a letter, `/`, `!` or `?`) gets a 400, because the templates print
 parameters unescaped into HTML fields; a `<` that starts no tag, as in `< 2 m`, is plain text. An inline
 `category` definition (the category editor's "Test…" preview) runs as sent only for a sysadmin; for
 anyone else it counts only for its `id`, and without an `id` it gets a 403. A category `id` (inline or
-as `categoryId`) that names no stored category gets a 404.
+as `categoryId`) that names no stored category gets a 404, and a template or script path that names no
+script resource gets a 400 whose `detail` names the path.
 
 Language rules for this family: `GET /templates/parameter-types` is fetched **without** `lang` (a LIST
 value's `descs` must stay complete because the chosen value object is echoed back and rendered per
@@ -511,22 +530,33 @@ The publication **picker** reads two catalogues at once: publication issues, and
 by the previous system, which cannot gain a status or a language flag because their payload is a
 published XSD with a fixed field order. Both halves are asked, the answers are merged on the shared id
 with **issues winning a collision**, and **a failing half is not an empty half** — only a failure on
-both is a failure. The page-size parameter is `maxSize` on both halves; `limit` is read by neither, so
-sending it silently leaves the server on its own default however large a page was asked for, and
-nothing says the list was cut — page through instead. Id hydration applies **no status narrowing**:
-a message citing a publication that was later withdrawn must still render what it cited.
+both is a failure. The issue half requires the `user` role, so a guest and a signed-in user without
+that role in the session domain are answered by the other half alone, which is open to all and
+merges the published issues in; its failure is then the search's failure. The page-size parameter is
+`maxSize` on both halves; `limit` is read by neither, so sending it silently leaves the server on
+its own default however large a page was asked for, and nothing says the list was cut — page through
+instead. Id hydration applies **no status narrowing**: a message citing a publication that was later
+withdrawn must still render what it cited.
 See `ui-apps/admin/src/app/features/messages/services/api/publications-api.service.ts`.
 
 **`maxSize` and `limit` are two parameters with two jobs**, and neither substitutes for the other:
 
-| Parameter            | Job                                               | Where                                                                                                                              |
-| -------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `maxSize` (+ `page`) | Paging — a window into a total the answer reports | `messages/search`, both publication picker halves, `publication-issues/series/{id}`                                                |
-| `limit`              | A plain cap on the result, no paging and no total | the catalogue `search` and `search/{ids}` reads (areas, categories, charts, message series, tags) and `publication-categories/all` |
+| Parameter            | Job                                               | Where                                                                                                                                                |
+| -------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `maxSize` (+ `page`) | Paging — a window into a total the answer reports | `messages/search`, both publication picker halves, `publication-issues/series/{id}`                                                                  |
+| `limit`              | A plain cap on the result, no paging and no total | the catalogue `search` and `search/{ids}` reads (areas, categories, charts, message series, tags), `sources/search` and `publication-categories/all` |
 
-The backend defaults `limit` to 1000 on the by-ids reads, so a caller that hydrates more ids than that
-must pass its own. The catalogue type-aheads pass small caps on purpose (`areas/search` and
-`categories/search` default to 10). Do not "fix" a caller by swapping one parameter for the other.
+The backend defaults `limit` to 1000 on the by-ids reads of areas, categories and charts, and to 100 on that
+of message series, so a caller that hydrates more ids than that must pass its own. **For areas, categories,
+charts, message series and sources 1000 is also the most a `search` or `search/{ids}` read answers**: a larger
+`limit` is cut to 1000, silently, so a caller with more ids asks in parts. The one exception is
+`sources/search/{ids}`, which reads no `limit` and answers every id. The reads that give the whole catalogue have
+no such ceiling: `areas/area-roots`, `areas/all`, `categories/category-roots`, `categories/all`,
+`categories/export`, `message-series/all`, and `charts/all` and `sources/all`, which default to 1000 and take a
+larger `limit` (`areas/area-roots` and `categories/category-roots` with a `domain` are narrowed to what the
+search finds for that domain; without one they are whole). The catalogue type-aheads pass small caps on purpose
+(`areas/search` and `categories/search` default to 10). Do not "fix" a caller by swapping one parameter for the
+other.
 
 ---
 
@@ -555,28 +585,35 @@ needs a fresh fetch, not a re-render.
 `GET /message-reports/report.pdf` (list and selection) and `GET /message-reports/message/{id}.pdf`
 (single). Parameters: `report`, `pageSize`, `pageOrientation`, `mapThumbnails`, `lang`, `ticket`, and
 each report parameter under a **`param:` prefix**. Selection printing creates a server-side temporary
-tag from the selected ids and passes `tag=`; the filter query string is appended to the list and
-selection URLs (never to the single-message one, whose id is in the path) and the backend prefers the
-tag when present. See `ui-apps/admin/src/app/features/messages/services/message-print.service.ts`.
+tag from the selected ids and passes `tag=`. The backend applies the other filters **beside** the tag, so
+the selection's URL carries only the `sortBy` and `sortOrder` of the filter, and both values of `kind`,
+which would otherwise default to `WARNING` and leave the cancellation warnings out; the whole filter query string
+goes with the list alone. See `ui-apps/admin/src/app/features/messages/services/message-print.service.ts`.
 
 ### Export and mail
 
-`GET /message-io/export.zip?lang=&ticket=` plus either `tag=<tempTagId>` (selection) or the filter
-query string (current search). The ZIP is an attachment, so the export navigates the current tab
+`GET /message-io/export.zip?lang=&ticket=` plus either `tag=<tempTagId>&kind=WARNING&kind=CANCELLATION`
+(selection) or the filter query string (current search). As for the print, a selection names both values
+of `kind`: without one the backend searches for `WARNING` alone, beside a tag too, and leaves the
+cancellation warnings out. The ZIP is an attachment, so the export navigates the current tab
 rather than opening one. It takes the `user` role: a ticket without it, and a caller without a ticket,
 get **403**.
 
 The backend makes `niord.message-export.concurrency` archives at a time (3 by default). A further export
 is answered **503** at once with `Retry-After: 10`, before anything is searched; the same request a
-moment later can succeed.
+moment later can succeed. An archive may take five minutes, the time a print has
+(`spring.mvc.async.request-timeout`); one still being sent then is cut off.
 
 The matching import is `POST /message-io/import` — multipart with **two** parts, the archive under
 `file` and the import options as a JSON `data` part, answering a plain-text status line that must be
 read as `text` (`ui-apps/admin/src/app/features/messages/dialogs/message-import-dialog/message-import-dialog.ts`).
+A `tagId` in the options must name a tag the caller can use in the current domain: one that does not exist or that the
+caller cannot see answers **400**, a public tag of another domain **403**, and no job is started.
 
 `POST /message-mail/send` sends the mail: the recipients, the subject and the text travel in a JSON
-body (`{ mailTo: [..], mailSubject, mailMessage }`), while the selection (`tag=<tempTagId>`) and
-`lang` stay in the query, so a long text fits and none of the mail reaches an access log. The answer
+body (`{ mailTo: [..], mailSubject, mailMessage }`), while the selection
+(`tag=<tempTagId>&kind=WARNING&kind=CANCELLATION`, both kinds for the same reason as in the export)
+and `lang` stay in the query, so a long text fits and none of the mail reaches an access log. The answer
 is a plain-text status line, so it must be read as `text`; the default JSON response type turns a
 real 200 into a parse failure. A missing, blank, malformed or too long address (over 255 characters
 with its name) answers 400 with a `detail` naming it, and so do more than 50 different recipients, with
@@ -589,7 +626,9 @@ Two distinct caps, easily confused:
 
 - The interactive print and mail endpoints (`/message-reports/report.pdf`, `/message-mail/send`)
   **truncate silently at 1000 messages**. Nothing in the response says the list was cut, so anything
-  that must be complete cannot go through them.
+  that must be complete cannot go through them. The admin app's print dialog compares the count with
+  `MESSAGE_PRINT_LIMIT` (`message-print-dialog.service.ts`, kept equal to the backend's `maxSize`) and
+  says so before printing.
 - The export (`/message-io/export.zip`) takes the first 1000 messages of the search in the same way,
   and its answer, a download, says nothing either. The admin app compares the search's total (or
   the selection's size) with `MESSAGE_EXPORT_LIMIT` (`message-export.service.ts`, kept equal to the
@@ -684,8 +723,11 @@ Dictionary entries are the runtime override layer for UI text.
 - **The entries are read anonymously** (`GET /dictionaries/dictionary/{name}/entries`; the names, a whole
   dictionary and the exports take `sysadmin`), which is what lets the override fetch resolve before login and before the
   domain is known. The editing screen lives in the sysadmin area.
-- **Only two dictionaries reach the frontend**: `web` and `message`. `pdf` and `mail` are rendered
+- **Only two dictionaries reach the app's pages**: `web` and `message`. `pdf` and `mail` are rendered
   server-side, and `template` is the value pool for LIST parameter types — none of them are UI text.
+  `template` is fetched as well for a content language the build has no bundle for, because it holds
+  words the editor writes into a message (`term.and`); see [platform.md](platform.md) → _The loader
+  merges three layers_.
 - **Their keys are a flat keyspace shared with the compiled translation bundle.** An override matches by
   exact key; a key that does not exist in the bundle overrides nothing, silently.
 - **An override must preserve every interpolation token**, or it is refused and the compiled value
@@ -694,8 +736,8 @@ Dictionary entries are the runtime override layer for UI text.
 - **`asAdded: true` on a translation** of `GET /dictionaries/dictionary/{name}/entries` means its value
   still equals what the backend's start-up added or adopted; the property is sent only when true and
   ignored on input. Such a translation does not override, and the key does not fall through to another
-  language (see [platform.md](platform.md) → _The loader merges two sources_). An older backend sends no
-  flag, which counts as false.
+  language (see [platform.md](platform.md) → _The loader merges three layers_). An older backend sends no
+  flag, which counts as false. In a language the build has no bundle for, the flag is not looked at.
 - **`GET /dictionaries/dictionary/{name}/key-users?key=`** (SYSADMIN, as delete is) answers who uses a
   key: `templates` (the script resource paths whose content names the key, sorted), `prefix` (the
   runtime-built prefix such as `msg.status.` the scan also used, when the key has one; absent otherwise), `readers` (ids of
@@ -720,7 +762,8 @@ Dictionary entries are the runtime override layer for UI text.
   preview read them), `unchanged` (a count) and `refused` (`dictionary`, `key`, `reason`; an entry
   with no translation is refused, a blank value is not). `longValues` leaves out an empty long value,
   so a language in `incoming.values` with no `incoming.longValues` entry clears the row's long value.
-  A malformed file answers 400 with the parser's message as the problem document's `detail`.
+  A file that is not a `.json` file, is not valid JSON or does not hold a list of dictionaries answers
+  400, and the problem document's `detail` names the file and says which, as the upload does.
   `POST /dictionaries/upload-dictionaries` takes the same file plus two optional text fields, `add`
   and `overwrite`, each a JSON array: `add` of `{ "dictionary": …, "key": … }`, `overwrite` of
   `{ "dictionary": …, "key": …, "basedOn": … }` with `basedOn` optional. The job adds only the
@@ -745,8 +788,9 @@ job …` instead.
   `basedOn` — `sha256:<hex>` of the row's content as the preview read it), `unchanged` (paths) and
   `refused` (`path`, `reason`: the backend's script check, the template check or a path it does not
   accept, reasons joined). Paths are compared case-insensitively, as `findByPath` and the template
-  loader compare them. A malformed file answers 400 with the parser's message as the problem
-  document's `detail`. `POST /script-resources/upload-script-resources` takes the same file plus two
+  loader compare them. A file that is not a `.json` file, is not valid JSON or does not
+  hold a list of script resources answers 400, and the problem document's `detail` names the file and
+  says which, as the upload does. `POST /script-resources/upload-script-resources` takes the same file plus two
   optional text fields, `add` and `overwrite`, each a JSON array: `add` of paths, `overwrite` of
   paths or `{ "path": …, "basedOn": … }`. The job adds only the missing paths `add` names and
   overwrites only the paths `overwrite` names; an overwrite whose `basedOn` no longer matches the
@@ -775,6 +819,11 @@ parts (see Export and mail), and the script-resource and dictionary imports carr
 `overwrite` text fields beside the file (see Dictionaries and Script resources). An import takes only the
 text fields named here; any other is left out, and the server's log says so.
 
+Every import but the message archive's (a zip) takes a `.json` file that holds a list of objects. A file of another
+name, one that is not JSON, and one that holds something else are refused with 400 and a `detail` before a job starts, and
+so are a promulgation type file that names a service the backend does not have, and a category file that holds a
+template with sub-categories or would make a stored category that has some a template.
+
 Upload **progress is not available**: Angular's fetch HTTP backend throws `NG02824` on
 `reportUploadProgress`, and switching the whole app to the XHR backend for a percentage is not worth it
 — the shared uploader shows an indeterminate bar (`ui-apps/admin/src/app/shared/components/file-upload/file-upload.ts`).
@@ -793,12 +842,14 @@ inactive schedule counts.
 domain with its periods for **one day**; `date` is epoch milliseconds, `area` repeats once per selected
 subtree and narrows the domain's areas, and `lang` drives the returned area descriptions. `PUT /firing-schedules/firing-area-periods?date=&lang=`
 saves one area's periods for that day; it answers 400 for an area outside the domain's, and 409, with
-nothing changed, when a period sent with an id is not (or no longer) a stored period of the area.
+nothing changed, when a period sent with an id is not (or no longer) a stored period of the area, or when a new
+or changed period has the same start and end as another of the area.
 `PUT /firing-schedules/update-firing-exercises` regenerates the firing-exercise messages of the session
 domain's schedule, or, for a system administrator in any domain, of every active schedule. It is the
 same job the server runs on an hourly schedule across every active firing schedule, so it is a re-run rather than a one-way action ([features/schedule.md](features/schedule.md)).
-It answers 200 when the run has finished, with `{ failedSchedules, failedAreas, failedCancellations }`
-(all 0 for a clean run); each schedule runs under a lock, so a call during another run of the same
+It answers 200 when the run has finished, with `{ failedSchedules, failedAreas, failedCancellations,
+periodsWithoutMessage }`. The first three are what the run could not do (all 0 for a clean run); the last counts the
+periods ahead in areas without a published firing area message, for which no exercise is made; each schedule runs under a lock, so a call during another run of the same
 schedule waits for it. The `/firing-schedule/*` CRUD on the same resource is configuration and belongs to the
 sysadmin area.
 

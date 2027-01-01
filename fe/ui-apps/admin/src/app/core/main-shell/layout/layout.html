@@ -9,8 +9,12 @@
   scrollbar width, so without this clip the page gains a spurious horizontal
   scrollbar. `clip` (not `hidden`) keeps the y-axis `visible`, so sticky headers
   and normal body scroll are unaffected.
+  `relative` lets the clip reach hidden (`sr-only`) elements too: they are absolutely
+  positioned, and one inside a table wider than a phone would otherwise resolve against the
+  page, escape the clip and widen the page itself. A phone's browser then lays the menus
+  out for that wider page, off the screen.
 -->
-<div class="flex min-h-screen flex-col overflow-x-clip bg-bg">
+<div class="relative flex min-h-screen flex-col overflow-x-clip bg-bg">
   <app-main-header />
 
   @if (auth.authFallback(); as reason) {

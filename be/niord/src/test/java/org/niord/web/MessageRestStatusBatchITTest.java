@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.niord.core.message.Message;
 import org.niord.core.message.MessageDesc;
 import org.niord.core.message.MessageHistory;
+import org.niord.core.message.MessageKind;
 import org.niord.core.message.MessagePart;
 import org.niord.core.message.MessagePartDesc;
 import org.niord.core.message.MessageQueryService;
@@ -372,7 +373,8 @@ class MessageRestStatusBatchITTest extends ITTest {
                 .body("PUBLISHED")
                 .when().put("/rest/messages/message/" + uid + "/status")
                 .then().statusCode(409)
-                .body("detail", containsString("Invalid status transition DRAFT -> PUBLISHED"));
+                // A whole sentence: the editor puts its own sentence after it
+                .body("detail", is("Invalid status transition DRAFT -> PUBLISHED for message " + uid + "."));
 
         Assertions.assertEquals(Status.DRAFT, statusOf(uid));
     }
@@ -559,6 +561,29 @@ class MessageRestStatusBatchITTest extends ITTest {
         // Verify the persisted area sort order changed as specified by changeAreaSortOrder().
         Assertions.assertEquals(anchorSortOrder + 1, areaSortOrderOf(movedUid), 0.0001,
                 "moving a message after another must set its area sort order to anchor + 1");
+    }
+
+    /** The order of an area holds its cancellation warnings as well: one is moved among the ordinary warnings. */
+    @Test
+    void changeAreaSortOrderMovesACancellationWarning() {
+        String anchorUid = createCommittedDraft("IT sort anchor of a cancellation");
+        String cancellationUid = Tx.requiringNew().call(() -> {
+            Message msg = newDraft(Type.COASTAL_WARNING, "IT sort cancellation", futurePublishDate());
+            msg.setKind(MessageKind.CANCELLATION);
+            return messageService.createMessage(msg).getUid();
+        });
+        createdUids.add(cancellationUid);
+        double anchorSortOrder = areaSortOrderOf(anchorUid);
+
+        given().auth().oauth2(accessToken())
+                .header("NiordDomain", "niord-nw")
+                .contentType(ContentType.JSON)
+                .body("{\"id\":\"" + cancellationUid + "\",\"beforeId\":\"" + anchorUid + "\"}")
+                .when().put("/rest/messages/change-area-sort-order")
+                .then().statusCode(204);
+
+        Assertions.assertEquals(anchorSortOrder - 1, areaSortOrderOf(cancellationUid), 0.0001,
+                "a cancellation warning moved before another message must sort just before it");
     }
 
     @Test

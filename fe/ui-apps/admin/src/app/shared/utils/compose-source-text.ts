@@ -8,7 +8,10 @@
  *   "and" word (only when there is more than one item);
  * - a source's date is rendered day + full month; the year is omitted per item and
  *   appended once at the end IFF every selected source has a date and they all share
- *   the same year; otherwise each dated item carries its own day + month + year.
+ *   the same year; otherwise each dated item carries its own day + month + year;
+ * - a source without a name or an abbreviation in a language is written as the default
+ *   language names it, or else as the first language that does; its date stays in the
+ *   language of the text. A source without either in any language is left out.
  *
  * The util stays translation-free: the caller supplies the localized "and" word and
  * the BCP-47 locale per language.
@@ -41,7 +44,7 @@ export interface ComposeSourceLanguage {
   readonly and: string;
 }
 
-/** Options every language shares — chiefly the zone the source dates are read in. */
+/** Options every language shares. */
 export interface ComposeSourceOptions {
   /**
    * IANA zone the source dates are read in. Mandatory: the day a source prints as is a fact
@@ -49,6 +52,8 @@ export interface ComposeSourceOptions {
    * compose rather than naming a day nobody chose.
    */
   readonly timeZone: string;
+  /** The default language: a source without a name in a language is written with its name in this one. */
+  readonly defaultLanguage: string;
 }
 
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
@@ -80,11 +85,23 @@ function toValidDate(value: Date | string | number | null | undefined): Date | u
   return Number.isNaN(date.getTime()) ? undefined : date;
 }
 
-function descForLanguage(
+/** What a desc calls its source: the abbreviation, or the name without one; undefined when both are blank. */
+function labelOf(desc: SourceTextDesc | undefined): string | undefined {
+  return [desc?.abbreviation, desc?.name].find((text) => text?.trim()) ?? undefined;
+}
+
+/** The source's label in `lang`, else in the default language, else in the first language that has one. */
+function labelForLanguage(
   descs: readonly SourceTextDesc[],
   lang: string,
-): SourceTextDesc | undefined {
-  return descs.find((desc) => desc.lang === lang);
+  defaultLanguage: string,
+): string | undefined {
+  const inLanguage = (code: string) => labelOf(descs.find((desc) => desc.lang === code));
+  return (
+    inLanguage(lang) ??
+    inLanguage(defaultLanguage) ??
+    descs.map(labelOf).find((label) => label !== undefined)
+  );
 }
 
 /**
@@ -112,43 +129,33 @@ function composeForLanguage(
   sources: readonly SelectedSource[],
   language: ComposeSourceLanguage,
   commonYear: number | null,
-  timeZone: string,
+  { timeZone, defaultLanguage }: ComposeSourceOptions,
 ): string {
   const includeYear = commonYear === null;
-  const count = sources.length;
-  let text = '';
-
-  sources.forEach((source, index) => {
-    const desc = descForLanguage(source.descs, language.lang);
-    if (!desc) {
-      return;
+  const items = sources.flatMap((source) => {
+    const label = labelForLanguage(source.descs, language.lang, defaultLanguage);
+    if (label === undefined) {
+      return [];
     }
-    const abbreviation = desc.abbreviation ?? '';
-    const label = abbreviation.length > 0 ? abbreviation : (desc.name ?? '');
-
-    const isLastOfMany = count > 1 && index === count - 1;
-    const delimiter = isLastOfMany ? ` ${language.and} ` : ', ';
-    if (text.length > 0) {
-      text += delimiter;
-    }
-    text += label;
-
     const date = toValidDate(source.date);
-    if (date) {
-      text += ` ${dateFormatter(language.locale, includeYear, timeZone).format(date)}`;
-    }
+    return date
+      ? [`${label} ${dateFormatter(language.locale, includeYear, timeZone).format(date)}`]
+      : [label];
   });
-
-  if (commonYear !== null) {
-    text += ` ${commonYear}`;
+  if (items.length === 0) {
+    return '';
   }
-  return text;
+
+  const last = items[items.length - 1];
+  const text = items.length > 1 ? `${items.slice(0, -1).join(', ')} ${language.and} ${last}` : last;
+  return commonYear === null ? text : `${text} ${commonYear}`;
 }
 
 /**
  * Compose the per-language source text for a selection of sources.
  *
- * @param options names the zone the source dates are read in — see {@link ComposeSourceOptions}.
+ * @param options names the zone the source dates are read in and the default language — see
+ *   {@link ComposeSourceOptions}.
  * @returns a `{ [lang]: text }` map with one entry per configured language.
  */
 export function composeSourceText(
@@ -156,11 +163,10 @@ export function composeSourceText(
   languages: readonly ComposeSourceLanguage[],
   options: ComposeSourceOptions,
 ): Record<string, string> {
-  const { timeZone } = options;
-  const commonYear = getCommonYear(sources, timeZone);
+  const commonYear = getCommonYear(sources, options.timeZone);
   const result: Record<string, string> = {};
   for (const language of languages) {
-    result[language.lang] = composeForLanguage(sources, language, commonYear, timeZone);
+    result[language.lang] = composeForLanguage(sources, language, commonYear, options);
   }
   return result;
 }

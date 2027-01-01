@@ -93,11 +93,11 @@ export class Dialog {
       if (this.visible() && !this.overlayRef) this.openOverlay();
       else if (!this.visible() && this.overlayRef) this.closeOverlay();
     });
-    inject(DestroyRef).onDestroy(() => this.overlayRef?.dispose());
+    inject(DestroyRef).onDestroy(() => this.disposeOverlay());
   }
 
   private openOverlay(): void {
-    this.overlayRef = this.overlay.create({
+    const ref = this.overlay.create({
       // Anchored near the top rather than vertically centered, so tall dialogs grow
       // downward from a stable position instead of recentering.
       positionStrategy: this.overlay.position().global().centerHorizontally().top(this.top()),
@@ -107,11 +107,21 @@ export class Dialog {
       panelClass: 'dialog-pane',
       disposeOnNavigation: true,
     });
-    this.overlayRef.attach(new TemplatePortal(this.panel(), this.vcr));
-    this.overlayRef.backdropClick().subscribe(() => {
+    this.overlayRef = ref;
+    ref.attach(new TemplatePortal(this.panel(), this.vcr));
+    // The browser's Back or Forward disposes the overlay by itself. The dialog is closed then, or
+    // the next open would find it still visible and show nothing.
+    ref.detachments().subscribe(() => {
+      if (this.overlayRef === ref) {
+        this.overlayRef = null;
+        this.visible.set(false);
+        this.closed.emit();
+      }
+    });
+    ref.backdropClick().subscribe(() => {
       if (this.dismissableMask()) this.requestClose();
     });
-    this.overlayRef.keydownEvents().subscribe((event) => {
+    ref.keydownEvents().subscribe((event) => {
       if (event.key === 'Escape' && this.closeOnEscape()) {
         event.stopPropagation();
         this.requestClose();
@@ -121,9 +131,15 @@ export class Dialog {
   }
 
   private closeOverlay(): void {
-    this.overlayRef?.dispose();
-    this.overlayRef = null;
+    this.disposeOverlay();
     this.closed.emit();
+  }
+
+  /** Forgets the overlay before it goes, so its detachment is not taken for the browser's. */
+  private disposeOverlay(): void {
+    const ref = this.overlayRef;
+    this.overlayRef = null;
+    ref?.dispose();
   }
 
   protected async requestClose(): Promise<void> {

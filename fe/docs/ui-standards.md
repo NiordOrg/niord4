@@ -102,6 +102,7 @@ Every entity create/edit form in a list section uses the drawer editor pattern:
   `form().invalid()` is a memoized signal read and is safe inside a `computed()`;
 - drawer `[dirty]` bound to the **same** `changed()` signal — the unsaved-changes exit guard is
   mandatory for every editor, whatever its container;
+- drawer `[saving]` bound to the editor's own `saving()` — closing then says that the save goes on;
 - `initialFocus="first"`;
 - a top-level `<div drawerFooter>` with a `.btn-tertiary` Cancel and a `.btn-primary` Save.
 
@@ -114,7 +115,8 @@ downward from a stable position instead of recentering as its content changes; a
 panel passes a smaller offset (`top="1rem"`). Block scroll, focus trap with auto-capture and
 restore. `[dismissableMask]` is off by default. An optional `[describedBy]` takes the id of a body
 element the panel's `aria-describedby` points at, for a warning a screen reader should announce
-when the dialog opens.
+when the dialog opens. The browser's Back or Forward closes an open dialog without asking, and
+`(closed)` fires as for any other close.
 
 ### Confirmations
 
@@ -125,7 +127,8 @@ accept: resets, benign confirmations). The service is a DOM-free signal bus, so 
 button-styling mapping lives in one view. An optional `details` list (already translated, like
 `message`) renders as a bulleted list under the message — what else a delete affects, for example —
 and scrolls inside the panel when long; the message and the list describe the dialog to a screen
-reader (`aria-describedby`).
+reader (`aria-describedby`). An optional `warning` (already translated) renders as a `message-warn` box
+under the message and describes the dialog too.
 
 Two contracts that are easy to miss:
 
@@ -150,7 +153,8 @@ Subject, so an earlier caller can never receive a later open's result — then `
 
 `<app-menu>` renders a `MenuItem[]` into a CDK menu panel and exposes it as a `TemplateRef`; it
 renders no trigger of its own. Open it with `appMenuTriggerFor`, or with the styled
-`<app-menu-trigger [menu]="…">`.
+`<app-menu-trigger [menu]="…">`. A row with `items` opens its submenu when the mouse points at it, and a
+click with the mouse leaves it open; a tap or a key opens and closes it.
 
 **Never provide `MENU_TRIGGER` / `MENU_STACK` at component level.** Each menu level is reached
 through an `ngTemplateOutlet` hop to a shared template, which severs CDK's per-trigger portal
@@ -171,9 +175,13 @@ another glyph (an edit surface takes `lucidePencil`). A trigger with a visible l
 
 Mount exactly one `<app-toast>` at the app shell. It attaches a single persistent top-right CDK
 overlay and renders `NotificationService.messages()` inside it — the container stays put and only
-rows come and go. Each toast is `role="alert"` inside an `aria-live="polite"` stack. Auto-dismiss
-timing belongs to the store, not the component. When to toast at all is an error-handling rule —
-see [`coding-standards.md`](./coding-standards.md).
+rows come and go. Each new toast lifts the container above the drawers and dialogs open at that
+moment: the CDK shows every overlay as a popover in the browser's top layer, where the order of
+showing decides and `z-index` does nothing. While a drawer or dialog is open the stack starts below
+its header, so the close button stays free; it takes no clicks outside the toasts and never takes the
+focus. Each toast is `role="alert"` inside an `aria-live="polite"` stack. Auto-dismiss timing
+belongs to the store, not the component. When to toast at all is an error-handling rule — see
+[`coding-standards.md`](./coding-standards.md).
 
 ## Shared component catalogue
 
@@ -184,7 +192,7 @@ before using one; each states its own contract.
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `<app-tabs>` / `-tab-list` / `-tab` / `-tab-panels` / `-tab-panel`                                                                                                 | On `@angular/aria` tabs (roles, roving tabindex, `aria-selected`, `aria-controls` cross-link by matching `value`). **Panels render eagerly** — all stay mounted, inactive ones hidden via `inert` — so an inactive tab's on-init fetch still runs.                                                                                                                                                                                                                                                                                                                                                                                           |
 | `<app-entity-tree>`                                                                                                                                                | Single-select hierarchical browser on CDK tree. **Stateless**: a row click just emits `entitySelected`, so no selection highlight leaks across dialog reopens. Optional drag-reparent with a 5 px click threshold.                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `<app-tree-picker>`                                                                                                                                                | Multi-select checkbox tree in a popover. Selection is a pure computed over `selectedIds` — no internal selection state, and no ancestor/descendant propagation (areas and categories filter by their own id, not by ancestry).                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `<app-tree-picker>`                                                                                                                                                | Multi-select checkbox tree in a popover. Selection is a pure computed over `selectedIds` — no internal selection state, and no ancestor/descendant propagation (areas and categories filter by their own id, not by ancestry). An entity with `offered: false` is shown as the way to one below it and cannot be ticked.                                                                                                                                                                                                                                                                                                                     |
 | Data tables                                                                                                                                                        | A plain semantic `<table>` wearing the `.niord-table` class. **There is no `CdkTable`.** `.niord-table` is for genuinely interactive data — sortable, filterable, paged or selectable. A label/value read-out is not a table: use `<dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">`.                                                                                                                                                                                                                                                                                                                                           |
 | `<app-pager>`                                                                                                                                                      | Purely presentational: bind `[first]`/`[rows]`/`[total]`, apply `(pageChange)`. Self-hides below two pages; renders the count language-neutrally as `n / m`. Paging **state** stays with the caller.                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `<app-card>`                                                                                                                                                       | Rounded bordered section with an optional header band carrying a right-aligned `[cardActions]` slot. `[padded]` (default true), `[fill]` (flex column whose body grows and scrolls), `sectionClass`. Host is `display: contents` so a `fill` card's `<section>` is the direct grid/flex child and the shrink/scroll chain works.                                                                                                                                                                                                                                                                                                             |
@@ -193,7 +201,7 @@ before using one; each states its own contract.
 | `<app-language-toggle>`                                                                                                                                            | The one switch between the languages a piece of content is shown in: a `.seg` row with one `aria-pressed` button per language, its flag (`<app-language-flag>` with no code fallback, so a language the build ships no flag for shows its code alone) and its code in capitals, named for a screen reader by the language's own name; the flag is decoration and adds nothing to the name. It never changes the application's language. The caller owns the value (`[(value)]` on a signal), names the group with a translated `label`, and renders it only when there is more than one language. Do not hand-roll language pills beside it. |
 | `<app-error-banner>`, `<app-filter-panel>`, `<app-copy-link-button>`, `<app-expected-date>`, `<app-tag-scope-select>`, `<app-json-diff-pane>`, `<app-coming-soon>` | Smaller shared surfaces; see each class doc comment.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `<app-sandboxed-html>`                                                                                                                                             | The **only** sanctioned way to render a backend-generated HTML document (mail bodies): an `<iframe srcdoc>` with an empty `sandbox` attribute, so scripts are inert and the origin is opaque, while the document keeps its own `<head>`/`<style>`. The `bypassSecurityTrustHtml` inside is safe by construction of that sandbox — never reuse the pattern outside one. The other trusted string in the workspace is the message-HTML sanitiser's own output (`shared-html/`), which is trusted because it sanitised it.                                                                                                                      |
-| `<app-file-upload>`                                                                                                                                                | Auto-uploads each selected or dropped file, **one multipart request per file** under the part name `file`. The bar is necessarily indeterminate: the app's fetch HTTP backend throws on upload-progress reporting, and moving the whole app to XHR for a percentage was rejected.                                                                                                                                                                                                                                                                                                                                                            |
+| `<app-file-upload>`                                                                                                                                                | Auto-uploads each selected or dropped file, **one multipart request per file** under the part name `file`. The bar is necessarily indeterminate: the app's fetch HTTP backend throws on upload-progress reporting, and moving the whole app to XHR for a percentage was rejected. Destroying it ends its uploads without a word, so a host that must not lose a file reads its `uploading` signal and waits.                                                                                                                                                                                                                                 |
 
 ## Form primitives
 
@@ -232,7 +240,7 @@ to the server is not declared in the schema at all.
 | `<app-autocomplete>` — **presentation only**           | Chip combobox, not `[formField]`-bindable: its `value` is a plain `input<readonly T[]>`, it has no `touch`, and it emits `(select)` with the new value array. It holds **no** search or loading state either — the consumer debounces `(query)`, fetches, and feeds `suggestions` / `value` / `fetchError` back in. The `FormValueControl` wrappers around it are `AutocompleteSearchField` (single value) and `EntityMultiselectField` (multi); bind one of those in a form.                                                                                                                                                                                                                                                               |
 | `<app-date-picker>`, `<app-date-time-field>`           | Carry **instants**. `[timeZone]` names the IANA zone the shown and typed wall clock belongs to (default: the session domain's); `[local]="true"` opts out and carries the browser clock unconverted; with **neither**, the control renders disabled with `aria-disabled` and an explanatory title rather than standing in the runner's zone. A guessed zone is as wrong as a hardcoded one.                                                                                                                                                                                                                                                                                                                                                 |
 | `<app-time-field>`                                     | The bare `HH:mm` carrier, and it deliberately takes **no** zone. A time of day with no date is not an instant, so there is nothing for a zone to resolve — which is exactly what a cut-off time or a scheduled send time needs. A caller holding a real instant converts on either side.                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `<app-localized-inputs>`                               | One input per configured model language, flag painted inside the field. Controlled component: the caller feeds a `Record<lang, string>` and re-applies it on each `(valueInput)`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `<app-localized-inputs>`                               | One input per configured model language, flag painted inside the field. Controlled component: the caller feeds a `Record<lang, string>` and re-applies it on each `(valueInput)`. A text the caller puts into a blank field on `(inputFocus)` is selected, so typing replaces it.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `<app-rich-text-editor>`                               | TipTap, loaded **lazily** on first mount — nothing eagerly loaded may import the engine module or `@tiptap/*` statically, or the editor lands in the main bundle. Three presets: `full` (message description), `inline` (publication — inline-only schema with no root `<p>`, preserving arbitrary inline attributes), `basic` (comments). **Single write path**: programmatic writes never emit `valueChange`; only genuine user edits do. TipTap is the only rich-text engine — never add a second.                                                                                                                                                                                                                                       |
 | `<app-code-text-input>` (`features/admin/components/`) | Plain wrapping `<textarea>` by default — zero editor bundle. Pass `[language]` and a lazy CodeMirror 6 editor mounts behind the same string value, with the textarea as the fallback until it does. CodeMirror is the only code editor — never add a second.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `<app-format-token-input>`                             | A format field with an Insert menu listing tokens by friendly label; picking one splices the literal token at the caret and parks the caret after it. A field that has never held the caret for the current text appends instead — an untouched field must not insert at position 0. Token gating stays with the consumer.                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -273,6 +281,15 @@ One exception: the sysadmin pages' import dialogs (Script resources, Dictionarie
 preview's `reason` and the import job's answer as the backend sends them, because each names a token,
 class, path or limit the sysadmin must see verbatim to fix the file; see
 [features/sysadmin.md](features/sysadmin.md).
+
+Where the form has no field to point at (a delete, an import, an upload, a save of a sysadmin
+record), the reason is the server's `detail` inside a translated frame that says what did not
+happen: "The chart was not deleted: {{detail}}". `refusalReason` (`shared/api/refusal-reason.ts`)
+reads it off any 4xx but a 401, and `notifyRefusal` (`features/admin/utils/notify-refusal.ts`)
+toasts it, or the plain error text when there is none. An editor uses `RefusalNoticeService`
+(`features/admin/services/refusal-notice.service.ts`) instead, which also names the entry when the
+answer comes after the editor has gone on to another one. A failure never shows the plain text alone
+when the answer carries a reason.
 
 ## Icons
 
@@ -339,6 +356,8 @@ code.
 - **Overlays trap focus** via CDK (`cdkTrapFocus`) and restore focus to the trigger on close. The
   drawer additionally round-trips the opener's focus-**ring** state, so a mouse-opened row does not
   come back wearing a keyboard focus ring.
+- **A Save button in a drawer** is disabled with `[disabled]` while its save runs, and stays in the DOM:
+  the shared drawer gives it, or the field Enter was pressed in, the focus back after a refusal.
 - **Listbox and menu keyboard navigation** goes through `ActiveDescendantKeyManager`.
 - **Tab semantics** come from `@angular/aria` tabs.
 - Pair `<label for="…">` with the control's `id`.
@@ -383,7 +402,7 @@ Three app-wide behaviours ride on those breakpoints:
   [`styling-reference.md`](./styling-reference.md) → _Responsive rules that live in the stylesheet_.
 
 Two related traps: `.sr-only` is `position: absolute` and escapes an unpositioned scroll box (which
-is why `.admin-card` is `relative`), and a `min-width` floor that helps at 768 can break a
+is why `.admin-card` and the shell's outermost box are `relative`), and a `min-width` floor that helps at 768 can break a
 seven-column table at 1280 — scope such floors with `sm:max-xl:`.
 
 ## Styling layers

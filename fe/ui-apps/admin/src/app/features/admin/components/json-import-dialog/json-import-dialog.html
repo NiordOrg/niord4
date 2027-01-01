@@ -41,13 +41,16 @@
       ></textarea>
     </label>
 
-    @if (resultText() && jobLink(); as link) {
+    @if (started() && jobLink(); as link) {
       <a [routerLink]="link" class="text-sm font-medium text-primary hover:underline">
         {{ 'admin.import.viewBatchJob' | transloco }}
       </a>
     }
 
-    <p class="text-xs text-fg-muted">{{ 'admin.import.backgroundNote' | transloco }}</p>
+    <!-- Not under an answer that started nothing: no job runs then. -->
+    @if (started() || resultText() === undefined) {
+      <p class="text-xs text-fg-muted">{{ 'admin.import.backgroundNote' | transloco }}</p>
+    }
   </div>
 
   <ng-template #footer>

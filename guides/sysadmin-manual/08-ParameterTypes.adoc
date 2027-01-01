@@ -89,7 +89,8 @@ Parameter_ dialog and the pencil the _Edit Parameter_ dialog; both have the same
 image::ParameterTypesCompositeDialog.png[The Edit Parameter dialog, 400]
 
 * *Parameter ID*: unique within the composite type. Templates refer to the value by it.
-* *Name*: the label the editor sees, in each language.
+* *Name*: the label the editor sees, in each language. The name in the first language is required. While
+  only another language is filled, a line below the fields says which language still needs a name.
 * *Type*: a standard or list parameter type. A composite type cannot hold another composite type.
 * *Mandatory*: the editor sees the parameter's label marked with a red asterisk, and a list
   parameter cannot be cleared once a value is chosen. On the _Execute templates_ page, *Execute* is

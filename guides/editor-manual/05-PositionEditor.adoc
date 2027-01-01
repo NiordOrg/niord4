@@ -120,7 +120,8 @@ With *Select* you choose features and change them on the map:
   any tool.
 * Drag a feature to move all of it.
 * On a selected line or area, drag a corner to move it, or drag a point on an edge to add a new
-  corner there. Shift-click a corner to delete it.
+  corner there. Shift-click a corner to delete it. The other corners keep their names; the name of a
+  corner you delete goes with it.
 
 The selected features are drawn with a heavier outline, and their cards are ticked in the
 Positions panel. Selecting decides what the <<action-menu,Actions menu>> offers.
@@ -214,7 +215,10 @@ image::PositionEditorAffectedArea.png[An affected area with three buoys as its c
 
 Makes one feature of two or more selected features. Points become a MultiPoint, lines a
 MultiLineString and areas a MultiPolygon; a mix of types becomes a GeometryCollection. The names
-of the features and of their positions are kept; a restriction is not.
+of the positions are kept. The new feature has one name in each language: when several of the
+selected features have one, it gets the name of the last of them in the Positions panel. A
+restriction is not kept. The new feature takes the place of the first of the selected features in
+the Positions panel.
 
 [#split-geometries-action]
 ==== Split geometries
@@ -225,7 +229,8 @@ Makes separate features of each selected feature that is not a single point:
 * a MultiPoint, MultiLineString or MultiPolygon becomes its points, lines or areas;
 * a GeometryCollection becomes its geometries.
 
-The names of the positions are kept; the name of the feature that was split is not.
+The names of the positions are kept; the name of the feature that was split is not. The new
+features take the place of the one that was split in the Positions panel.
 
 [#convert-action]
 ==== Convert
@@ -235,6 +240,8 @@ With one feature selected, *Convert* changes its type, keeping its positions and
 * [[convert-to-linestring-action]]*To line* makes a line of a MultiPoint or of an area's outline;
 * [[convert-to-polygon-action]]*To area* makes an area of a MultiPoint or a line;
 * [[convert-to-multipoint-action]]*To points* makes a MultiPoint of a line or an area.
+
+The converted feature keeps its place in the Positions panel.
 
 [[subtract-geometries-action]]*Merge geometries* keeps the areas it joins as they are, side by side
 in one feature. Niord has no action that unites areas into one outline, subtracts one area from
@@ -267,7 +274,8 @@ The Positions panel lists the features, each on a card. image:PositionEditorColl
 again. A card has, from left to right:
 
 * the handle (*Reorder geometry*): drag a card up or down to change the order of the features.
-  The order is the order in which the message numbers its positions;
+  The order is the order in which the message numbers its positions. Moving or changing a feature
+  keeps its place in the list, and a new feature is added last;
 * the tick box (*Select geometry*), which adds the feature to the selection or takes it out;
 * the feature's name, or its geometry type in words (such as _Line_ or _Area_) when it has no
   name in the language you work in: click it to select the feature alone;
@@ -313,7 +321,8 @@ image::PositionTextEditor.png[The Edit as text dialog with an area and three nam
 
 The text is on the left, and a map on the right shows what Niord reads from it as you type. Below
 the text, Niord tells how many features it has read; when it cannot read the text, the text field
-gets a red frame. *Show examples* shows two examples of the format. *Save geometry* replaces all
+gets a red frame. A line may hold 2,000 characters and the whole text 500,000; above that, the dialog
+says "The text was not read:" with the reason. *Show examples* shows two examples of the format. *Save geometry* replaces all
 the positions with the ones in the text; it can be used once you have changed the text and Niord
 has read it. *Cancel* closes the dialog, asking first when you have changed the text. When you
 start from the *Positions* row, saving puts the positions straight into the message part, and you

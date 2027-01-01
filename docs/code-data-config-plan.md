@@ -359,6 +359,9 @@ How it is built:
   replaces the app's own Danish. An English-only row an operator edited still does, by design (the choice of
   translation is unchanged, only an `asAdded` pick gives no override). A
   missing flag counts as false, so against an older backend the app behaves as before.
+  A content language the build has no bundle for is the exception: the app has no text of its own there to
+  protect, so a value in that language is used `asAdded` or not, from `template` too
+  ([platform.md](../fe/docs/platform.md), _The loader merges three layers_).
   `merge-dictionary-overrides.ts` applies the remaining overrides with its placeholder rule, unchanged.
 
 **What adoption does not cover.** A row written from an older file and never edited differs from the

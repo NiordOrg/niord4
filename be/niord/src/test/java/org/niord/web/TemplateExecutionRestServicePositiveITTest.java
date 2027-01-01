@@ -32,6 +32,7 @@ import java.util.Map;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.anyOf;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 
@@ -153,6 +154,21 @@ class TemplateExecutionRestServicePositiveITTest extends ITTest {
                 .body("parts.size()", is(1))
                 .body("parts[0].type", is("DETAILS"))
                 .body("parts[0].hideSubject", is(true));
+    }
+
+    @Test
+    void execute_aTemplatePathThatNamesNoTemplateIsRefusedWithThePath() {
+        // The category editor's "Test" with a mistyped path: the answer names it, for a template as for a script
+        for (String path : List.of("templates/it-rest/nope.ftl", "templates/it-rest/nope.js")) {
+            Map<String, Object> category = inlineTemplateCategory(null);
+            category.put("scriptResourcePaths", List.of(path));
+
+            as(accessToken()).contentType(ContentType.JSON)
+                    .body(Map.of("category", category, "message", inlineMessage()))
+                    .when().put(EXECUTE)
+                    .then().statusCode(400)
+                    .body("detail", containsString(path));
+        }
     }
 
     @Test

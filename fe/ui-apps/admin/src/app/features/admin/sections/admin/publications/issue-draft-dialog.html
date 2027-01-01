@@ -124,8 +124,10 @@
             }}</span>
           } @else {
             {{
-              'admin.publications.issueDraft.wouldMatchCount'
-                | transloco: { count: draft.wouldMatchCount }
+              (draft.wouldMatchCount === 1
+                ? 'admin.publications.issueDraft.wouldMatchCountOne'
+                : 'admin.publications.issueDraft.wouldMatchCount'
+              ) | transloco: { count: draft.wouldMatchCount }
             }}
           }
         </dd>

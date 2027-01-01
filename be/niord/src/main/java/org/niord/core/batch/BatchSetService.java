@@ -18,14 +18,19 @@ package org.niord.core.batch;
 
 import org.springframework.stereotype.Service;
 
-import tools.jackson.core.type.TypeReference;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.TokenStreamLocation;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.batch.vo.BatchSetVo;
 import org.niord.core.bootstrap.BootstrapRun;
+import org.niord.core.domain.Domain;
+import org.niord.core.domain.DomainService;
 import org.niord.core.user.User;
 import org.niord.core.user.UserService;
-import org.niord.core.util.JsonUtils;
 import org.niord.core.util.MdcContext;
 import org.niord.core.util.ZipUtils;
 import org.slf4j.Logger;
@@ -48,8 +53,8 @@ import java.util.zip.ZipInputStream;
  * </ul>
  * <p>
  * A batch set is uploaded on the Admin -> Batch Jobs page, and nowhere else: no folder on the server starts one
- * (docs/code-data-config-plan.md D1). It may name only the jobs of {@link #BATCH_SET_JOBS}; a set that names any
- * other, or whose item carries the property {@value BootstrapRun#PROPERTY} (the bootstrap runner's own token, §7.2),
+ * (docs/code-data-config-plan.md D1). It may name only the jobs of {@link #BATCH_SET_JOBS}, and each with a file the
+ * archive holds; a set that names any other job, or a file it does not hold, or whose item carries the property {@value BootstrapRun#PROPERTY} (the bootstrap runner's own token, §7.2),
  * is refused whole, before anything is scheduled. The script-resource and dictionary imports run from their own
  * pages, where the sysadmin sees a preview first, the settings import from the Settings page, and script-executor
  * only through {@code POST /rest/batch/execute-javascript}. A fresh database gets the import jobs from the bootstrap, which runs
@@ -88,6 +93,9 @@ public class BatchSetService {
     @Inject
     UserService userService;
 
+    @Inject
+    DomainService domainService;
+
     /**
      * Reads the batch set specification from the given folder
      * @param folder the folder
@@ -105,11 +113,50 @@ public class BatchSetService {
             throw new Exception("Batch set did not contain a batch-set.json file");
         }
 
-        List<BatchSetVo> batchSetItems = JsonUtils.readJson(
-                new TypeReference<List<BatchSetVo>>() {},
-                batchSetFile);
+        return new BatchSetSpecification(folder, readItems(Files.readAllBytes(batchSetFile)));
+    }
 
-        return new BatchSetSpecification(folder, batchSetItems);
+    /**
+     * Reads the items of a batch-set.json. The file is parsed as JSON first and read as jobs after that, so that each
+     * fault has a reason of its own: Jackson's messages name Java classes.
+     * @param json the contents of the file
+     * @return the items; one that is {@code null} in the file is null here
+     * @throws IllegalArgumentException when the file is not valid JSON, holds no list, or an item cannot be read
+     */
+    private static List<BatchSetVo> readItems(byte[] json) {
+        ObjectMapper mapper = JsonMapper.builderWithJackson2Defaults().build();
+        JsonNode root;
+        try {
+            root = mapper.readTree(json);
+        } catch (JacksonException e) {
+            TokenStreamLocation at = e.getLocation();
+            throw new IllegalArgumentException("batch-set.json is not valid JSON"
+                    + (at == null || at.getLineNr() < 1 ? "" : " (the fault is at line " + at.getLineNr()
+                            + ", column " + at.getColumnNr() + ")")
+                    + ", so nothing was scheduled. Correct the file and upload the archive again.", e);
+        }
+        if (root == null || root.isMissingNode()) {
+            throw new IllegalArgumentException("batch-set.json is empty, so nothing was scheduled.");
+        }
+        if (!root.isArray()) {
+            throw new IllegalArgumentException("batch-set.json does not hold a list of jobs, so nothing was "
+                    + "scheduled. Put the jobs between [ and ], also when there is only one.");
+        }
+
+        List<BatchSetVo> items = new ArrayList<>();
+        for (JsonNode item : root) {
+            try {
+                items.add(mapper.treeToValue(item, BatchSetVo.class));
+            } catch (JacksonException e) {
+                String field = e.getPath().isEmpty() ? null : e.getPath().getFirst().getPropertyName();
+                String fault = field == null ? " is not a job a batch set can read"
+                        : " has the field '" + field + "' with a value that cannot be read";
+                throw new IllegalArgumentException("Item " + (items.size() + 1) + " of batch-set.json" + fault
+                        + ", so nothing was scheduled. A job has a jobName and a fileName, and may have a delay in "
+                        + "milliseconds and properties.", e);
+            }
+        }
+        return items;
     }
 
     /**
@@ -141,9 +188,10 @@ public class BatchSetService {
             throw e;
         }
 
-        // Execute the batch set, once every job it names is one a batch set may run
+        // Execute the batch set, once every job it names is one a batch set may run, with a file it holds
         BatchSetSpecification batchSetSpec = readBatchSetFromFolder(folder);
         checkJobs(batchSetSpec);
+        checkFiles(batchSetSpec);
         executeBatchSet(batchSetSpec, txt);
     }
 
@@ -196,13 +244,40 @@ public class BatchSetService {
     }
 
     /**
+     * Refuses the whole batch set when an item names no file, or one the archive does not hold: the job would never
+     * start, and only the server's log would say so
+     * @param batchSetSpec the batch set specification
+     */
+    private void checkFiles(BatchSetSpecification batchSetSpec) {
+        for (BatchSetVo item : batchSetSpec.getBatchSetItems()) {
+            if (StringUtils.isBlank(item.getFileName())) {
+                throw new IllegalArgumentException("The batch set names no file for the job '" + item.getJobName()
+                        + "', so nothing was scheduled. Give the job a fileName in batch-set.json.");
+            }
+            boolean held;
+            try {
+                held = Files.isRegularFile(ZipUtils.resolveEntry(batchSetSpec.getFolder(), item.getFileName()));
+            } catch (IOException e) {
+                held = false; // The name points outside the archive
+            }
+            if (!held) {
+                throw new IllegalArgumentException("The batch set names the file '" + item.getFileName()
+                        + "' for the job '" + item.getJobName() + "', but does not hold it, so nothing was scheduled. "
+                        + "Add the file to the archive, or correct its name in batch-set.json.");
+            }
+        }
+    }
+
+    /**
      * Starts executing a batch set by scheduling each batch job of the specification. Each job names the person who
-     * uploaded the set: read here, on the request's thread, since nobody is signed in on the thread that starts it.
+     * uploaded the set and runs in the domain that person works in: both are read here, on the request's thread, since
+     * the thread that starts the job has neither.
      * @param batchSetSpec the batch set specification
      */
     private void executeBatchSet(BatchSetSpecification batchSetSpec, StringBuilder txt) {
         txt = txt != null ? txt : new StringBuilder();
         User uploader = userService.currentUser();
+        Domain domain = domainService.currentDomain();
 
         for (BatchSetVo batchSetItem : batchSetSpec.getBatchSetItems()) {
 
@@ -219,7 +294,7 @@ public class BatchSetService {
             // runs on the POST /rest/batch/execute-batch-set request thread. Capture the correlation
             // context now: by the time the task fires (delay ms later) the request is long gone, so
             // without this the log lines for a failing batch-set item name no request at all.
-            Runnable item = MdcContext.wrapRunnable(() -> executeBatchSetItem(execution, uploader));
+            Runnable item = MdcContext.wrapRunnable(() -> executeBatchSetItem(execution, uploader, domain));
             new java.util.Timer().schedule(
                     new TimerTask() {
                         @Override
@@ -235,8 +310,9 @@ public class BatchSetService {
     /**
      * Called in order to execute a batch set item
      * @param uploader the person who uploaded the batch set, or null when there is none
+     * @param domain the domain the batch set was uploaded from, or null when there is none
      */
-    private void executeBatchSetItem(BatchSetExecution batchSetExecution, User uploader) {
+    private void executeBatchSetItem(BatchSetExecution batchSetExecution, User uploader, Domain domain) {
         String batchJobName = batchSetExecution.getBatchSetItem().getJobName();
         String batchFileName = batchSetExecution.getBatchSetItem().getFileName();
         if (StringUtils.isBlank(batchFileName)) {
@@ -266,7 +342,8 @@ public class BatchSetService {
                     in,
                     file.getFileName().toString(),
                     properties,
-                    uploader);
+                    uploader,
+                    domain);
         } catch (Exception e) {
             log.error("Error executing batch set item " + batchJobName + " from file " + file);
         }

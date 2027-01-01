@@ -25,7 +25,7 @@ import type Style from 'ol/style/Style';
 import { LanguageService } from '../../../../core/main-shell/services/language.service';
 import { MapShellService } from '@niord/map/map-shell.service';
 import { GeometryConversionService } from '../../../services/geometry-conversion.service';
-import { readCoordNames } from '../geometry-tree/coord-names';
+import { followCornerEdit, readCoordNames, readCornerLists } from '../geometry-tree/coord-names';
 import { geometryToTree, positionCoordinatesByIndex } from '../geometry-tree/geometry-tree-model';
 import {
   editorBufferStyle,
@@ -93,7 +93,15 @@ export class OlEditorLayer {
   readonly featuresChanged = output<readonly OlFeature[]>();
   readonly selectionChanged = output<readonly string[]>();
 
-  private readonly source = new VectorSource({ wrapX: false });
+  /**
+   * Backed by a `Collection`, so that `getFeatures()` answers in the order the features were added.
+   * With its spatial index alone a source lists them by where they lie on the map and puts a moved
+   * one last, and the order of the features is the order in which a message numbers its positions.
+   */
+  private readonly source = new VectorSource({
+    wrapX: false,
+    features: new Collection<OlFeature>(),
+  });
   private layer: VectorLayer | undefined;
 
   // Interaction handles, built once when the map first appears.
@@ -106,6 +114,8 @@ export class OlEditorLayer {
   private readonly ownedInteractions: Interaction[] = [];
   /** Every OL event listener registered in `ensureInteractions`, unbound on destroy. */
   private readonly listenerKeys: EventsKey[] = [];
+  /** The listeners on the geometries that Modify is changing, from its start to its end. */
+  private readonly reshapeKeys: EventsKey[] = [];
   private interactionsBuilt = false;
 
   // Re-entrancy / idempotency guards.
@@ -144,6 +154,7 @@ export class OlEditorLayer {
         unByKey(key);
       }
       this.listenerKeys.length = 0;
+      this.stopFollowingCorners();
       for (const interaction of this.ownedInteractions) {
         map?.removeInteraction(interaction);
         interaction.dispose();
@@ -247,7 +258,10 @@ export class OlEditorLayer {
       deleteCondition: (event) => shiftKeyOnly(event) && singleClick(event),
     });
     this.listenerKeys.push(
+      // Sent before the first change, also when a press on an edge adds a corner.
+      modify.on('modifystart', (event) => this.followCorners(event.features.getArray())),
       modify.on('modifyend', (event) => {
+        this.stopFollowingCorners();
         this.shiftFeaturesOntoGlobe(event.features.getArray());
         this.emitFeatures();
       }),
@@ -546,6 +560,32 @@ export class OlEditorLayer {
       const geometry = feature.getGeometry();
       if (geometry) shiftOntoGlobe(geometry);
     }
+  }
+
+  /**
+   * Keeps the names of the features' corners with their corners while Modify changes them. Modify
+   * adds, deletes or moves a corner in a change of its own, so each change is looked at by itself;
+   * from the start of a drag to its end a corner can be both added and moved.
+   */
+  private followCorners(features: readonly OlFeature[]): void {
+    this.stopFollowingCorners();
+    for (const feature of features) {
+      const geometry = feature.getGeometry();
+      if (!geometry || readCoordNames(feature).length === 0) continue;
+      let corners = readCornerLists(geometry);
+      this.reshapeKeys.push(
+        geometry.on('change', () => {
+          const before = corners;
+          corners = readCornerLists(geometry);
+          followCornerEdit(feature, before, corners);
+        }),
+      );
+    }
+  }
+
+  private stopFollowingCorners(): void {
+    unByKey(this.reshapeKeys);
+    this.reshapeKeys.length = 0;
   }
 
   private emitFeatures(): void {

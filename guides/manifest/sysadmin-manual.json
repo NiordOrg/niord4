@@ -49,7 +49,7 @@
     "steps": "Window 1280 x 1320 (the drawer's height); Edit Domain (pencil) on row niord-gl-nw",
     "crop": "the editor drawer",
     "needsData": "Domain niord-gl-nw with a map centre, a message sort order, areas and a series; Keycloak client niord-gl-nw present",
-    "note": "niord-gl-nw rather than niord-nw: niord-nw has no map centre and no message sort order, which left an empty list box in the picture. The drawer shows 'Client \"niord-gl-nw\" exists in Keycloak'. Alt text corrected. The three Map Center fields show their values (70, -40, 4), not their names: the text names them in their order (review 2026-11-12)."
+    "note": "niord-gl-nw rather than niord-nw: niord-nw has no map centre and no message sort order, which left an empty list box in the picture. The drawer shows 'Client \"niord-gl-nw\" exists in Keycloak'. Alt text corrected. The three Map Center fields show their values (70, -40, 4), not their names: the text names them in their order (review 2026-11-12). To be taken again: the text beside Publish is now \"The public site and the public API show this domain's published messages\"."
   },
   {
     "manual": "sysadmin-manual", "chapterFile": "05-PromulgationTypes.adoc", "line": 31, "file": "PromulgationTypesPage.png", "caption": "The Promulgation Types page", "inline": false,
@@ -299,12 +299,12 @@
   },
   {
     "manual": "sysadmin-manual", "chapterFile": "09-ScriptResources.adoc", "line": 292, "file": "ScriptResourceHistory.png", "caption": "Script Resource History Dialog", "inline": false,
-    "shows": "Revision History dialog with two revisions ticked and their diff; the Source column shows Import for the newer revision and nothing for the older one, made before the source was recorded",
+    "shows": "Revision History dialog with two revisions ticked and their diff, the older on the left; the Source column shows Import for the newer revision and nothing for the older one, made before the source was recorded",
     "kind": "dialog", "disposition": "retake", "app": "admin", "route": "/sysadmin/script-resources", "role": "sysadmin",
     "steps": "Edit templates/messages/nm-accumulated-report-pdf.ftl (deep link ?path=); History...; tick both revisions",
     "crop": "the Revision History dialog",
     "needsData": "A path with a revision whose source is recorded: in the copy only templates/messages/nm-accumulated-report-pdf.ftl (an Import revision of 2026-11-02 and an older one without source). No revision with the source Editor exists, and making one means saving a script resource",
-    "note": "The User column shows who saved: personal data unless scrubbed. Both revisions read Version 1: the application can give a resource's first change in Niord 4 the version number of its previous entry (SCRIPT9 in be/docs/potential-errors.md). The text does not promise distinct numbers: it says two revisions can share one and their times tell them apart (review 2026-11-12). The copy has no other path with an Import revision to show instead."
+    "note": "The User column shows who saved: personal data unless scrubbed. Both revisions read Version 1: the application can give a resource's first change in Niord 4 the version number of its previous entry (SCRIPT9 in be/docs/potential-errors.md). The text does not promise distinct numbers: it says two revisions can share one and their times tell them apart (review 2026-11-12). The copy has no other path with an Import revision to show instead. To be taken again: the comparison now shows the older revision on the left, also when both have the same version number."
   },
   {
     "manual": "sysadmin-manual", "chapterFile": "10-Categories.adoc", "line": 17, "file": "CategoriesPage.png", "caption": "Categories", "inline": false,
@@ -376,7 +376,7 @@
     "steps": "Fetch report.pdf (domain niord-nw, status PUBLISHED, lang en, report standard); render page 1 of the PDF",
     "crop": "page 1 of the PDF, its content",
     "needsData": "Published NW messages",
-    "note": "Not a browser capture: the PDF's first page is drawn with PDF.js. The copy's NM report was refused: its template prints the date the Danish way ('11. November 2026'); the base product's Standard report is shown instead."
+    "note": "Not a browser capture: the PDF's first page is drawn with PDF.js. The copy's NM report was refused: its template prints the date the Danish way ('11. November 2026'); the base product's Standard report is shown instead. To be taken again: the PDF is set in Liberation Sans, not in the PDF reader's Helvetica."
   },
   {
     "manual": "sysadmin-manual", "chapterFile": "11-PrintReports.adoc", "line": 80, "file": "PrintReportEditPage.png", "caption": "Print Report Editor Page", "inline": false,

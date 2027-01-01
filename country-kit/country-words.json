@@ -103,6 +103,11 @@
       "word": "Nuuk",
       "path": "ui-apps/info/src/app/shared/utils/zoned-date-grid.spec.ts",
       "reason": "the same wall-clock grid in the public site, as the backend's NavWarnDateFormatterZoneGridTest pins it, with Greenland's zone for its clock changes at 23:00 and 00:00 local; no zone outside Greenland reproduces them, and GL's deployments run in it; permanent"
+    },
+    {
+      "word": "Nuuk",
+      "path": "ui-apps/admin/src/app/shared/utils/time-zone-options.ts",
+      "reason": "one row of the general table of renamed zones, which gives every zone Chromium lists under a former name its present one; permanent"
     }
   ]
 }

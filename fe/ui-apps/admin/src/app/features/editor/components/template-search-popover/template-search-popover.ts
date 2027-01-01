@@ -30,6 +30,7 @@ import { mediaQuerySignal } from '../../../../shared/utils/media-query';
 import { MessageDetailsRenderer } from '../../../messages/components/message-details-renderer/message-details-renderer';
 import type { Message } from '../../../messages/models/message.model';
 import type { SystemCategory } from '../../../messages/models/template.model';
+import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { CategoriesApiService } from '../../../messages/services/api/categories-api.service';
 import {
   categoryName,
@@ -184,6 +185,7 @@ import {
             [message]="example.value()!"
             [showPromulgation]="true"
             [language]="lang()"
+            (referenceClicked)="openReference($event)"
           />
         } @else {
           <p class="p-2 text-sm text-fg-subtle">
@@ -201,6 +203,7 @@ export class TemplateSearchPopover {
   private readonly language = inject(LanguageService);
   private readonly apiBaseUrl = inject(APP_CONFIG).apiBaseUrl;
   private readonly destroyRef = inject(DestroyRef);
+  private readonly detailsDialog = inject(MessageDetailsDialogService);
 
   /** The clicked template (hydrated). The host closes over which mainType invoked the popover. */
   readonly picked = output<SystemCategory>();
@@ -401,6 +404,12 @@ export class TemplateSearchPopover {
   protected pick(cat: SystemCategory): void {
     this.popover().close();
     this.picked.emit(cat);
+  }
+
+  /** A reference's ID was clicked in the example: the message opens in place of the popover. */
+  protected openReference(id: string): void {
+    this.popover().close();
+    this.detailsDialog.open(id, [id]);
   }
 
   private clearActive(): void {

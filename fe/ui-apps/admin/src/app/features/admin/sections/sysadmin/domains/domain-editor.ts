@@ -10,24 +10,26 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { disabled, form, FormField, max, min, required } from '@angular/forms/signals';
+import { disabled, form, FormField, max, min, required, validate } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { Drawer } from '../../../../../shared/components/drawer/drawer';
+import { latitudeError, longitudeError } from '../../../../../shared/forms/position-limits';
 import { Select } from '../../../../../shared/forms/select/select';
+import { timeZoneOptions } from '../../../../../shared/utils/time-zone-options';
 import { AreasField } from '../../../../messages/components/areas-field/areas-field';
 import { CategoriesField } from '../../../../messages/components/categories-field/categories-field';
 import { MessageSeriesField } from '../../../../messages/components/message-series-field/message-series-field';
 import type { AdminDomain } from '../../../models/admin-domain.model';
 import { DomainsAdminApiService } from '../../../services/api/domains-admin-api.service';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import {
   MESSAGE_SORT_ORDER_OPTIONS,
   ZOOM_MAX,
   ZOOM_MIN,
   buildDomainPayload,
-  timeZoneOptions,
   type DomainFormValue,
 } from './domain-rules';
 import type { DomainEditorModel } from './domains-page';
@@ -95,12 +97,14 @@ export class DomainEditor {
   private readonly api = inject(DomainsAdminApiService);
   private readonly facade = inject(DomainsFacade);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly transloco = inject(TranslocoService);
   private readonly language = inject(LanguageService);
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<DomainEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<DomainEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -116,7 +120,12 @@ export class DomainEditor {
     required(path.timeZone);
     min(path.zoomLevel, ZOOM_MIN);
     max(path.zoomLevel, ZOOM_MAX);
+    validate(path.lat, ({ value }) => latitudeError(value()));
+    validate(path.lon, ({ value }) => longitudeError(value()));
   });
+
+  protected readonly latInvalid = computed(() => this.form.lat().invalid());
+  protected readonly lonInvalid = computed(() => this.form.lon().invalid());
 
   /**
    * Net change against the opened values. Signal Forms' `dirty` tracks user
@@ -242,11 +251,17 @@ export class DomainEditor {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.domains.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
-      error: () => {
-        this.saving.set(false);
-        this.notifications.error('admin.domains.toast.saveError');
+      error: (error: unknown) => {
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
+        this.refusals.tell(
+          error,
+          'admin.domains.toast.saveRefused',
+          'admin.domains.toast.saveError',
+          this.model() === model ? undefined : domain.domainId,
+        );
       },
     });
   }

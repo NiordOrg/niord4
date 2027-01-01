@@ -135,6 +135,27 @@ describe('TeaserComponent', () => {
     expect(localStorage.getItem('niord-info.language')).toBeNull();
   });
 
+  /** Where a click on the teaser leads. */
+  const target = () =>
+    (fixture.nativeElement as HTMLElement)
+      .querySelector('a[aria-labelledby="teaser-banner"]')!
+      .getAttribute('href');
+
+  // The site opens in a tab of its own, which knows nothing of the language the banner is in.
+  it('opens the site in the language the teaser is in', async () => {
+    setup({ lang: 'zz' });
+    fixture.detectChanges();
+    await answerList();
+    expect(target()).toBe('/messages/map?lang=zz');
+  });
+
+  it("opens the site in the language shown when the address names none, or one it can't", async () => {
+    setup({ lang: 'de' });
+    fixture.detectChanges();
+    await answerList();
+    expect(target()).toBe('/messages/map?lang=en');
+  });
+
   /** The notice a failed read leaves on the chart, if there is one. */
   const notice = () =>
     (fixture.nativeElement as HTMLElement).querySelector('[role="status"]')!.textContent!.trim();

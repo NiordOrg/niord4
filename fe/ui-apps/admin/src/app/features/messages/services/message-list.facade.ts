@@ -18,7 +18,7 @@ import { MessagesApiService } from './api/messages-api.service';
 import { MessageSelectionService } from './message-selection.service';
 import { MessagesFilterFacade } from './messages-filter.facade';
 import { MessagesShellFacade } from './messages-shell.facade';
-import { publicationFilterErrorDetail } from './publication-filter-error';
+import { publicationFilterError } from './publication-filter-error';
 import { topAreaWithinLevels } from '../../../shared/utils/group-by-top-area';
 import { NO_AREA_SENTINEL_ID } from '../models/message.model';
 import type { Message, MessageArea } from '../models/message.model';
@@ -38,6 +38,8 @@ interface SearchRequest {
 export interface GroupedMessageEntry {
   readonly message: Message;
   readonly areaHeading?: MessageArea;
+  /** With a heading: the message series of the messages under it, once each. */
+  readonly headingSeriesIds?: readonly string[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -55,6 +57,8 @@ export class MessageListFacade {
   private readonly _loading = signal(false);
   private readonly _error = signal<unknown | null>(null);
   private readonly _indexIncomplete = signal(false);
+  /** Whether a search has been answered since the list was last cleared. */
+  private readonly _answered = signal(false);
 
   readonly messages = this._messages.asReadonly();
   readonly total = this._total.asReadonly();
@@ -62,6 +66,20 @@ export class MessageListFacade {
   readonly loading = this._loading.asReadonly();
   readonly error = this._error.asReadonly();
   readonly hasMore = computed(() => this._messages().length < this._total());
+
+  /**
+   * Whether the search on screen was answered and found no message. False while a search is under
+   * way or has failed, and before the first one, when an empty list says nothing yet.
+   */
+  readonly foundNothing = computed(
+    () => this._answered() && !this._loading() && this._error() === null && this._total() === 0,
+  );
+
+  /**
+   * Whether it was a further page that failed: its error belongs at the end of the rows, where the
+   * reader asked for it, and not above the list. The page number goes back to 0 with every new search.
+   */
+  readonly moreFailed = computed(() => this._error() !== null && this._page() > 0);
 
   /**
    * Whether the last answer was a free-text search the backend ran while its search index was still
@@ -79,7 +97,7 @@ export class MessageListFacade {
    * as a generic list error it reads as "search is broken"; left unsaid it reads
    * as "this publication contains nothing" — an answer, and the wrong one.
    */
-  readonly publicationFilterError = computed(() => publicationFilterErrorDetail(this._error()));
+  readonly publicationFilterError = computed(() => publicationFilterError(this._error()));
 
   readonly groupedMessages = computed<readonly GroupedMessageEntry[]>(() => {
     const list = this._messages();
@@ -88,23 +106,21 @@ export class MessageListFacade {
     }
     const result: GroupedMessageEntry[] = [];
     let lastTopAreaId: number | undefined;
+    let seriesIds: string[] = [];
     for (const message of list) {
-      const top = this.topArea(message);
-      if (top) {
-        if (lastTopAreaId !== top.id) {
-          lastTopAreaId = top.id;
-          result.push({ message, areaHeading: top });
-          continue;
-        }
-      } else if (lastTopAreaId !== NO_AREA_SENTINEL_ID) {
-        lastTopAreaId = NO_AREA_SENTINEL_ID;
-        result.push({
-          message,
-          areaHeading: { id: NO_AREA_SENTINEL_ID } as MessageArea,
-        });
-        continue;
+      const areaHeading = this.topArea(message) ?? ({ id: NO_AREA_SENTINEL_ID } as MessageArea);
+      if (lastTopAreaId !== areaHeading.id) {
+        lastTopAreaId = areaHeading.id;
+        // The heading's own list, which the messages that follow under it fill.
+        seriesIds = [];
+        result.push({ message, areaHeading, headingSeriesIds: seriesIds });
+      } else {
+        result.push({ message });
       }
-      result.push({ message });
+      const seriesId = message.messageSeries?.seriesId;
+      if (seriesId && !seriesIds.includes(seriesId)) {
+        seriesIds.push(seriesId);
+      }
     }
     return result;
   });
@@ -138,6 +154,7 @@ export class MessageListFacade {
         this._total.set(0);
         this._page.set(0);
         this._indexIncomplete.set(false);
+        this._answered.set(false);
       }
     });
 
@@ -248,11 +265,11 @@ export class MessageListFacade {
     this.retry$.next();
   }
 
-  /** Force a refetch of the current search (e.g. after a bulk status update). */
+  /**
+   * Force a refetch of the current search from its first page (e.g. after a bulk status update). A
+   * read still running is replaced: it may have been answered before the change that asks for this.
+   */
   refresh(): void {
-    if (this._loading()) {
-      return;
-    }
     this.refresh$.next();
   }
 
@@ -274,6 +291,7 @@ export class MessageListFacade {
       this._messages.set(rows);
     }
     this._total.set(result.total);
+    this._answered.set(true);
     // An appended page keeps the mark of the pages before it: their rows are still on screen and
     // may still miss messages, even when this page came from a complete index.
     const marked = result.indexIncomplete === true;

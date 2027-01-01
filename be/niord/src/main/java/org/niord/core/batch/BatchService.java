@@ -28,6 +28,7 @@ import org.niord.core.batch.vo.BatchInstanceVo;
 import org.niord.core.batch.vo.BatchStatusVo;
 import org.niord.core.batch.vo.BatchTypeVo;
 import org.niord.core.bootstrap.BootstrapRun;
+import org.niord.core.domain.Domain;
 import org.niord.core.domain.DomainService;
 import org.niord.core.sequence.DefaultSequence;
 import org.niord.core.sequence.Sequence;
@@ -172,12 +173,13 @@ public class BatchService extends BaseService implements SettingValueCheck {
      * Creates and initializes a new batch job data entity
      *
      * @param user the person who starts the job, or null when there is none
+     * @param domain the domain the job runs in, or null when there is none
      */
-    private BatchData initBatchData(String jobName, Map<String, Object> properties, User user) {
+    private BatchData initBatchData(String jobName, Map<String, Object> properties, User user, Domain domain) {
         // Construct a new batch data entity
         BatchData job = new BatchData();
         job.setUser(user);
-        job.setDomain(domainService.currentDomain());
+        job.setDomain(domain);
         job.setJobName(jobName);
         job.setJobNo(getNextJobNo(jobName));
         if (properties != null) {
@@ -195,7 +197,8 @@ public class BatchService extends BaseService implements SettingValueCheck {
     // PORT: dropped CDI @ActivateRequestContext (no Spring analog).
     public long startBatchJobWithJsonData(String jobName, Object data, String dataFileName, Map<String, Object> properties) throws Exception {
 
-        BatchData job = initBatchData(jobName, properties, userService.currentUser());
+        BatchData job = initBatchData(jobName, properties, userService.currentUser(),
+                domainService.currentDomain());
 
         if (data != null) {
             dataFileName = StringUtils.isNotBlank(dataFileName) ? dataFileName : "batch-data.json";
@@ -218,23 +221,27 @@ public class BatchService extends BaseService implements SettingValueCheck {
     @Transactional
     // PORT: dropped CDI @ActivateRequestContext (no Spring analog).
     public long startBatchJobWithDataFile(String jobName, InputStream in, String dataFileName, Map<String, Object> properties) throws IOException {
-        return startBatchJobWithDataFile(jobName, in, dataFileName, properties, userService.currentUser());
+        return startBatchJobWithDataFile(jobName, in, dataFileName, properties, userService.currentUser(),
+                domainService.currentDomain());
     }
 
     /**
-     * Starts a new file-based batch job in the name of the given person, for a caller whose thread has no signed-in
-     * user. The name is for the Batch Jobs page and the record of changes; it gives the job no right.
+     * Starts a new file-based batch job in the name of the given person and in the given domain, for a caller whose
+     * thread has no signed-in user and no current domain. The name is for the Batch Jobs page and the record of
+     * changes; it gives the job no right. The domain is the one an import checks its rows against: a publication
+     * series of another domain is skipped.
      *
      * @param jobName the batch job name
      * @param user the person who starts the job, or null when there is none
+     * @param domain the domain the job runs in, or null when there is none
      * @throws IllegalArgumentException when the data file name does not name a file directly inside the
      *                                  job's execution folder
      */
     @Transactional
     public long startBatchJobWithDataFile(String jobName, InputStream in, String dataFileName, Map<String, Object> properties,
-                                          User user) throws IOException {
+                                          User user, Domain domain) throws IOException {
 
-        BatchData job = initBatchData(jobName, properties, user);
+        BatchData job = initBatchData(jobName, properties, user, domain);
 
         if (in != null) {
             job.setDataFileName(dataFileName);

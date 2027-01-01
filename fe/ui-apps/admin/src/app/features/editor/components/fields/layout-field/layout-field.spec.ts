@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, signal } from '@angular/core';
+import { Component, type Signal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { form } from '@angular/forms/signals';
@@ -48,6 +48,12 @@ class StubFacade {
   readonly editableState = signal(true);
   message = () => this.messageState();
   editableNow = () => this.editableState();
+  /** Whether the field says that an upload of it runs; undefined once it is gone. */
+  uploading: Signal<boolean> | undefined;
+  trackUploads = (_fieldId: string, running: Signal<boolean>) => {
+    this.uploading = running;
+    return () => (this.uploading = undefined);
+  };
   setThumbnail = vi.fn((path: string) => {
     this.messageState.update((m) => (m ? { ...m, thumbnailPath: path } : m));
   });
@@ -217,6 +223,41 @@ describe('LayoutField', () => {
     );
   });
 
+  it('says that it uploads while a picture, picked or taken from the map, is on its way', async () => {
+    const { fixture, facade, uploadFile } = setup();
+    await fixture.whenStable();
+    expect(facade.uploading?.()).toBe(false);
+
+    uploadFile();
+    expect(facade.uploading?.()).toBe(true);
+    httpMock.expectOne(UPLOAD_URL).flush('messages/temp/xyz/3/custom_thumb_256.png');
+    expect(facade.uploading?.()).toBe(false);
+
+    const dialog = fixture.debugElement.query(By.directive(ThumbnailMapDialog))
+      .componentInstance as ThumbnailMapDialog;
+    dialog.thumbnailCaptured.emit('data:image/png;base64,AAAA');
+    expect(facade.uploading?.()).toBe(true);
+    httpMock.expectOne(UPLOAD_URL).error(new ProgressEvent('error'));
+    expect(facade.uploading?.()).toBe(false);
+
+    fixture.destroy();
+    expect(facade.uploading).toBeUndefined();
+  });
+
+  it('a picture taken from the map for a former edit folder is not set', async () => {
+    const { fixture, facade } = setup();
+    await fixture.whenStable();
+    const dialog = fixture.debugElement.query(By.directive(ThumbnailMapDialog))
+      .componentInstance as ThumbnailMapDialog;
+    dialog.thumbnailCaptured.emit('data:image/png;base64,AAAA');
+    facade.messageState.update((m) => ({ ...m!, editRepoPath: 'messages/temp/new' }));
+    await fixture.whenStable();
+
+    httpMock.expectOne(UPLOAD_URL).flush('messages/temp/xyz/3/custom_thumb_256.png');
+    expect(facade.setThumbnail).not.toHaveBeenCalled();
+    expect(TestBed.inject(NotificationService).success).not.toHaveBeenCalled();
+  });
+
   it('disables the select-from-map button when not editable', async () => {
     const { fixture, facade, button } = setup();
     facade.editableState.set(false);
@@ -254,5 +295,23 @@ describe('LayoutField', () => {
     await fixture.whenStable();
 
     expect(host.form.separatePage().value()).toBe(true);
+  });
+
+  it('a picture for the message open before is not put on the one open now', async () => {
+    const { fixture, facade, uploadFile } = setup();
+    await fixture.whenStable();
+    uploadFile();
+    const upload = httpMock.expectOne(UPLOAD_URL);
+    const field = fixture.debugElement.query(By.directive(LayoutField))
+      .componentInstance as unknown as { onThumbnailCaptured: (dataUrl: string) => void };
+    field.onThumbnailCaptured('data:image/png;base64,AA');
+    const capture = httpMock.expectOne((req) => req.method === 'PUT');
+
+    facade.messageState.set({ id: 'm-2', editRepoPath: 'messages/temp/abc', revision: 1 });
+    TestBed.tick();
+    // An ended upload is cancelled; one that is still listened to gives its late answer.
+    if (!upload.cancelled) upload.flush('messages/temp/xyz/3/custom.png');
+    capture.flush('messages/temp/xyz/3/custom.png');
+    expect(facade.setThumbnail).not.toHaveBeenCalled();
   });
 });

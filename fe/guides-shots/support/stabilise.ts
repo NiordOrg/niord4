@@ -26,7 +26,7 @@ const STABILISER_CSS = `
 ::-webkit-scrollbar {
   display: none !important;
 }
-html:not(.guides-show-badge) app-main-header div.relative.shrink-0 > span {
+html:not(.guides-show-badge) app-main-header div.relative.shrink-0 > div {
   display: none !important;
 }
 .execution-mode,

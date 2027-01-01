@@ -193,9 +193,4 @@ export class BatchPage {
   protected openUpload(): void {
     this.importDialog().open();
   }
-
-  /** The "view batch job" link target for the import dialog's result slot. */
-  protected jobLinkFor(jobName: string): string {
-    return `/sysadmin/batch/${jobName}`;
-  }
 }

@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import en from '../../../../../../../languages/en/i18n/admin/en.json';
 import { NotificationService } from '../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../testing/transloco-testing';
 import { FileUpload } from './file-upload';
@@ -85,6 +86,13 @@ describe('FileUpload', () => {
     req.flush([]);
   });
 
+  it('has one tab stop, the button: the file input it opens is out of the way', () => {
+    const { el } = setup();
+    const input = el.querySelector('input[type="file"]')!;
+    expect(input.getAttribute('tabindex')).toBe('-1');
+    expect(input.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('uploads a dropped file', () => {
     const { fixture } = setup();
     triggerDrop(fixture, [makeFile('b.png')]);
@@ -138,6 +146,62 @@ describe('FileUpload', () => {
       fileName: 'a.png',
     });
     expect(failed).toHaveBeenCalledWith({ fileName: 'a.png', status: 500 });
+  });
+
+  it.each([
+    {
+      name: 'a refusal with a reason',
+      status: 413,
+      body: { status: 413, detail: 'a message can hold at most 200 files while it is edited' },
+      key: 'shared.fileUpload.refused',
+      params: {
+        fileName: 'a.png',
+        detail: 'a message can hold at most 200 files while it is edited',
+      },
+    },
+    {
+      name: 'a file the proxy finds too large (an HTML page)',
+      status: 413,
+      body: '<html><head><title>413 Request Entity Too Large</title></head></html>',
+      key: 'shared.fileUpload.tooLarge',
+      params: { fileName: 'a.png' },
+    },
+    {
+      name: 'a file the server finds too large (a sentence without the limit)',
+      status: 413,
+      body: { status: 413, detail: 'Maximum upload size exceeded' },
+      key: 'shared.fileUpload.tooLarge',
+      params: { fileName: 'a.png' },
+    },
+  ])('$name says why the file was not uploaded', ({ status, body, key, params }) => {
+    const { fixture, notifications, component } = setup();
+    const failed = vi.fn();
+    component.failed.subscribe(failed);
+
+    triggerBrowse(fixture, [makeFile('a.png')]);
+    httpMock.expectOne(URL).flush(body, { status, statusText: 'x' });
+
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith(key, params);
+    expect(failed).toHaveBeenCalledWith({ fileName: 'a.png', status });
+  });
+
+  it('reads the reason of an upload whose answer is text', () => {
+    const { fixture, notifications } = setup();
+    fixture.componentRef.setInput('responseType', 'text');
+    triggerBrowse(fixture, [makeFile('a.png')]);
+    const detail = 'The picture is too large: it is 30001 x 1 pixels';
+    httpMock
+      .expectOne(URL)
+      .flush(JSON.stringify({ status: 400, detail }), { status: 400, statusText: 'x' });
+
+    expect(notifications.error).toHaveBeenCalledExactlyOnceWith('shared.fileUpload.refused', {
+      fileName: 'a.png',
+      detail,
+    });
+  });
+
+  it('the text for a too large file names the limit', () => {
+    expect(en.shared.fileUpload.tooLarge).toContain('50 MB');
   });
 
   it('forwards accept and multiple to the native input', async () => {
@@ -212,6 +276,19 @@ describe('FileUpload', () => {
     expect(failed).toHaveBeenCalledWith({ fileName: 'a.png', status: 500 });
     expect(notifications.error).toHaveBeenCalledTimes(1);
     expect(uploaded).toHaveBeenCalledExactlyOnceWith([{ fileName: 'b.png' }]);
+  });
+
+  it('says that it uploads until the last picked file is done; a failed one no longer counts', () => {
+    const { fixture, component } = setup();
+    fixture.componentRef.setInput('multiple', true);
+    expect(component.uploading()).toBe(false);
+
+    triggerBrowse(fixture, [makeFile('a.txt'), makeFile('b.txt')]);
+    expect(component.uploading()).toBe(true);
+    httpMock.expectOne(URL).flush([]);
+    expect(component.uploading()).toBe(true);
+    httpMock.expectOne(URL).flush('', { status: 500, statusText: 'Server Error' });
+    expect(component.uploading()).toBe(false);
   });
 
   it('blocks all input when disabled', async () => {

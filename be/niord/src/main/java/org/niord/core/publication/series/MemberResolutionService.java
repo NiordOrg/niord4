@@ -55,6 +55,7 @@ import org.niord.model.message.MainType;
 import org.niord.model.message.Status;
 import org.niord.model.message.Type;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -267,7 +268,13 @@ public class MemberResolutionService extends BaseService {
      * @param interval the issue's window
      * @param manualIncludes uids a curator added, or null
      * @param manualExcludes uids a curator removed, or null
+     * @throws UnresolvableOperandException if an operand names nothing. It does not
+     *         mark the transaction for rollback: nothing was written, and a reader
+     *         that answers "cannot be read" instead (the message search, the issue
+     *         list) would otherwise fail at its own commit. A caller that lets it
+     *         through, as the publish does, still rolls back
      */
+    @Transactional(noRollbackFor = UnresolvableOperandException.class)
     public Resolution resolve(ResolvedCriteria criteria, Interval interval,
                               Set<String> manualIncludes, Set<String> manualExcludes) {
         if (criteria == null || interval == null) {
@@ -311,7 +318,7 @@ public class MemberResolutionService extends BaseService {
         }
 
         List<ResolutionWarningVo> warnings =
-                warningsFor(candidates, members, nullDated, interval, manualExcludes);
+                warningsFor(criteria, candidates, members, nullDated, interval, manualExcludes);
 
         return new Resolution(decisions, candidateUids, members, misses, warnings);
     }
@@ -324,7 +331,8 @@ public class MemberResolutionService extends BaseService {
      * that context can raise it without this method pretending to knowledge it
      * does not have.
      */
-    private List<ResolutionWarningVo> warningsFor(List<MessageFacts> candidates,
+    private List<ResolutionWarningVo> warningsFor(ResolvedCriteria criteria,
+                                                  List<MessageFacts> candidates,
                                                   Set<String> members,
                                                   List<MessageFacts> nullDated,
                                                   Interval interval,
@@ -332,16 +340,18 @@ public class MemberResolutionService extends BaseService {
         List<ResolutionWarningVo> out = new ArrayList<>();
 
         // The class an exclusions panel is structurally blind to: these messages
-        // ARE members, so a curator scanning exclusions never sees them. Since
-        // R-xxxii a withdrawn candidate is a member only when it was withdrawn
-        // AFTER the cut-off -- or when nothing dates the withdrawal and the date
-        // half alone kept it -- so membership is the whole test.
-        List<String> aliveButWithdrawn = new ArrayList<>();
-        for (MessageFacts f : candidates) {
-            if (members.contains(f.uid()) && f.isWithdrawn()) {
-                aliveButWithdrawn.add(f.uid());
-            }
-        }
+        // ARE members, so a curator scanning exclusions never sees them. In a
+        // series that asks for what is still in force, a withdrawn candidate is a
+        // member only when it was withdrawn AFTER the cut-off -- or when nothing
+        // dates the withdrawal and the date half alone kept it -- so membership is
+        // the whole test there. A series that does not ask prints what was over by
+        // the cut-off as well, and that is no surprise, so those are left out.
+        List<MessageFacts> withdrawnMembers = candidates.stream()
+                .filter(f -> members.contains(f.uid()) && f.isWithdrawn())
+                .toList();
+        List<String> aliveButWithdrawn = criteria.aliveAtCutoff()
+                ? withdrawnMembers.stream().map(MessageFacts::uid).toList()
+                : notKnownToBeOverBy(withdrawnMembers, interval.cutoff());
         if (!aliveButWithdrawn.isEmpty()) {
             out.add(ResolutionWarningVo.of(ResolutionWarningCode.CANCELLED_BUT_DATE_ALIVE, aliveButWithdrawn));
         }
@@ -1116,6 +1126,24 @@ public class MemberResolutionService extends BaseService {
                     withdrawnAt.get(f.uid())));
         }
         return out;
+    }
+
+    /**
+     * The withdrawn messages that were not over by the cut-off, as far as anything says: neither past their own
+     * validity end nor cancelled or expired, on the cut-off itself included. One whose withdrawal nothing dates stays.
+     */
+    private List<String> notKnownToBeOverBy(List<MessageFacts> withdrawn, Date cutoff) {
+        List<String> uids = withdrawn.stream()
+                .filter(f -> f.publishDateTo() == null || f.publishDateTo().after(cutoff))
+                .map(MessageFacts::uid)
+                .toList();
+        if (uids.isEmpty()) {
+            return uids;
+        }
+        Map<String, Date> withdrawnAt = withdrawnAtByUid(uids);
+        return uids.stream()
+                .filter(uid -> !withdrawnAt.containsKey(uid) || withdrawnAt.get(uid).after(cutoff))
+                .toList();
     }
 
     /**

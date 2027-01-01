@@ -19,7 +19,7 @@ import { AdminSectionPage } from '../../../shell/admin-section-page';
 import { createClientPager } from '../../../utils/client-pager';
 import { ADMIN_PAGE_SIZE } from '../../../utils/kit-constants';
 import { SeriesEditor } from './series-editor';
-import { currentYearIn, numberAssigned } from './series-rules';
+import { currentYearIn, isAllowedSeriesId, numberAssigned } from './series-rules';
 import { SeriesFacade } from './series.facade';
 
 /** Editor-drawer input: the open mode plus the series the drawer opens on. */
@@ -91,6 +91,7 @@ export class SeriesPage {
     this.language.selectedLanguage();
     return this.pager.paged().map((series) => ({
       series,
+      idInvalid: !isAllowedSeriesId(series.seriesId),
       typeLabel: this.typeLabel(series),
       sequenceLabel: this.transloco.translate(
         `admin.series.sequenceType.${series.numberSequenceType}`,
@@ -129,8 +130,9 @@ export class SeriesPage {
     this.editorModel.set({ mode: 'add', series: { ...series, seriesId: '' } });
   }
 
-  protected onEditorSaved(): void {
-    this.editorModel.set(undefined);
+  /** Closes the drawer of what was saved; one opened since stays, with what is typed in it. */
+  protected onEditorSaved(saved: SeriesEditorModel): void {
+    this.editorModel.update((open) => (open === saved ? undefined : open));
     this.facade.refresh();
   }
 

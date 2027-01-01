@@ -85,9 +85,11 @@
               <td [attr.lang]="source.descs[0]?.lang">{{ source.descs[0]?.name }}</td>
               <td [attr.lang]="source.descs[0]?.lang">{{ source.descs[0]?.abbreviation }}</td>
               <td class="text-right whitespace-nowrap">
+                <!-- Enabled for the focus the closing drawer gives back; the click itself waits. -->
                 <button
                   type="button"
-                  class="icon-button text-xs"
+                  class="icon-button text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+                  [attr.aria-disabled]="waitsForSave(source) ? 'true' : null"
                   [attr.aria-label]="'admin.sources.editSource' | transloco"
                   (click)="editSource(source)"
                 >
@@ -119,7 +121,7 @@
 
   <app-source-editor
     [model]="editorModel()"
-    (saved)="onEditorSaved()"
+    (saved)="onEditorSaved($event)"
     (closed)="editorModel.set(undefined)"
   />
 
@@ -127,6 +129,7 @@
     titleKey="admin.sources.import.title"
     [uploadUrl]="api.uploadUrl()"
     entityKey="admin.sections.sources.label"
+    [jobLink]="importJobLink()"
     (closed)="onImportClosed()"
   />
 

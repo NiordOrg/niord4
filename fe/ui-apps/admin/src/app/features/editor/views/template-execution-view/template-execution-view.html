@@ -71,6 +71,18 @@
       </div>
     </app-card>
 
+    @if (valuesNotKept()) {
+      <div class="message message-info mb-4" role="note" data-testid="template-values-not-kept">
+        <app-icon name="lucideInfo" class="message-icon" />
+        <span>{{ 'editor.template.valuesNotKept' | transloco }}</span>
+      </div>
+    }
+    @if (otherText()) {
+      <div class="message message-info mb-4" role="note" data-testid="template-other-text">
+        <app-icon name="lucideInfo" class="message-icon" />
+        <span>{{ 'editor.template.otherText' | transloco }}</span>
+      </div>
+    }
     @if (templates().length > 0) {
       <app-template-execute-fields
         [templates]="templates()"
@@ -121,7 +133,13 @@
           {{ 'editor.template.preview.updating' | transloco }}
         }
         @case ('error') {
-          <span class="text-danger">{{ 'editor.template.preview.failed' | transloco }}</span>
+          <span class="text-danger">
+            @if (previewRefusal(); as detail) {
+              {{ 'editor.template.preview.refused' | transloco: { detail } }}
+            } @else {
+              {{ 'editor.template.preview.failed' | transloco }}
+            }
+          </span>
         }
         @case ('ready') {
           {{ 'editor.template.preview.updated' | transloco }}
@@ -146,7 +164,7 @@
 <!-- Selection drawer (always mounted so its slide-out animation runs on close). -->
 <app-template-selection-drawer
   [visible]="drawerOpen()"
-  [preselectedIds]="selectedIds()"
+  [preselected]="templates()"
   (confirmed)="onDrawerConfirm($event)"
   (closed)="drawerOpen.set(false)"
 />

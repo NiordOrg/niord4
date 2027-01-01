@@ -42,12 +42,16 @@ const END_ALIGNED_POSITIONS: ConnectedPosition[] = [
  * are set automatically by `CdkMenuTrigger`, so no manual `[attr.aria-*]`.
  *
  * It also honours {@link MENU_CARET_HANDOFF_ATTR}: focus moving to a field marked with that
- * attribute keeps the menu up instead of dismissing it, until the user types there.
+ * attribute keeps the menu up instead of dismissing it, until the user types there. Escape closes the
+ * open menu wherever the focus is, such a field included.
  */
 @Directive({
   selector: '[appMenuTriggerFor]',
   exportAs: 'appMenuTrigger',
-  host: { '(document:focusin)': 'onDocumentFocusIn($event)' },
+  host: {
+    '(document:focusin)': 'onDocumentFocusIn($event)',
+    '(document:keydown.escape)': 'onDocumentEscape($event)',
+  },
   hostDirectives: [
     {
       directive: CdkMenuTrigger,
@@ -117,6 +121,18 @@ export class MenuTriggerFor {
     }
     this.armedHandoff = field;
     field.addEventListener('input', this.closeOnHandoffInput, { once: true });
+  }
+
+  /**
+   * Closes the open menu on an Escape pressed outside it. CDK answers the key only while the focus is
+   * in the menu, and marks the key as answered; so does whatever else took this Escape.
+   */
+  protected onDocumentEscape(event: Event): void {
+    if (event.defaultPrevented || !this.isOpen()) {
+      return;
+    }
+    event.preventDefault();
+    this.close();
   }
 
   private readonly closeOnHandoffInput = (): void => {

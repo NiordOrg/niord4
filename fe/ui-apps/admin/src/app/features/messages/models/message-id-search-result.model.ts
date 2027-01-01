@@ -18,3 +18,19 @@ export interface MessageIdSearchResult {
   readonly status?: string;
   readonly title?: string;
 }
+
+/** A text typed for the ID of a message that is no such ID, or not known to be one yet. */
+export interface TypedMessageId {
+  readonly text: string;
+  /** What its look-up told: no message has that ID, or nothing because it failed. Unset until then. */
+  readonly answer?: 'unknown' | 'failed';
+}
+
+/** The found message whose whole ID the typed text is, in any letter case. */
+export function findWholeId(
+  results: readonly MessageIdSearchResult[],
+  text: string,
+): MessageIdSearchResult | undefined {
+  const id = text.trim().toLowerCase();
+  return results.find((candidate) => candidate.messageId.toLowerCase() === id);
+}

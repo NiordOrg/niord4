@@ -1,4 +1,13 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  Injector,
+  viewChildren,
+} from '@angular/core';
 import { CdkDrag, CdkDragHandle, type CdkDragDrop, CdkDropList } from '@angular/cdk/drag-drop';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 
@@ -11,6 +20,7 @@ import { Select } from '../../../../../shared/forms/select/select';
 import { Icon } from '../../../../../shared/icons/icon';
 import { MessageIdField } from '../../../../messages/components/message-id-field/message-id-field';
 import { MessageReferenceType } from '../../../../messages/components/message-reference-type/message-reference-type';
+import type { TypedMessageId } from '../../../../messages/models/message-id-search-result.model';
 import {
   type MessageReference,
   REFERENCE_TYPES,
@@ -34,8 +44,9 @@ interface ReferenceTypeOption {
  * (CDK drag-drop reorder), `setReferenceField(i, patch)` (the per-row
  * `MessageIdField` autocomplete target + the 5-value type select), and `setReferenceDesc(i, lang,
  * text)` (per-language description). No form-model slice — references never mirror into the value
- * layer; every mutation marks the message dirty through the facade. The viewer renders
- * each reference via {@link MessageReferenceType}; clicking one opens the message-details dialog.
+ * layer; every mutation marks the message dirty through the facade. A text typed for an ID that is no
+ * message's (yet) goes to `setReferenceTyped(i, typed)`, so that it is there again after a change of
+ * tab. The viewer renders each reference via {@link MessageReferenceType}; clicking one opens the message-details dialog.
  */
 @Component({
   selector: 'app-references-field-editor',
@@ -71,7 +82,8 @@ interface ReferenceTypeOption {
 
       <div fieldEditor class="flex flex-col gap-2">
         <div cdkDropList class="flex flex-col gap-2" (cdkDropListDropped)="onDrop($event)">
-          @for (reference of references(); track $index) {
+          @for (row of facade.referenceRows(); track row.key) {
+            @let reference = row.reference;
             <div
               cdkDrag
               data-ref-row
@@ -93,10 +105,13 @@ interface ReferenceTypeOption {
                   <app-message-id-field
                     class="min-w-0 flex-1"
                     [value]="reference.messageId || null"
-                    [allowFreeText]="true"
+                    [valueLabel]="reference.shortId"
+                    [allowTypedId]="true"
+                    [typedId]="row.typed"
                     [placeholder]="'editor.field.references.messageIdPlaceholder'"
                     [disabled]="!facade.editableNow()"
                     (valueChange)="onReferenceId($index, $event)"
+                    (typedIdChange)="onTypedId($index, $event)"
                   />
                   <app-select
                     class="w-44"
@@ -154,6 +169,8 @@ export class ReferencesFieldEditor {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
+  private readonly idFields = viewChildren(MessageIdField);
+
   protected readonly references = computed<readonly MessageReference[]>(
     () => this.facade.message()?.references ?? [],
   );
@@ -169,6 +186,17 @@ export class ReferencesFieldEditor {
       label: this.transloco.translate(`msg.reference.${value.toLowerCase()}`),
     }));
   });
+
+  constructor() {
+    // A typed id is stored once its message is found, so Save, a change of tab and the status buttons
+    // wait for the look-up as they wait for an upload. Only while a field is here to be answered.
+    inject(DestroyRef).onDestroy(
+      this.facade.trackUploads(
+        'references',
+        computed(() => this.idFields().length > 0 && this.facade.awaitsLookUp()),
+      ),
+    );
+  }
 
   /** Build the per-language `Record<lang, description>` the compact inputs render (missing → empty). */
   protected descRecord(reference: MessageReference): Record<string, string> {
@@ -199,6 +227,10 @@ export class ReferencesFieldEditor {
 
   protected onReferenceId(index: number, messageId: string | null): void {
     this.facade.setReferenceField(index, { messageId: messageId ?? '' });
+  }
+
+  protected onTypedId(index: number, typed: TypedMessageId | null): void {
+    this.facade.setReferenceTyped(index, typed);
   }
 
   protected onReferenceType(index: number, type: unknown): void {

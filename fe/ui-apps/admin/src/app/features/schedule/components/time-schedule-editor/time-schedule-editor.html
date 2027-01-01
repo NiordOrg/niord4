@@ -1,5 +1,7 @@
 @if (editing()) {
-  <div class="flex flex-col gap-2">
+  <!-- `data-editing`: on a phone the table row (schedule-view.html) puts the open editor on a line of
+       its own under the name. -->
+  <div class="flex flex-col gap-2" data-editing>
     @for (interval of draft(); track $index) {
       @if (interval.locked && interval.original) {
         <!-- A period from an earlier day: kept as stored, edited on the day it starts. -->
@@ -15,12 +17,13 @@
           role="group"
           [attr.aria-describedby]="inError ? errorIdPrefix + '-' + $index : null"
         >
-          <div class="flex items-center justify-end gap-2">
+          <div class="flex items-center justify-end gap-2 max-md:flex-wrap">
             <app-time-field
               class="w-28"
               [value]="interval.from"
               (valueChange)="setFrom($index, $event)"
               [ariaLabel]="'schedule.editor.from' | transloco"
+              [disabled]="locked()"
             />
             <span aria-hidden="true">–</span>
             <app-time-field
@@ -28,11 +31,13 @@
               [value]="interval.to"
               (valueChange)="setTo($index, $event)"
               [ariaLabel]="'schedule.editor.to' | transloco"
+              [disabled]="locked()"
             />
             <button
               type="button"
               class="icon-button text-xs hover:text-danger"
               [attr.aria-label]="'common.remove' | transloco"
+              [disabled]="locked()"
               (click)="removeInterval($index)"
             >
               <app-icon name="lucideTrash2" />
@@ -46,12 +51,12 @@
         </div>
       }
     }
-    <div class="flex items-center justify-end gap-2">
-      <button type="button" class="btn-secondary" (click)="addInterval()">
+    <div class="flex items-center justify-end gap-2 max-md:flex-wrap">
+      <button type="button" class="btn-secondary" [disabled]="locked()" (click)="addInterval()">
         <app-icon name="lucidePlus" class="mr-1 text-xs" />
         {{ 'schedule.editor.add' | transloco }}
       </button>
-      <button type="button" class="btn-secondary" (click)="clearIntervals()">
+      <button type="button" class="btn-secondary" [disabled]="locked()" (click)="clearIntervals()">
         <app-icon name="lucideTrash2" class="mr-1 text-xs" />
         {{ 'common.clear' | transloco }}
       </button>
@@ -94,7 +99,7 @@
     <button
       type="button"
       class="icon-button text-xs"
-      [disabled]="zoneMissing()"
+      [disabled]="zoneMissing() || dayLoading()"
       [attr.aria-label]="'schedule.editor.edit' | transloco"
       [title]="zoneMissing() ? noTimeZoneLabel() : ('schedule.editor.edit' | transloco)"
       (click)="startEdit()"

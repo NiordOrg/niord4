@@ -2,10 +2,12 @@ import {
   Component,
   DestroyRef,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
@@ -14,6 +16,7 @@ import { FormsModule } from '@angular/forms';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { of, switchMap, timer } from 'rxjs';
 
+import { LocaleFormatService } from '../../../../core/main-shell/services/locale-format.service';
 import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { TAG_SELECTION_STORE } from '../../../../core/domain/services/tag-selection-store.token';
 import type { MessageTag, MessageTagType } from '../../../../shared/models/message-tag.model';
@@ -24,7 +27,7 @@ import { latchWhileSettled } from '../../../../shared/utils/latch-while-settled'
 import { PickerPopover } from '../../../../shared/components/picker-popover/picker-popover';
 import { TagScopeSelect } from '../../../../shared/components/tag-scope-select/tag-scope-select';
 import { MessageTagActionsService } from '../../services/message-tag-actions.service';
-import { TagsApiService } from '../../services/api/tags-api.service';
+import { TAG_SEARCH_LIMIT, TagsApiService } from '../../services/api/tags-api.service';
 
 export type TagPickerMode = 'add' | 'filter';
 
@@ -59,7 +62,8 @@ export interface TagPickerToggle {
  * checkbox pre-loads as checked (all targets in the tag), indeterminate (some)
  * or unchecked, and toggling fires the idempotent add/remove API call right
  * away. Locked tags are excluded entirely (`locked=false` on every add-mode
- * fetch) — they are managed centrally and never hand-edited here. With
+ * fetch) — they are managed centrally and never hand-edited here — and so are
+ * the public tags of another domain, which only that domain changes. With
  * `membershipOnly` the list narrows to the targets' current tags (the
  * "Remove from tag…" flavor).
  *
@@ -67,7 +71,10 @@ export interface TagPickerToggle {
  * each `toggled` event immediately. Locked tags ARE listed and selectable for
  * filtering, and this mode works for anonymous users (domain/public scopes).
  *
- * Done/backdrop/Esc all just close — every change has already been applied.
+ * Done/backdrop/Esc all just close — every change has already been applied. The
+ * message list follows only then: the picker of a message's own menu sits inside
+ * the list row, and a list read again at once could take the row, and the open
+ * picker with it, away between two ticks.
  */
 @Component({
   selector: 'app-tag-picker',
@@ -82,6 +89,7 @@ export class TagPicker {
   private readonly managerDialog = inject(MessageTagsDialogService);
   private readonly auth = inject(AuthFacade);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly format = inject(LocaleFormatService);
 
   readonly mode = input.required<TagPickerMode>();
   /** Filter mode: the currently applied tag ids — selection state lives with the consumer. */
@@ -108,6 +116,9 @@ export class TagPicker {
   /** Add mode: the (unlocked) tags the targets belong to, for membershipOnly lists. */
   private readonly membershipTags = signal<readonly MessageTag[]>([]);
   protected readonly membershipPending = signal(false);
+  /** Add mode: the tags changed since the message list was last told, and the changes on their way. */
+  private readonly changedTagIds = new Set<string>();
+  private changesInFlight = 0;
 
   protected readonly tagsResource = rxResource<
     readonly MessageTag[],
@@ -136,6 +147,7 @@ export class TagPicker {
                 sortOrder: 'ASC',
                 // Locked tags are not hand-editable; the filter list keeps them.
                 locked: this.mode() === 'add' ? false : undefined,
+                limit: TAG_SEARCH_LIMIT,
               }),
             ),
           ),
@@ -159,8 +171,11 @@ export class TagPicker {
   );
 
   protected readonly tags = computed<readonly MessageTag[]>(() => {
-    if (!this.membershipOnly()) {
+    if (this.mode() === 'filter') {
       return this.latchedTags();
+    }
+    if (!this.membershipOnly()) {
+      return this.latchedTags().filter((tag) => !tag.otherDomain);
     }
     // membershipOnly lists are small and already fetched — filter client-side
     // with the same scope/search semantics as the server path.
@@ -168,10 +183,17 @@ export class TagPicker {
     const query = this.search().trim().toLowerCase();
     return this.membershipTags().filter(
       (tag) =>
+        !tag.otherDomain &&
         (scopes.length === 0 || scopes.includes(tag.type)) &&
         (!query || tag.name.toLowerCase().includes(query)),
     );
   });
+
+  protected readonly tagLimit = computed(() => this.format.formatNumber(TAG_SEARCH_LIMIT));
+  /** Whether the backend may have cut the list: it answered as many tags as it gives at most. */
+  protected readonly truncated = computed(
+    () => !this.membershipOnly() && this.latchedTags().length >= TAG_SEARCH_LIMIT,
+  );
 
   /**
    * The spinner only covers states with nothing meaningful to show: the
@@ -201,6 +223,17 @@ export class TagPicker {
   protected readonly togglesPending = computed(
     () => this.mode() === 'add' && this.membershipPending(),
   );
+
+  constructor() {
+    effect(() => {
+      if (!this.shell().shown()) untracked(() => this.reportChanges());
+    });
+    this.destroyRef.onDestroy(() => {
+      // The subscriptions end with the picker, so no change on its way will answer any more.
+      this.changesInFlight = 0;
+      this.reportChanges();
+    });
+  }
 
   /**
    * Open anchored at `anchor` (a persistent element — the menu trigger or
@@ -265,15 +298,28 @@ export class TagPicker {
     const operation = wasFullyIn
       ? this.tagActions.removeMessagesFromTag(this.targetIds, tag)
       : this.tagActions.addMessagesToTag(this.targetIds, tag);
+    this.changesInFlight++;
     operation.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((result) => {
-      if (!result) {
+      this.changesInFlight--;
+      if (result) {
+        this.changedTagIds.add(tag.tagId);
+        if (!wasFullyIn) {
+          this.lastTagStore.saveLastSelection(tag);
+        }
+      } else {
         this.setMembershipCount(tag.tagId, previousCount);
-        return;
       }
-      if (!wasFullyIn) {
-        this.lastTagStore.saveLastSelection(tag);
-      }
+      // The picker was closed before this answer came.
+      if (!this.shell().shown()) this.reportChanges();
     });
+  }
+
+  /** Tells the message list which tags changed, once no change is still on its way. */
+  private reportChanges(): void {
+    if (this.changesInFlight > 0 || this.changedTagIds.size === 0) return;
+    const tagIds = [...this.changedTagIds];
+    this.changedTagIds.clear();
+    this.tagActions.tagContentsChanged(tagIds);
   }
 
   protected openManager(): void {

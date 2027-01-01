@@ -65,9 +65,13 @@ import java.util.regex.Pattern;
  */
 public class PositionFormatter {
 
+    /**
+     * Degrees, minutes and whole seconds. The seconds are rounded, not floored: a whole minute is often not exact as
+     * a decimal degree, so 55° 10' 00" comes as 9 minutes and 59.99 seconds, which floored print a second too low.
+     */
     public static final Format LATLON_SEC = new Format(
-            "DEG-F[%02d]\u00B0 MIN-F[%02d]' SEC-F[%02d]\"DIR[N,S]",
-            "DEG-F[%03d]\u00B0 MIN-F[%02d]' SEC-F[%02d]\"DIR[E,W]");
+            "DEG-F[%02d]\u00B0 MIN-F[%02d]' SEC[%02.0f]\"DIR[N,S]",
+            "DEG-F[%03d]\u00B0 MIN-F[%02d]' SEC[%02.0f]\"DIR[E,W]");
 
     public static final Format LATLON_DEC_3 = new Format(
             "DEG-F[%02d]\u00B0 MIN[%06.3f]'DIR[N,S]",

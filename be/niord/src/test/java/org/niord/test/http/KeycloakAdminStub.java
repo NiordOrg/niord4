@@ -22,6 +22,7 @@ import org.keycloak.representations.idm.RoleRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -73,7 +74,8 @@ public final class KeycloakAdminStub implements AutoCloseable {
     private final Map<String, List<RoleRepresentation>> groupEffectiveRoles = new ConcurrentHashMap<>();
     private final Map<String, List<RoleRepresentation>> userEffectiveRoles = new ConcurrentHashMap<>();
     private final Map<String, List<GroupRepresentation>> userGroups = new ConcurrentHashMap<>();
-    private volatile Integer writeStatus;
+    private volatile HttpStub.StubResponse writeAnswer;
+    private volatile HttpStub.StubResponse passwordAnswer;
 
     private KeycloakAdminStub() throws IOException {
         this.stub = HttpStub.start();
@@ -129,6 +131,12 @@ public final class KeycloakAdminStub implements AutoCloseable {
         return this;
     }
 
+    /** Sets what Keycloak still asks of a registered user at the next sign-in */
+    public KeycloakAdminStub withPendingActions(String userId, String... actions) {
+        users.stream().filter(u -> userId.equals(u.getId())).forEach(u -> u.setRequiredActions(List.of(actions)));
+        return this;
+    }
+
     /** A created user is answered without the Location header that names the new account */
     public KeycloakAdminStub withoutUserLocation() {
         answerWithoutLocation = true;
@@ -161,8 +169,24 @@ public final class KeycloakAdminStub implements AutoCloseable {
 
     /** Answers every write with the status, while the reads go on as configured */
     public KeycloakAdminStub answerWritesWith(int status) {
-        writeStatus = status;
+        writeAnswer = HttpStub.StubResponse.status(status);
         return this;
+    }
+
+    /** Answers every write with the status and the JSON body, as Keycloak names what it refuses */
+    public KeycloakAdminStub answerWritesWith(int status, String json) {
+        writeAnswer = refusal(status, json);
+        return this;
+    }
+
+    /** Answers the setting of a password with the status and the JSON body, while the other writes go on */
+    public KeycloakAdminStub answerPasswordsWith(int status, String json) {
+        passwordAnswer = refusal(status, json);
+        return this;
+    }
+
+    private static HttpStub.StubResponse refusal(int status, String json) {
+        return HttpStub.StubResponse.of(status, "application/json", json.getBytes(StandardCharsets.UTF_8));
     }
 
     /** The writes (every request but a GET) the stub received, as "METHOD path" */
@@ -202,8 +226,11 @@ public final class KeycloakAdminStub implements AutoCloseable {
             }
             String rel = path.substring(adminBase.length()); // e.g. "/clients", "/users/x/groups"
 
-            if (writeStatus != null && !method.equals("GET")) {
-                return HttpStub.StubResponse.status(writeStatus);
+            if (writeAnswer != null && !method.equals("GET")) {
+                return writeAnswer;
+            }
+            if (passwordAnswer != null && rel.endsWith("/reset-password")) {
+                return passwordAnswer;
             }
 
             // /clients

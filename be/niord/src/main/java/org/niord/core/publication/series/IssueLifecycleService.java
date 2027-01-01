@@ -193,6 +193,13 @@ public class IssueLifecycleService extends BaseService {
      * do about a wrong published document, refused on behalf of the document they
      * had already withdrawn. Nothing publishes twice as a result, because the
      * retired issue is off the public list -- what is on it is the replacement.
+     *
+     * A NEW EDITION IS FOR THE PERIOD OF THE ISSUE IT REPLACES (the owner's ruling),
+     * so that issue does not stand in its way, nor do the ones that issue replaced.
+     * Every other published issue does.
+     *
+     * @param ignoring the issue whose own period is asked about, left out together
+     *                 with the issues it replaces, or null
      */
     public void assertNoOverlap(PublicationSeries series, Date intervalFrom, PublicationIssue ignoring) {
         if (series == null || intervalFrom == null
@@ -206,8 +213,9 @@ public class IssueLifecycleService extends BaseService {
                 .setParameter("st", IssuePublishService.COVERING_STATUSES)
                 .getResultList();
 
+        Set<Integer> own = withTheIssuesItReplaces(ignoring);
         for (PublicationIssue other : released) {
-            if (ignoring != null && other.getId() != null && other.getId().equals(ignoring.getId())) {
+            if (own.contains(other.getId())) {
                 continue;
             }
             Date closed = other.effectiveCutoff();
@@ -223,6 +231,32 @@ public class IssueLifecycleService extends BaseService {
                                 + "them twice under two names.");
             }
         }
+    }
+
+    /** The ids of the issue itself, the issue it supersedes, the one that superseded, and so on; empty for null. */
+    static Set<Integer> withTheIssuesItReplaces(PublicationIssue issue) {
+        Set<Integer> ids = new HashSet<>();
+        PublicationIssue edition = issue;
+        while (edition != null && ids.add(edition.getId())) {
+            edition = edition.getSupersedes();
+        }
+        return ids;
+    }
+
+    /**
+     * The ids of the issues that stand for this issue's own period: itself and, where issues tile, the ones it
+     * replaces in turn. None of them is the issue before it or after it. In a series whose issues overlap, an
+     * edition follows the one it replaces, so there it is only the issue itself.
+     */
+    static Set<Integer> ofTheSamePeriod(PublicationIssue issue) {
+        if (issue.getId() == null) {
+            return Set.of(-1);
+        }
+        return tiles(issue.getSeries()) ? withTheIssuesItReplaces(issue) : Set.of(issue.getId());
+    }
+
+    static boolean tiles(PublicationSeries series) {
+        return series != null && series.getTimeRelation() != null && series.getTimeRelation().tiles();
     }
 
     /**
@@ -251,12 +285,7 @@ public class IssueLifecycleService extends BaseService {
                 || series.getTimeRelation() == null || !series.getTimeRelation().tiles()) {
             return;
         }
-        // The issue itself and the issues it supersedes
-        Set<Integer> own = new HashSet<>();
-        PublicationIssue edition = issue;
-        while (edition != null && own.add(edition.getId())) {
-            edition = edition.getSupersedes();
-        }
+        Set<Integer> own = withTheIssuesItReplaces(issue);
         List<PublicationIssue> released = em.createQuery(
                         "SELECT i FROM PublicationIssue i WHERE i.series = :s AND i.status IN :st "
                                 + "ORDER BY i.id DESC", PublicationIssue.class)
@@ -306,7 +335,13 @@ public class IssueLifecycleService extends BaseService {
     }
 
     /**
-     * A new edition of an in-force publication, superseding an existing one.
+     * A new edition of a published issue, superseding it.
+     *
+     * WHERE ISSUES TILE IT TAKES OVER THE PERIOD of the issue it supersedes, the
+     * start and the cut-off, unless the caller names another start. Without a period
+     * it would list every message the criteria ever matched, and could not be
+     * published. Anywhere else there is no period to take over: the cut-off is set
+     * when the edition is published.
      *
      * The LINK is made here, where it cannot be forgotten; the WINDOW changes
      * hands in the publish that takes over, where the successor becomes
@@ -342,14 +377,22 @@ public class IssueLifecycleService extends BaseService {
         }
 
         PublicationSeries series = predecessor.getSeries();
-        assertNoOverlap(series, intervalFrom, predecessor);
-        PublicationIssue edition = newIssue(series, intervalFrom, IntervalBoundSource.MANUAL);
+        Date opened = predecessor.getIntervalFrom();
+        boolean samePeriod = series.getTimeRelation() != null && series.getTimeRelation().tiles()
+                && opened != null && (intervalFrom == null || intervalFrom.getTime() == opened.getTime());
+        assertNoOverlap(series, samePeriod ? opened : intervalFrom, predecessor);
+        PublicationIssue edition = samePeriod
+                ? newIssue(series, opened, predecessor.getIntervalFromSource(),
+                        predecessor.effectiveCutoff(), IssueListService.cutoffSourceOf(predecessor))
+                : newIssue(series, intervalFrom, IntervalBoundSource.MANUAL, null, null);
         edition.setSupersedes(predecessor);
         // The number that tells the two apart, and then the names again -- a
         // pattern that names the edition has to render the one this issue
         // actually carries, and newIssue derived them against the first.
         edition.setEdition(IssueShape.editionAfter(predecessor));
         shape.renumber(edition, series);
+        // After the names are made, which would otherwise replace the ones carried over.
+        shape.keepNamesOf(predecessor, edition, series);
         em.persist(edition);
 
         // The LINK is made here, in the same transaction as the issue, so it can
@@ -363,10 +406,6 @@ public class IssueLifecycleService extends BaseService {
         audit.created(edition, actor, AuditAction.CREATED_NEW_EDITION);
         audit.supersededBy(predecessor, edition, actor);
         return edition;
-    }
-
-    private PublicationIssue newIssue(PublicationSeries series, Date intervalFrom, IntervalBoundSource source) {
-        return newIssue(series, intervalFrom, source, null, null);
     }
 
     /**
@@ -411,13 +450,6 @@ public class IssueLifecycleService extends BaseService {
         issue.setIntervalFromSource(source);
         issue.setIntervalTo(intervalTo);
         issue.setIntervalToSource(toSource);
-        // The first edition of the period, before the names are derived: a
-        // file-name pattern that names the edition expands against this, and an
-        // issue born with no edition published as "…-v-2027.pdf" -- an empty
-        // substitution, which is not an unresolved token and so was refused by
-        // nothing. The new-edition action overwrites it with the next number.
-        issue.setEdition(IssueShape.FIRST_EDITION_TEXT);
-
         // One desc row per CONFIGURED language, from the moment of create.
         //
         // Creating them lazily on first write leaves an issue in a state where a
@@ -428,8 +460,8 @@ public class IssueLifecycleService extends BaseService {
             issue.createDesc(lang);
         }
 
-        // The nominal close, the numbers and the per-language names, all from the
-        // one derivation the draft answers with. The name is SUGGESTED, not final:
+        // The nominal close, the edition, the numbers and the per-language names, all
+        // from the one derivation the draft answers with. The name is SUGGESTED, not final:
         // it renders the period the issue closes in, the real cut-off arrives at
         // publish, and an admin may type over it before then.
         shape.apply(issue, series, new Date());
@@ -515,7 +547,7 @@ public class IssueLifecycleService extends BaseService {
         issue.setPublicTo(fileBefore);
 
         audit.retired(issue, actor, reason);
-        return em.merge(issue);
+        return stored(issue);
     }
 
     /** T4. Put a retired issue back, unless another published issue covers its period now. */
@@ -531,7 +563,25 @@ public class IssueLifecycleService extends BaseService {
         issue.setRetiredBy(null);
         issue.setRetiredReason(null);
         audit.reactivated(issue, actor, reason);
-        return em.merge(issue);
+        return stored(issue);
+    }
+
+    /**
+     * Stores the issue after a withdrawal or a reinstatement, and moves a one-off's series revision with it.
+     *
+     * A one-off's save is checked against the series' revision and carries the publication's state back, so a save
+     * composed before the transition has to be refused: accepted, it would undo the transition. The public period
+     * moves the revision for the same reason ({@link IssuePublicWindowService}). An issue of any other series is
+     * never written by a save of its series, so there the revision stays.
+     */
+    private PublicationIssue stored(PublicationIssue issue) {
+        PublicationIssue saved = em.merge(issue);
+        if (saved.getSeries().getKind() == SeriesKind.ONE_OFF) {
+            // Written first: the increment rides an update of the series' row
+            em.flush();
+            StaleVersionGuard.forceIncrement(em, saved.getSeries());
+        }
+        return saved;
     }
 
     // ================================================================= delete

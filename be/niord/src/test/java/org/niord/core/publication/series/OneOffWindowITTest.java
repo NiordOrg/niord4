@@ -232,10 +232,10 @@ public class OneOffWindowITTest extends ITTest {
 
     /**
      * A PERIOD CHANGE MOVES THE SERIES' REVISION, because that is the counter the
-     * form is checked against.
+     * request is checked against.
      *
-     * The period is stored on the ISSUE while the one-off form is version-checked
-     * against the SERIES -- one revision covers both rows on that surface. Without
+     * The period is stored on the ISSUE while the request that sets it carries the
+     * SERIES' revision alone; a save of the form carries the issue's as well. Without
      * this the check is decorative on the action it matters most on: two admins
      * both load the publication at revision 7, both pass at revision 7, and the
      * second one's period silently replaces the first's on the decision that puts

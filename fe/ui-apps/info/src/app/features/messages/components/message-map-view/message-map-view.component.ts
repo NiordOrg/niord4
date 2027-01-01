@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { MessageMapComponent } from '../message-map/message-map.component';
 import { Icon } from '../../../../shared/icons/icon';
@@ -30,6 +30,23 @@ import { MessagesStore } from '../../messages.store';
         }
       </div>
 
+      <!-- The words the other two views use, on a ground of their own so they can be read over any
+           tile, and in a live region that is there from the start as well. -->
+      <div
+        role="status"
+        class="pointer-events-none absolute top-2 right-2 left-11 z-10 flex justify-center"
+      >
+        @if (store.empty()) {
+          <p class="rounded bg-surface-0 px-3 py-1.5 text-fg-muted shadow-niord-md">
+            {{ 'MSGS_NONE' | transloco }}
+          </p>
+        } @else if (allCancelled()) {
+          <p class="rounded bg-surface-0 px-3 py-1.5 text-fg-muted shadow-niord-md">
+            {{ 'MSGS_ALL_CANCELLED' | transloco }}
+          </p>
+        }
+      </div>
+
       @if (store.loading()) {
         <p
           class="pointer-events-none absolute top-2 left-1/2 z-10 -translate-x-1/2 rounded-full bg-surface-0 p-1.5 text-fg-muted shadow-niord-md"
@@ -52,4 +69,17 @@ import { MessagesStore } from '../../messages.store';
 })
 export class MessageMapViewComponent {
   protected readonly store = inject(MessagesStore);
+
+  /**
+   * There are messages, and the chart draws none of them: it leaves the cancelled ones out (see
+   * the chart's `allMessages`), which the list views show. Said only of a list that is here.
+   */
+  protected readonly allCancelled = computed(() => {
+    const messages = this.store.messages();
+    return (
+      !this.store.loading() &&
+      messages.length > 0 &&
+      messages.every((message) => message.status === 'CANCELLED')
+    );
+  });
 }

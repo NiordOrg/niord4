@@ -58,14 +58,33 @@ div.first-page-footer {
 
 body{
     font-size:12px;
-    font-family: Helvetica;
+    /* The backend embeds Liberation Sans in the PDF. It must be first: the PDF renderer never looks in the next font
+       for a character the first one lacks, and Helvetica has the Western European characters only. */
+    font-family: "Liberation Sans", Helvetica;
+    /* The line height of Helvetica, so that a document takes as many pages in the one font as in the other */
+    line-height: 1.156;
     margin: 0;
     padding:0;
+}
+
+/* The PDF renderer sets these in Courier by itself, which has the Western European characters only, as Helvetica */
+pre, code, tt, kbd, samp {
+    font-family: "Liberation Sans", Courier;
+}
+
+/* A line longer than the page is wide goes on in the next line; without this it runs off the page */
+pre {
+    white-space: pre-wrap;
 }
 
 a {
     color: #000000;
     text-decoration: none;
+}
+
+mark {
+    background-color: yellow;
+    color: black;
 }
 
 .page-break  {

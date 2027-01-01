@@ -4,6 +4,14 @@ import { TranslocoService } from '@jsverse/transloco';
 import { ConfirmService } from './confirm.service';
 
 /**
+ * The text of the question whether to go on over an entry with changes: while the entry's own save
+ * runs they are already on their way, and "leave without saving" would not be true.
+ */
+export function discardMessageKey(saving: boolean): string {
+  return saving ? 'shared.discard.saving' : 'shared.discard.message';
+}
+
+/**
  * Promise-shaped "discard unsaved changes?" confirm, rendered through the app confirm dialog so
  * every discard prompt in the app (route guards, drawer/dialog closes, header Clear/Reload) shares
  * ONE surface — the only native prompt left is the browser's own `beforeunload`, which cannot be

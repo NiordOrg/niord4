@@ -14,17 +14,18 @@ import { Drawer } from '../../../../shared/components/drawer/drawer';
 import { provideTestTransloco } from '../../../../shared/testing/transloco-testing';
 import type { SystemCategory } from '../../../messages/models/template.model';
 import { CategoriesApiService } from '../../../messages/services/api/categories-api.service';
+import { MessageDetailsDialogService } from '../../../messages/services/message-details-dialog.service';
 import { TemplateSelectionDrawer } from './template-selection-drawer';
 
 interface DrawerHandle {
   readonly results: WritableSignal<readonly SystemCategory[]>;
-  readonly checkedIds: WritableSignal<ReadonlySet<number>>;
   readonly hovered: WritableSignal<SystemCategory | undefined>;
   readonly rootsFailed: () => boolean;
   readonly listFailed: () => boolean;
   retryRoots(): void;
   retryList(): void;
   onSearch(name: string): void;
+  selectAncestor(id: number | undefined): void;
   isPerPosition(cat: SystemCategory): boolean;
   isChecked(cat: SystemCategory): boolean;
   toggle(cat: SystemCategory): void;
@@ -47,8 +48,10 @@ const templateLevel: SystemCategory = {
 
 function setup(
   searchTemplates: () => Observable<readonly SystemCategory[]> = () => of([]),
-  getRoots: () => Observable<unknown[]> = () => of([]),
+  getRoots: (options?: { domainId?: string }) => Observable<unknown[]> = () => of([]),
 ) {
+  const domain = signal({ domainId: 'd' });
+  const detailsDialog = { open: vi.fn() };
   TestBed.configureTestingModule({
     providers: [
       provideTestTransloco(),
@@ -63,12 +66,18 @@ function setup(
           getRoots,
         },
       },
-      { provide: DomainFacade, useValue: { sessionDomain: signal({ domainId: 'd' }) } },
+      { provide: DomainFacade, useValue: { sessionDomain: domain } },
+      { provide: MessageDetailsDialogService, useValue: detailsDialog },
       { provide: LanguageService, useValue: { selectedLanguage: signal('en') } },
     ],
   });
   const fixture = TestBed.createComponent(TemplateSelectionDrawer);
-  return { fixture, handle: fixture.componentInstance as unknown as DrawerHandle };
+  return {
+    fixture,
+    domain,
+    detailsDialog,
+    handle: fixture.componentInstance as unknown as DrawerHandle,
+  };
 }
 
 describe('TemplateSelectionDrawer', () => {
@@ -108,6 +117,25 @@ describe('TemplateSelectionDrawer', () => {
     // Without lang the backend returns all languages → a partially-translated example renders mixed.
     expect(req.request.params.get('lang')).toBe('en');
     req.flush({ id: 'ex-1', descs: [] });
+  });
+
+  it('the ID of a message the example refers to opens that message, and the drawer stays', async () => {
+    const { fixture, handle, detailsDialog } = setup();
+    const closed = vi.fn();
+    fixture.componentInstance.closed.subscribe(closed);
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    handle.hovered.set({ ...templateLevel, messageId: 'ex-1' });
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url === '/rest/messages/message/ex-1')
+      .flush({ id: 'ex-1', references: [{ messageId: 'NM-7-26', type: 'REFERENCE' }] });
+    await fixture.whenStable();
+
+    document.querySelector<HTMLElement>('.reference-link')!.click();
+
+    expect(detailsDialog.open).toHaveBeenCalledExactlyOnceWith('NM-7-26', ['NM-7-26']);
+    expect(closed).not.toHaveBeenCalled();
   });
 
   it('a failed read of the template list says so in the list pane, and Retry reads the list again', () => {
@@ -210,7 +238,7 @@ describe('TemplateSelectionDrawer', () => {
   it('confirm emits exactly the checked templates (hydrated results)', () => {
     const { fixture, handle } = setup();
     handle.results.set([perPosition, templateLevel]);
-    handle.checkedIds.set(new Set([2]));
+    handle.toggle(templateLevel);
 
     const emitted = vi.fn();
     fixture.componentInstance.confirmed.subscribe(emitted);
@@ -218,5 +246,62 @@ describe('TemplateSelectionDrawer', () => {
 
     expect(emitted).toHaveBeenCalledTimes(1);
     expect(emitted.mock.calls[0][0].map((c: SystemCategory) => c.id)).toEqual([2]);
+  });
+
+  it('reads the category tree of the current domain, and again when the domain changed', () => {
+    const roots = vi.fn(() => of([]));
+    const { fixture, domain } = setup(undefined, roots);
+    const open = (visible: boolean) => {
+      fixture.componentRef.setInput('visible', visible);
+      fixture.detectChanges();
+    };
+    open(true);
+    expect(roots).toHaveBeenLastCalledWith({ domainId: 'd', language: 'en' });
+    open(false);
+    open(true);
+    expect(roots).toHaveBeenCalledTimes(1);
+
+    open(false);
+    domain.set({ domainId: 'e' });
+    open(true);
+    expect(roots).toHaveBeenCalledTimes(2);
+    expect(roots).toHaveBeenLastCalledWith({ domainId: 'e', language: 'en' });
+  });
+
+  it('the templates chosen before stay chosen when the list does not show them', () => {
+    const { fixture, handle } = setup(() => of([perPosition]));
+    fixture.componentRef.setInput('preselected', [templateLevel]);
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    handle.toggle(perPosition);
+
+    const emitted = vi.fn();
+    fixture.componentInstance.confirmed.subscribe(emitted);
+    handle.confirm();
+    expect(handle.selectedCount()).toBe(2);
+    expect(emitted).toHaveBeenCalledWith([templateLevel, perPosition]);
+
+    handle.toggle(templateLevel);
+    handle.confirm();
+    expect(emitted).toHaveBeenLastCalledWith([perPosition]);
+  });
+
+  it('a search or a group keeps the templates already ticked: the count and what is used agree', () => {
+    let answer: readonly SystemCategory[] = [perPosition, templateLevel];
+    const { fixture, handle } = setup(() => of(answer));
+    fixture.componentRef.setInput('visible', true);
+    fixture.detectChanges();
+    handle.toggle(templateLevel);
+
+    answer = [perPosition];
+    handle.selectAncestor(9);
+    handle.toggle(perPosition);
+    expect(handle.selectedCount()).toBe(2);
+
+    const emitted = vi.fn();
+    fixture.componentInstance.confirmed.subscribe(emitted);
+    handle.confirm();
+    const ids = emitted.mock.calls[0][0].map((c: SystemCategory) => c.id);
+    expect([...ids].sort()).toEqual([1, 2]);
   });
 });

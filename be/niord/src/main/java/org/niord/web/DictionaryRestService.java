@@ -30,7 +30,6 @@ import org.niord.core.dictionary.vo.DictionaryVo;
 import org.niord.core.dictionary.vo.ExportedDictionaryVo;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
-import org.niord.core.util.JsonUtils;
 import org.niord.core.util.WebUtils;
 import org.niord.model.DataFilter;
 import org.niord.model.IJsonSerializable;
@@ -45,14 +44,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import tools.jackson.core.type.TypeReference;
 
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -163,6 +162,7 @@ public class DictionaryRestService extends AbstractBatchableRestService {
      */
     @GetMapping(value = "/dictionary/{names}.json", produces = "application/json;charset=UTF-8")
     @PermitAll // Sysadmin role enforced programmatically
+    @ExportFile("{names}.json")
     public List<ExportedDictionaryVo> exportDictionary(@PathVariable("names") String names) {
 
         // The role of the signed-in user, or of the ticket a link carries
@@ -243,23 +243,13 @@ public class DictionaryRestService extends AbstractBatchableRestService {
     @RolesAllowed(Roles.SYSADMIN)
     @Transactional(readOnly = true)
     public DictionaryImportPreviewVo previewDictionaryImport(MultipartHttpServletRequest request) throws Exception {
-        Map<String, InputStream> files = WebUtils.getMultipartFiles(request);
+        Map<String, MultipartFile> files = WebUtils.getMultipartFileMap(request);
         if (files.size() != 1) {
             throw new NiordWebException("Upload one dictionary file; the request has " + files.size(), 400);
         }
-        Map.Entry<String, InputStream> file = files.entrySet().iterator().next();
-        List<ExportedDictionaryVo> dictionaries;
-        try (InputStream in = file.getValue()) {
-            dictionaries = JsonUtils.fromJson(new String(in.readAllBytes(), StandardCharsets.UTF_8),
-                    new TypeReference<List<ExportedDictionaryVo>>() {});
-        } catch (Exception e) {
-            throw new NiordWebException("The file " + file.getKey() + " is not a list of dictionaries: "
-                    + e.getMessage(), 400);
-        }
-        if (dictionaries == null) {
-            throw new NiordWebException("The file " + file.getKey() + " is not a list of dictionaries", 400);
-        }
-        return dictionaryService.previewImport(dictionaries);
+        Map.Entry<String, MultipartFile> file = files.entrySet().iterator().next();
+        return dictionaryService.previewImport(readJsonList(file.getKey(), file.getValue(),
+                new TypeReference<List<ExportedDictionaryVo>>() {}, "dictionaries"));
     }
 
     /**

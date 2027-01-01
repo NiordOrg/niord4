@@ -15,7 +15,7 @@
  * depends on the width of the screen and on the language: a row of labels that fits in Danish
  * wraps in Kalaallisut. jsdom lays nothing out, so no unit test can see any of it. This script
  * opens the built artefact in Chromium, answers every /rest call from the fixture below, and
- * asserts eighteen things:
+ * asserts nineteen things:
  *
  *   1. At 320, 640, 1024 and 1920 px, in every language the build offers, every control of the
  *      menu bar — the four links and each language flag — lies inside the viewport and is the
@@ -29,7 +29,8 @@
  *      focus is the topmost element where its focus ring starts.
  *   4. At 320 px neither list view nor the publications page scrolls sideways, the publications
  *      table fits its panel with every link whole, and a message part wider than its cell is a
- *      focusable region with a name, while a part that fits takes no tab stop at all.
+ *      focusable region with a name, while a part that fits takes no tab stop at all. At 390 px,
+ *      in every language, the names of both publication tabs show whole, whichever is chosen.
  *   5. On a deployment that names itself in the corner ribbon, the skip link is the first tab stop
  *      and, focused, is the topmost element along its whole line of text. There, at 320 × 568 and
  *      1280 × 900, the map view and the teaser each carry the test-data watermark exactly over the
@@ -73,6 +74,9 @@
  *      the body's edge.
  *  18. A message's dialog opened by its own address and closed with Escape gives focus to the
  *      message's row in the list, or to the main content when no list holds the message.
+ *  19. At 320, 375 and 390 px, with a site owner's credits beside OpenStreetMap's, the credits of
+ *      the map in a message's dialog fill more than one line, and the layer switcher covers
+ *      neither a line of them nor a zoom button.
  *
  * The deployment is production, but for 5: /rest/settings/web answers its mode with the backend's
  * `nonProduction` beside it. The languages are the build's own: /rest/settings/web answers
@@ -431,6 +435,20 @@ function json(body, status = 200) {
 let executionMode = 'production';
 const nonProduction = () => !['', 'production'].includes(executionMode.trim().toLowerCase());
 
+/**
+ * A site owner's credits, which a country's branding words and the base product has none of. One
+ * text carries both of an owner's links, because the build decides whether it names an address for
+ * the accessibility statement. They stand in for a country's own, so every build is asked the same.
+ */
+const OWNER_CREDITS = {
+  MAP_ACCESSIBILITY: '<a href="{{url}}">Accessibility</a>.',
+  MAP_COPYRIGHT:
+    '<a href="https://example.invalid/statement">Accessibility statement</a>. ' +
+    '&copy; <a href="https://example.invalid/">Hydrographic Office</a>.',
+};
+/** Whether the language and branding files are answered with those credits in them. */
+let ownerCredits = false;
+
 /** The fixture root each MRN a build asked for was answered with, in the order asked. */
 const rootsByMrn = new Map();
 
@@ -517,6 +535,10 @@ function serve(route) {
   const file = path.join(dist, isRoute ? 'index.html' : decodeURIComponent(url.pathname));
   if (!file.startsWith(dist) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     return route.fulfill({ status: 404, headers, body: 'not found' });
+  }
+  if (ownerCredits && /^\/assets\/(i18n|branding)\/[^/]+\.json$/.test(url.pathname)) {
+    const words = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return route.fulfill({ ...json({ ...words, ...OWNER_CREDITS }), headers });
   }
   return route.fulfill({
     status: 200,
@@ -842,6 +864,42 @@ const TEASER_CONTROLS = '#teaser-banner, .ol-attribution a';
 const DIALOG_MAP = 'app-message-details-dialog app-message-map';
 const DIALOG_MAP_CONTROLS =
   '.ol-zoom-in, .ol-zoom-out, .ol-layer-switcher input, .ol-attribution a';
+
+/**
+ * What the layer switcher covers of the map in a message's dialog: a zoom button, or a line of the
+ * credits. Boxes are compared rather than the middle of a link, because the switcher hides the
+ * start of a line first. The map is small there, so credits on one line would prove nothing.
+ */
+function layerSwitcherOverlaps(page) {
+  return page.evaluate((host) => {
+    const map = document.querySelector(host);
+    const switcher = map?.querySelector('.ol-layer-switcher');
+    const credits = map?.querySelector('.ol-attribution ul');
+    if (!switcher?.checkVisibility()) return ['the map shows no layer switcher'];
+    if (!credits?.checkVisibility()) return ['the map shows no credits'];
+    const range = document.createRange();
+    range.selectNodeContents(credits);
+    const lines = [...range.getClientRects()].filter((rect) => rect.width > 0);
+    const tops = lines.map((rect) => rect.top);
+    const problems = [];
+    if (Math.max(...tops) - Math.min(...tops) < 8) {
+      problems.push('the credits fill one line, so the check proves nothing');
+    }
+    const box = switcher.getBoundingClientRect();
+    const covers = (rect) =>
+      box.left < rect.right &&
+      rect.left < box.right &&
+      box.top < rect.bottom &&
+      rect.top < box.bottom;
+    if (lines.some(covers)) problems.push('the layer switcher covers the credits');
+    for (const button of map.querySelectorAll('.ol-zoom button')) {
+      if (covers(button.getBoundingClientRect())) {
+        problems.push(`the layer switcher covers "${button.title}"`);
+      }
+    }
+    return problems;
+  }, DIALOG_MAP);
+}
 
 /** Opens the teaser on its own, as a frame on another page shows it. */
 async function openTeaser(page) {
@@ -1300,6 +1358,39 @@ function publicationTableProblems(page) {
   });
 }
 
+/**
+ * Both tabs of the publications page lie whole inside their strip, whichever is chosen. The strip
+ * pans inside itself without a scroll bar, so a name wider than the screen is cut off, and pushes
+ * the other tab out of sight, while the page itself scrolls nowhere.
+ */
+async function publicationTabProblems(page) {
+  const problems = [];
+  const tabs = page.locator('app-publications [role="tab"]');
+  const count = await tabs.count();
+  if (count === 0) return ['the publications page shows no tabs'];
+  // The first tab last, so the page is left as it opened.
+  for (let index = count - 1; index >= 0; index--) {
+    await tabs.nth(index).click();
+    await settle(page);
+    problems.push(
+      ...(await tabs.evaluateAll((all) => {
+        const strip = all[0].parentElement.getBoundingClientRect();
+        const chosen = all.find((tab) => tab.getAttribute('aria-selected') === 'true');
+        return all
+          .filter((tab) => {
+            const box = tab.getBoundingClientRect();
+            return box.left < strip.left - 1 || box.right > strip.right + 1;
+          })
+          .map(
+            (tab) =>
+              `"${tab.textContent.trim()}" is cut off with "${chosen?.textContent.trim()}" chosen`,
+          );
+      })),
+    );
+  }
+  return problems;
+}
+
 function sidewaysScroll(page) {
   return page.evaluate(() => {
     const width = document.documentElement.scrollWidth;
@@ -1625,6 +1716,15 @@ if (invokedDirectly) {
       }
     }
 
+    //    The two tab names of the publications page show whole on an ordinary phone.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, '/publications');
+    const tabFlags = await page.locator(FLAGS).count();
+    for (let index = 0; index < tabFlags; index++) {
+      const lang = await switchLanguage(page, index);
+      record(`publication tabs at 390 px, ${lang}`, await publicationTabProblems(page));
+    }
+
     // 5. A test site names itself in a corner ribbon, and the focused skip link is drawn above it.
     executionMode = 'test';
     for (const width of [320, 1280]) {
@@ -1775,6 +1875,20 @@ if (invokedDirectly) {
       'focus after a dialog opened by its address, its message in no list',
       await linkedDialogFocusProblems(page, UNLISTED_MESSAGE),
     );
+
+    // 19. In a message's dialog on a phone the layer switcher stands clear of credits that wrap.
+    ownerCredits = true;
+    for (const width of [320, 375, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${ORIGIN}/messages/details/message/${MAPPED_MESSAGE.id}`);
+      await page.waitForSelector(`${DIALOG_MAP} .ol-attribution a[href]`);
+      await settle(page);
+      record(
+        `the layer switcher of a message's dialog map at ${width} px`,
+        await layerSwitcherOverlaps(page),
+      );
+    }
+    ownerCredits = false;
 
     // 13. The panel of messages without a position leaves every control of the chart uncovered —
     //     on a phone, at 400 % zoom, where the chart is barely taller than the panel's cap, and

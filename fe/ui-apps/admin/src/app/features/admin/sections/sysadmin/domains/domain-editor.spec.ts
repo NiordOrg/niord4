@@ -9,6 +9,7 @@ import { LanguageService } from '../../../../../core/main-shell/services/languag
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideNiordIcons } from '../../../../../shared/icons/niord-icons';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import type { AdminDomain } from '../../../models/admin-domain.model';
 import { DomainEditor } from './domain-editor';
 import type { DomainEditorModel } from './domains-page';
@@ -370,6 +371,15 @@ describe('DomainEditor', () => {
     expect(editor.form.timeZone().invalid()).toBe(false);
   });
 
+  it('offers UTC to a domain that has another zone', () => {
+    const { fixture, host } = setup();
+    const editor = open(fixture, host, {
+      mode: 'edit',
+      domain: { ...EXISTING, timeZone: 'Europe/Copenhagen' },
+    });
+    expect(editor.timeZones()).toContain('UTC');
+  });
+
   it('a domain with no persisted timezone opens blank and stays unsavable until one is picked', () => {
     const { fixture, host } = setup();
     const editor = open(fixture, host, {
@@ -404,5 +414,42 @@ describe('DomainEditor', () => {
     const req = httpTesting.expectOne('/rest/domains/domain/niord-nw');
     expect(JSON.parse(JSON.stringify(req.request.body))).not.toHaveProperty('messageSortOrder');
     req.flush({});
+  });
+
+  it.each([
+    ['domain-lat', 'domain-lat-error', 90, 95],
+    ['domain-lon', 'domain-lon-error', -180, 200],
+  ])('refuses a map centre off the globe in %s, with the reason', (id, errorId, on, off) => {
+    const { fixture, host } = setup();
+    const editor = open(fixture, host, { mode: 'edit', domain: EXISTING });
+    const input = document.querySelector<HTMLInputElement>(`#${id}`)!;
+    const type = (value: number): void => {
+      input.value = String(value);
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    type(off);
+    expect(editor.saveDisabled()).toBe(true);
+    expect(document.querySelector(`#${errorId}`)?.getAttribute('role')).toBe('alert');
+    expect(input.getAttribute('aria-describedby')).toBe(errorId);
+
+    type(on);
+    expect(editor.saveDisabled()).toBe(false);
+    expect(document.querySelector(`#${errorId}`)).toBeNull();
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      { mode: 'edit', domain: EXISTING },
+      EXISTING.domainId,
+    );
   });
 });

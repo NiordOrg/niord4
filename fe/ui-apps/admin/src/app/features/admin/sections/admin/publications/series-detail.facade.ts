@@ -23,6 +23,7 @@ import {
   publicationErrorMessage,
   seriesNotFound,
 } from './publication-errors';
+import { publicClock } from './publication-visibility';
 import { ownerVerdict, seriesWritable } from './series-rules';
 
 interface SeriesState {
@@ -390,7 +391,8 @@ export class SeriesDetailFacade {
    * "Right now" is read from a moving clock rather than from `Date.now()`. A
    * bare read is not a dependency, so the card froze at whatever the answer was
    * when the page opened — and this is a screen an operator leaves open across
-   * the release it is watching for.
+   * the release it is watching for. An issue released a moment ago is read
+   * against the release where that is slightly later: see {@link publicClock}.
    *
    * The end bound is inclusive, matching the adapter's `publicTo >= :from`
    * exactly. The imported archive carries verbatim legacy windows whose end
@@ -409,13 +411,15 @@ export class SeriesDetailFacade {
     }
     const now = this.now();
     return this.issues()
-      .filter(
-        (i) =>
+      .filter((i) => {
+        const clock = publicClock(now, i.publishedAt);
+        return (
           i.status === 'PUBLISHED' &&
           i.publicFrom != null &&
-          i.publicFrom <= now &&
-          (i.publicTo == null || i.publicTo >= now),
-      )
+          i.publicFrom <= clock &&
+          (i.publicTo == null || i.publicTo >= clock)
+        );
+      })
       .reduce<PublicationIssueRow | undefined>(
         (newest, i) => (!newest || (i.publicFrom ?? 0) > (newest.publicFrom ?? 0) ? i : newest),
         undefined,

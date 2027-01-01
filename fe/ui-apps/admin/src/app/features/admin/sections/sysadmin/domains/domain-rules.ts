@@ -43,17 +43,6 @@ export const MESSAGE_SORT_ORDER_OPTIONS: readonly { value: string; labelKey: str
 ];
 
 /**
- * Timezone options: the canonical `Intl` list, with a persisted-but-missing
- * zone (an alias or deprecated id) PREPENDED so it still displays and survives
- * an untouched save. A blank persisted value adds nothing — blank renders
- * empty and is not offerable.
- */
-export function timeZoneOptions(persisted: string | undefined): readonly string[] {
-  const zones = Intl.supportedValuesOf('timeZone');
-  return persisted && !zones.includes(persisted) ? [persisted, ...zones] : zones;
-}
-
-/**
  * The save payload: scalars as the form holds them (blank optionals omitted —
  * the backend nulls blanks anyway), the pickers' rich objects reduced to the
  * minimal refs the backend re-resolves (`{id}` for areas/categories,

@@ -202,9 +202,9 @@
                     <#assign tocAreaHeadingId=area.id />
                     <li><a href='#${prefix}${tocAreaHeadingId?c}'><@areaLineage area=areaHeading(area) /></a></li>
                 </#if>
-            <#elseif  tocAreaHeadingId == -9999999>
-                <li><a href='#${prefix}${tocAreaHeadingId?c}'>${text("msg.area.general")}</a></li>
+            <#elseif  tocAreaHeadingId != -9999998>
                 <#assign tocAreaHeadingId=-9999998 />
+                <li><a href='#${prefix}${tocAreaHeadingId?c}'>${text("msg.area.general")}</a></li>
             </#if>
         </#list>
     </ol>
@@ -395,10 +395,10 @@
                             <@trailingDot>
                                 <#if link == true>
                                     <a href="${adminAppUrl}/messages?messageId=${ref.messageId?url('UTF-8')}" target="_blank" id="msg_${ref.messageId}">
-                                        ${ref.messageId}
+                                        ${ref.shortId!ref.messageId}
                                     </a>
                                 <#else>
-                                    ${ref.messageId}
+                                    ${ref.shortId!ref.messageId}
                                 </#if>
 
                                 <#if ref.type == 'REPETITION'>
@@ -513,11 +513,11 @@
                         <td colspan="${colspan}" class="table-header"><h4 id="${prefix}${areaHeadingId?c}"><@areaLineage area=areaHeading(area) /></h4></td>
                     </tr>
                 </#if>
-            <#elseif  areaHeadings && areaHeadingId == -9999999>
+            <#elseif  areaHeadings && areaHeadingId != -9999998>
+                <#assign areaHeadingId=-9999998 />
                 <tr class="table-header-row">
                     <td colspan="${colspan}" class="table-header"><h4 id="${prefix}${areaHeadingId?c}">${text("msg.area.general")}</h4></td>
                 </tr>
-                <#assign areaHeadingId=-9999998 />
             </#if>
             <#if separatePageIds?? && separatePageIds?seq_contains(msg.id)>
                 <#assign msgClass="break-before" />

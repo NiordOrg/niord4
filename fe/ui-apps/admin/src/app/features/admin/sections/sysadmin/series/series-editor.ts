@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { disabled, form, FormField, required, validate } from '@angular/forms/signals';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
 import { LanguageService } from '../../../../../core/main-shell/services/language.service';
 import { LocaleFormatService } from '../../../../../core/main-shell/services/locale-format.service';
@@ -34,11 +35,13 @@ import {
 } from '../../../models/admin-message-series.model';
 import { MessageSeriesAdminApiService } from '../../../services/api/message-series-admin-api.service';
 import { EDITOR_FIELD_CANDIDATES } from '../../../utils/editor-field-candidates';
+import { RefusalNoticeService } from '../../../services/refusal-notice.service';
 import { NextNumberPopover } from './next-number-popover';
 import {
   buildSeriesPayload,
   currentYearIn,
   definesShortFormat,
+  isAllowedSeriesId,
   numberAssigned,
   RESTRICT_TYPES,
   type SeriesFormValue,
@@ -68,6 +71,9 @@ const NAVTEX_TOKENS: readonly { token: string; labelKey: string }[] = [
 
 /** The width of the short ID and NAVTEX format columns: varchar(255). */
 const FORMAT_MAX = 255;
+
+/** The kind of the error of an ID with a character it may not hold. */
+const SERIES_ID_CHARACTERS = 'seriesIdCharacters';
 
 type SeriesFormModel = { -readonly [K in keyof SeriesFormValue]: SeriesFormValue[K] };
 
@@ -115,13 +121,15 @@ export class SeriesEditor {
   private readonly api = inject(MessageSeriesAdminApiService);
   private readonly facade = inject(SeriesFacade);
   private readonly notifications = inject(NotificationService);
+  private readonly refusals = inject(RefusalNoticeService);
   private readonly transloco = inject(TranslocoService);
   private readonly language = inject(LanguageService);
   private readonly localeFormat = inject(LocaleFormatService);
 
   /** `undefined` = closed; the page owns visibility. */
   readonly model = input.required<SeriesEditorModel | undefined>();
-  readonly saved = output<void>();
+  /** The entry as it was opened: another one can be open when the save is answered. */
+  readonly saved = output<SeriesEditorModel>();
   readonly closed = output<void>();
 
   protected readonly saving = signal(false);
@@ -143,6 +151,9 @@ export class SeriesEditor {
     required(path.seriesId);
     // seriesId is the immutable string PK (the PUT path id) — locked on edit.
     disabled(path.seriesId, { when: () => this.model()?.mode === 'edit' });
+    validate(path.seriesId, ({ value }) =>
+      value() === '' || isAllowedSeriesId(value()) ? null : { kind: SERIES_ID_CHARACTERS },
+    );
     // ERR7. Each format goes into a varchar(255) column; a longer one keeps Save
     // back and the counter under it says by how much. The short format only
     // while the series has one: under NONE it stays in the field but is not sent.
@@ -155,6 +166,20 @@ export class SeriesEditor {
   });
 
   protected readonly formatMax = FORMAT_MAX;
+
+  /** The new ID holds a character it may not have; the field says so. */
+  protected readonly seriesIdError = computed(() =>
+    this.form
+      .seriesId()
+      .errors()
+      .some((error) => error.kind === SERIES_ID_CHARACTERS),
+  );
+
+  /** The opened series is from before the rule, and its ID breaks it. */
+  protected readonly storedIdInvalid = computed(() => {
+    const model = this.model();
+    return model?.mode === 'edit' && !isAllowedSeriesId(model.series.seriesId);
+  });
 
   /**
    * Restrict-type checks per main type, kept OUTSIDE the form. Seeded once per
@@ -233,12 +258,17 @@ export class SeriesEditor {
 
   private readonly seriesIdField = viewChild<ElementRef<HTMLInputElement>>('seriesIdField');
 
+  /** The read of the open series' next number. */
+  private nextNumberRead?: Subscription;
+
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const model = this.model();
       if (model) {
         // untracked: rebuild only when the drawer (re)opens — not on every keystroke.
         untracked(() => this.rebuildForm(model));
+        // One series' number is not shown for the series opened since.
+        onCleanup(() => this.nextNumberRead?.unsubscribe());
       }
     });
 
@@ -299,11 +329,14 @@ export class SeriesEditor {
       return;
     }
     this.facade.refresh();
-    this.api.getNextNumber(model.series.seriesId, this.currentYear()).subscribe({
-      next: (nextNumber) => this.displayNextNumber.set(nextNumber ?? undefined),
-      // The list refresh already ran; a failed display refetch just keeps the old value.
-      error: () => undefined,
-    });
+    this.nextNumberRead?.unsubscribe();
+    this.nextNumberRead = this.api
+      .getNextNumber(model.series.seriesId, this.currentYear())
+      .subscribe({
+        next: (nextNumber) => this.displayNextNumber.set(nextNumber ?? undefined),
+        // The list refresh already ran; a failed display refetch just keeps the old value.
+        error: () => undefined,
+      });
   }
 
   protected save(): void {
@@ -318,11 +351,17 @@ export class SeriesEditor {
     request.subscribe({
       next: () => {
         this.notifications.success('admin.series.toast.saved');
-        this.saved.emit();
+        this.saved.emit(model);
       },
-      error: () => {
-        this.saving.set(false);
-        this.notifications.error('admin.series.toast.saveError');
+      error: (error: unknown) => {
+        // Another entry opened since has a save of its own.
+        if (this.model() === model) this.saving.set(false);
+        this.refusals.tell(
+          error,
+          'admin.series.toast.saveRefused',
+          'admin.series.toast.saveError',
+          this.model() === model ? undefined : series.seriesId,
+        );
       },
     });
   }

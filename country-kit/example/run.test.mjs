@@ -486,6 +486,7 @@ describe('the example harness', () => {
       'niord',
       'install',
       '-DskipTests',
+      '-DskipITs',
     ];
 
     it('passes the arguments given, then the two repository arguments', () => {

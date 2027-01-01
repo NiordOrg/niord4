@@ -5,6 +5,7 @@ import { take } from 'rxjs';
 import { AuthFacade } from '../../../../core/auth/facades/auth.facade';
 import { AuthTicketService } from '../../../../core/auth/services/auth-ticket.service';
 import { HelpAnchor } from '../../../../core/main-shell/help/help-anchor';
+import { LocaleFormatService } from '../../../../core/main-shell/services/locale-format.service';
 import { NotificationService } from '../../../../core/notifications/notification.service';
 import { Dialog } from '../../../../shared/components/dialog/dialog';
 import { Icon } from '../../../../shared/icons/icon';
@@ -14,7 +15,7 @@ import type {
 } from '../../../../shared/models/print/print-settings.model';
 import { MessagePrintSettings } from '../../components/message-print-settings/message-print-settings';
 import { PrintSettingsStorageService } from '../../services/print-settings-storage.service';
-import { MessagePrintDialogService } from './message-print-dialog.service';
+import { MESSAGE_PRINT_LIMIT, MessagePrintDialogService } from './message-print-dialog.service';
 
 /**
  * The print dialog, drawn by its host: the Messages page, the editor shell and the print reports
@@ -49,6 +50,7 @@ export class MessagePrintDialog {
   private readonly auth = inject(AuthFacade);
   private readonly authTicket = inject(AuthTicketService);
   private readonly notifications = inject(NotificationService);
+  private readonly format = inject(LocaleFormatService);
 
   protected readonly printSettings = signal<PrintSettings>(this.storage.load());
   protected readonly reportParams = signal<ReportParams>({});
@@ -71,9 +73,23 @@ export class MessagePrintDialog {
           params: { report: report.name || report.reportId },
         }
       : {
-          key: 'messages.print.dialog.header',
-          params: { totalMessageNo: this.totalMessageNo() },
+          key:
+            this.totalMessageNo() === 1
+              ? 'messages.print.dialog.headerOne'
+              : 'messages.print.dialog.header',
+          params: { totalMessageNo: this.format.formatNumber(this.totalMessageNo()) },
         };
+  });
+
+  /** The counts to name when the list holds more messages than one PDF does; undefined when all fit. */
+  protected readonly truncated = computed(() => {
+    const total = this.totalMessageNo();
+    return this.listMode() && !this.hardcodedReport() && total > MESSAGE_PRINT_LIMIT
+      ? {
+          limit: this.format.formatNumber(MESSAGE_PRINT_LIMIT),
+          total: this.format.formatNumber(total),
+        }
+      : undefined;
   });
 
   /** Whether Print may be pressed: always with the role in the session domain, else once a report is set. */

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   MESSAGE_SORT_ORDER_OPTIONS,
   buildDomainPayload,
-  timeZoneOptions,
   type DomainFormValue,
 } from './domain-rules';
 
@@ -105,30 +104,6 @@ describe('buildDomainPayload', () => {
   it('passes an unknown persisted messageSortOrder through untouched (no forcing)', () => {
     const payload = buildDomainPayload({ ...BLANK, messageSortOrder: 'LEGACY ODD' });
     expect(payload.messageSortOrder).toBe('LEGACY ODD');
-  });
-});
-
-describe('timeZoneOptions', () => {
-  it('offers the canonical Intl zone list', () => {
-    const zones = timeZoneOptions(undefined);
-    expect(zones).toEqual(Intl.supportedValuesOf('timeZone'));
-    expect(zones).toContain('Europe/Copenhagen');
-  });
-
-  it('prepends a persisted zone missing from the list (alias/deprecated) so it survives an untouched save', () => {
-    const zones = timeZoneOptions('Custom/Legacy_Zone');
-    expect(zones[0]).toBe('Custom/Legacy_Zone');
-    expect(zones.slice(1)).toEqual(Intl.supportedValuesOf('timeZone'));
-  });
-
-  it('does not duplicate a persisted zone that is already offered', () => {
-    const zones = timeZoneOptions('Europe/Copenhagen');
-    expect(zones.filter((zone) => zone === 'Europe/Copenhagen')).toHaveLength(1);
-  });
-
-  it('adds no blank entry for a blank persisted value (blank renders empty, not offerable)', () => {
-    expect(timeZoneOptions('')).not.toContain('');
-    expect(timeZoneOptions(undefined)).not.toContain('');
   });
 });
 

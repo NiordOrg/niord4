@@ -22,6 +22,7 @@ import org.niord.core.chart.ChartMapper;
 import org.niord.core.chart.ChartService;
 import org.niord.core.chart.vo.SystemChartVo;
 import org.niord.core.geojson.JtsConverter;
+import org.niord.core.message.MessageSearchParams;
 import org.niord.core.user.Roles;
 import org.niord.core.user.UserService;
 import org.niord.model.geojson.FeatureCollectionVo;
@@ -29,7 +30,10 @@ import org.niord.model.geojson.GeometryVo;
 import org.slf4j.Logger;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -40,13 +44,16 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
+import tools.jackson.core.JacksonException;
 
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
@@ -61,6 +68,10 @@ public class ChartRestService extends AbstractBatchableRestService {
 
     static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ChartRestService.class);
 
+    /** The number fields of a chart, as a refusal names them */
+    private static final Map<String, String> NUMBER_FIELDS =
+            Map.of("internationalNumber", "The international number", "scale", "The scale");
+
     private final ChartService chartService;
 
     private final ChartMapper chartMapper;
@@ -73,34 +84,36 @@ public class ChartRestService extends AbstractBatchableRestService {
         this.userService = userService;
     }
 
-    /** Returns the charts with the given comma-separated chart numbers */
+    /** Returns the charts with the given comma-separated chart numbers, at most {@link MessageSearchParams#MAX_PAGE_SIZE} */
     @GetMapping(value = "/search/{chartNumbers}", produces = "application/json;charset=UTF-8")
     public List<SystemChartVo> getCharts(@PathVariable("chartNumbers") String chartIds,
                                    @RequestParam(name = "limit", defaultValue = "1000") int limit) {
         return chartService.findByChartNumbers(chartIds.split(",")).stream()
-                .limit(limit)
+                .limit(Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE))
                 .map(c -> c.toVo(SystemChartVo.class))
                 .collect(Collectors.toList());
     }
 
-    /** Searches charts based on the given search parameters */
+    /** Searches charts based on the given search parameters: at most {@link MessageSearchParams#MAX_PAGE_SIZE} */
     @GetMapping(value = "/search", produces = "application/json;charset=UTF-8")
     public List<SystemChartVo> searchCharts(@RequestParam(name = "name", defaultValue = "") String name,
                                       @RequestParam(name = "inactive", defaultValue = "false") boolean inactive,
                                       @RequestParam(name = "limit", defaultValue = "1000") int limit) {
-        return chartService.searchCharts(name, inactive, limit).stream()
+        return chartService.searchCharts(name, inactive, Math.min(limit, MessageSearchParams.MAX_PAGE_SIZE)).stream()
                 .map(c -> c.toVo(SystemChartVo.class))
                 .collect(Collectors.toList());
     }
 
     /**
-     * Returns all charts up to the given limit: the list of the Charts page and its export.
+     * Returns all charts up to the given limit: the list of the Charts page and its export. Unlike the searches it has
+     * no upper limit, so that a caller who needs every chart can ask for them.
      * <p>
      * The export is opened as a link, which carries no token but a ticket asked for with the role, so the role is
      * checked here and not by an annotation.
      */
     @GetMapping(value = "/all", produces = "application/json;charset=UTF-8")
     @PermitAll // User role enforced programmatically
+    @ExportFile("charts.json")
     public List<SystemChartVo> getAllCharts(@RequestParam(name = "limit", defaultValue = "1000") int limit) {
 
         // The role of the signed-in user, or of the ticket a link carries
@@ -112,6 +125,20 @@ public class ChartRestService extends AbstractBatchableRestService {
                 .limit(limit)
                 .map(c -> c.toVo(SystemChartVo.class))
                 .collect(Collectors.toList());
+    }
+
+    /**
+     * A chart that cannot be read. When the cause is the value of one of its two number fields, such as a number too
+     * large for the field, the refusal names the field and what it holds; any other cause keeps Spring's own sentence.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail handleUnreadableChart(HttpMessageNotReadableException ex) {
+        String field = ex.getCause() instanceof JacksonException cause && cause.getPath().size() == 1
+                ? NUMBER_FIELDS.get(String.valueOf(cause.getPath().getFirst().getPropertyName())) : null;
+        log.debug("Refusing a chart that cannot be read: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, field == null
+                ? "Failed to read request"
+                : field + " must be a whole number from " + Integer.MIN_VALUE + " to " + Integer.MAX_VALUE);
     }
 
     /** Creates a new chart */

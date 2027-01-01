@@ -25,6 +25,10 @@ Under the header, a bar holds the five views in the middle, _Table_, _Grid_, _De
 _Selection_, and at its right the _Filter_ menu and the _Actions_ menu. The panels of the filters
 you use appear above the list.
 
+On a phone the views and the two menus stand behind a menu button at the left of the bar, beside the
+name of the view you are in. It opens a list of the views, with the _Filter_ and _Actions_ menus below them. The list stays
+open while you use the two menus; tap outside it to close it.
+
 The address of the page in the browser holds your filter. You can bookmark it, or copy it and send
 it to someone, and switching between the views keeps the filter.
 
@@ -60,13 +64,19 @@ heading again to switch between ascending and descending order; an arrow shows t
 _Title_ column cannot be sorted.
 
 While the list is sorted by area, a heading row names each area, and an editor finds a _sort…_
-link next to it (see <<sort-area-action>>).
+link next to it (see <<sort-area-action>>). The messages without an area stand under the heading
+_General Messages_, at the end of the list, or at its start in descending order.
 
 A red bar along the left edge of a row means that the message needs attention: its follow-up date
 has passed. Point at the row to read _Requires attention (e.g. expired/overdue warning)_. The bar
 marks the rows in the _Details_ view too; a selected row shows its selection colour instead.
 
 image::FollowUpOverdue.png[Rows Whose Follow-up Date Has Passed, 784]
+
+The table needs a screen at least as wide as a tablet held upright. On a narrower one, such as a
+phone, the page shows the <<details-view-mode,Details view>> in its place, and the menu of the views does not
+offer _Table_. Turn the phone on its side, or widen the window, and the table is back when there is
+room for it. The _Actions_ menu sorts the list on any screen (see <<message-list-sort-selection>>).
 
 [#grid-view-mode]
 ==== Grid View Mode
@@ -123,7 +133,8 @@ load, for example _Load 200 - 400 of 813 messages_:
 
 image::LoadMore.png[Load More Messages, 774]
 
-If loading fails, click _Retry_ to try the same part again without losing what is already shown.
+If loading fails, an error with a _Retry_ button takes the button's place. Click _Retry_ to try the same part
+again without losing what is already shown.
 
 [#opening-a-message]
 ==== Opening a Message
@@ -134,9 +145,9 @@ mouse button, or with kbd:[Ctrl] held down, opens the message in a new browser t
 
 [#hold-e-to-edit]
 If you hold down the kbd:[E] key while you click a message in the _Table_, _Grid_, _Details_ or
-_Selection_ view, the message opens straight in the editor. This works for every message you may
-open in the editor; any other message opens in the details panel as usual. On some laptop touchpads
-a tap is ignored while a key is held down; a mouse click always works.
+_Selection_ view, the message opens straight in the editor. This works for every message whose cog
+offers _Edit_ (see <<message-details>>); any other message opens in the details panel as usual. On
+some laptop touchpads a tap is ignored while a key is held down; a mouse click always works.
 
 [#message-selection]
 === Message Selection
@@ -145,7 +156,9 @@ In every view but the _Map_ view, each message has a star,
 image:SelectionButton.png[Selection, 16]. Click it to select the message, and click it again to
 deselect it. In the _Table_ view the star is in the last column; in the _Grid_, _Details_ and
 _Selection_ views it shows in the middle of the message's thumbnail map when you point at it, and
-stays there while the message is selected. The star in the message details panel does the same.
+stays there while the message is selected. On a touch screen, where there is nothing to point with, the
+star on the thumbnail always shows: beside the middle, and in the middle once the message is selected.
+The star at the bottom of the message details panel selects and deselects the message too.
 
 The selected messages are listed in the _Selection_ view. Its tab shows how many messages are
 selected, and the cross next to the number clears the selection:
@@ -165,7 +178,8 @@ change their status. These actions are described in <<message-actions>>.
 
 The _Filter_ menu lists the filters. Click a filter to switch it on: its panel appears above the
 list, where you set its value. The menu stays open, so you can switch on several filters in turn,
-and a dot marks each filter that is on. The number on the _Filter_ button counts them.
+and a dot marks each filter that is on. The number on the _Filter_ button counts them. Click outside
+the menu or press kbd:[Esc] to close it.
 
 image::MessageFiltering.png[Message Filtering, 800]
 
@@ -187,7 +201,8 @@ image::MessageFilterDomain.png[Domain Filter, 138]
 
 The _Domain_ filter searches the messages of another domain without changing your current domain.
 This is useful when, for example, you want to base a new Notice to Mariners on a copy of an
-existing Navigational Warning.
+existing Navigational Warning: an editor finds _Copy_ under the cog of the messages found there too,
+and the copy starts as a new message in your current domain.
 
 When you search another domain, only its public messages are found: those that are _Published_,
 _Cancelled_ or _Expired_.
@@ -234,6 +249,20 @@ When you are logged in, you can use this syntax:
 
 Without logging in, the text is searched as plain words.
 
+You can type any character. Text that does not follow the syntax is searched as plain words: messages
+with at least one of the words are found, also when you typed the text in quotation marks. This is the
+case for a message ID with a slash, such as `A/1 2026`, for a word with a colon after it, as in
+`Harbour: light`, and for a bracket or quotation mark that is not closed.
+
+When the text is exactly the ID of a message, and nothing else, that message is listed first, before the
+messages that match best, unless you have chosen how to sort the list.
+
+Words joined by a colon or a full stop without a space, such as `harbour:light` or `harbour.light`, are
+searched as one word. Type a space after the colon or the full stop to search for each of the words.
+
+When Niord refuses a search, for example because the text holds too many words, the error above the list
+gives the reason. The reason comes from the server and is in English.
+
 A system administrator can switch the text search to the database's own search (the setting
 _disableLucene_). The text filter then finds the messages that contain all the words you type, also
 in other forms of the words (_harbour_ finds _harbours_), and a `*` is not understood.
@@ -274,9 +303,13 @@ When no status is picked, the page shows the published messages. The _Status_ fi
 any combination of statuses: _Published_, _Draft_, _Verified_, _Cancelled_, _Expired_ and
 _Deleted_. _All_ picks every status and _Reset_ none.
 
-When you are logged in with a role in the current domain, the _Tag_ and _Publication_ filters are
-an exception: with either of them on and no status picked, the list holds the messages of the tag
-or the publication in every status, drafts and deleted messages included. That goes for the messages
+The _Publication_ filter is an exception for everyone, logged in or not: with it on and no status
+picked, the list holds the publication's published, cancelled and expired messages, because most
+messages of an older issue are no longer in force.
+
+When you are logged in with a role in the current domain, the _Tag_ filter is an exception as well,
+and both go further: with either of them on and no status picked, the list holds the messages of the
+tag or the publication in every status, drafts and deleted messages included. That goes for the messages
 of the current domain; of another domain's messages, only the published, cancelled and expired ones
 are listed.
 
@@ -294,6 +327,10 @@ messages of the tags you pick. Type part of a tag's name in _Search tags_ and pi
 click image:TagButton.png[Browse all tags, 16], _Browse all tags_, to choose from a list of the tags
 (see <<tag-picker>>).
 
+When you add messages to a tag the list is filtered by, or take them out of it, the list follows: at
+once, or when you close the tag picker if that is where you made the change. If the tag is deleted in
+the tag manager, it is also taken out of the filter.
+
 [#publication-filter]
 ==== Publication Filter
 
@@ -302,6 +339,11 @@ image::MessageFilterPublication.png[Publication Filter, 321]
 Administrators publish _publications_ made from messages, such as the weekly Notices to Mariners.
 The _Publication_ filter finds the messages a publication holds. Type part of its title in _Search
 publications_ and pick it from the list.
+
+The list also offers an issue that is still being prepared. It gives the messages the issue holds so
+far, so the result changes as messages are published. Once the issue is published, the filter gives
+the messages it went out with. In a domain where you have no role, an issue that is not published yet
+cannot be used as a filter.
 
 If a publication cannot be used as a filter, the panel says so under the field, starting with _The
 publication filter could not be applied_.
@@ -324,7 +366,7 @@ The _User_ filter finds the messages a user has worked on. Pick the user in _Sea
 _Me_ for yourself, and choose how: _Created by_ (the user created the message), _Updated by_ (the
 user has changed it at some point) or _Last updated by_ (the user made the latest change).
 
-The _User_ filter is offered only when you are logged in.
+The _User_ filter is offered only when you are logged in and have a role in the current domain.
 
 [#comments-filter]
 ==== Comments Filter
@@ -338,6 +380,9 @@ users can add _comments_ to a message and acknowledge the comments of others; se
 The _Comments_ filter finds messages by their comments: _Any_ (messages with comments), _Own_
 (messages you have commented on), _Any unacknowledged_ and _Own unacknowledged_ (messages with
 comments nobody has acknowledged yet). _Ignore comments_ leaves comments out of the search.
+
+Like the _User_ filter, the _Comments_ filter is offered only when you are logged in and have a role
+in the current domain.
 
 [#reference-filter]
 ==== Reference Filter
@@ -374,6 +419,10 @@ finds the messages of the areas you pick, including those of their sub-areas. Ty
 area's name in _Search areas_, or click the magnifying glass, _Browse area tree_, to pick areas in
 the tree. In the _Map_ view, the areas' outlines are shown on the map.
 
+Typing and the tree offer the same areas: the active areas of the domain you search in, which is the
+current domain unless the <<domain-filter,Domain>> filter names another. An area shown in the tree only
+because it holds one of them cannot be ticked.
+
 [#category-filter]
 ==== Category Filter
 
@@ -381,7 +430,9 @@ image::MessageFilterCategory.png[Category Filter, 314]
 
 Categories, such as _Light_ or _Light buoy_, are also kept in a tree by administrators. The
 _Category_ filter finds the messages of the categories you pick, including those of their
-sub-categories. Type in _Search categories_, or click _Browse category tree_.
+sub-categories. Type in _Search categories_, or click _Browse category tree_. As with areas, both offer
+the active categories of the domain you search in, so messages cannot be filtered by a category that
+is inactive or belongs to another domain.
 
 [#date-filter]
 ==== Date Filter
@@ -451,15 +502,20 @@ The actions are described one by one below.
 
 image::PrintDialog.png[Print Dialog, 360]
 
-_Print..._ prints the messages the filter has found, as a PDF. The print dialog, _Print 2
-messages_ for two messages, has these settings:
+_Print..._ prints the messages the filter has found, as a PDF. One PDF holds at most 1,000 messages:
+when the filter has found more, the dialog says so, and the first 1,000 in the order of the list are
+printed. Narrow the search to print the rest. When the filter has found no message, _Print..._ is
+greyed out. The print dialog, _Print 2 messages_ for two messages,
+has these settings:
 
 * _Output language_: the language the messages are printed in.
 * _Report_: the layout of the PDF. The reports are set up per domain by a system administrator.
   Usually there is a _Standard_ report, which prints the details of the messages, and a _Draft_
   report, which prints every language of the messages with more of their fields, useful for reading
   messages through. A domain for Notices to Mariners often has more reports, for example for the
-  weekly Notices to Mariners.
+  weekly Notices to Mariners. When the list is sorted by area, a report that prints area headings
+  prints those the list has on screen, _General Messages_ among them, and the _Standard_ and _Draft_
+  reports list them in a table of contents.
 * _Layout_ (_Portrait_ or _Landscape_) and _Paper size_.
 * _include thumbnails_, a thumbnail map beside each message. It is offered only when the report
   leaves the choice to you.
@@ -474,7 +530,8 @@ to a domain you have a role in.
 
 Click _Print_ to make the PDF; the browser downloads it when it is ready, which for a long list can
 take a while. When the PDF cannot be made, for example because a message was deleted in the
-meantime, Niord says so instead: _The document could not be generated._ The browser remembers the
+meantime, or is not ready after five minutes (your system may be set to another time), Niord says so
+instead: _The document could not be generated._ The browser remembers the
 layout, the paper size and the thumbnails for the next time. The report you chose is kept only until
 you leave the page, and only while the dialog offers it; what you typed in its settings is not kept.
 On a test system the PDF is marked as test data (see <<test-system,Test System>>).
@@ -482,8 +539,9 @@ On a test system the PDF is marked as test data (see <<test-system,Test System>>
 [#print-selection-action]
 ==== Print Selection Action
 
-_Print selection..._ works like the <<print-messages,Print Action>>, but prints only the messages
-you have selected.
+_Print selection..._ works like the <<print-messages,Print Action>>, but prints the messages you
+have selected, all of them and no others, whatever the filter shows now. They are printed in the
+order the list is sorted by.
 
 [#report-action]
 ==== Report Action
@@ -582,7 +640,8 @@ image::ComparisonDialog.png[Message Comparison Dialog, 560]
 
 _Compare two messages_ is offered when you have selected exactly two messages. It opens the dialog
 _Compare messages_ on its _Side-by-side_ tab, which shows the two messages next to each other, each
-the way the details panel shows it.
+the way the details panel shows it. Click the ID of a message that one of them refers to, and that
+message opens on top of the comparison.
 
 _Message 1_ and _Message 2_ name the two messages. When the dialog opens from your selection, they
 show the messages' database IDs, the long codes of letters and digits that Niord gives every
@@ -630,7 +689,8 @@ image::ImportDialog.png[Message Import Dialog, 440]
 
 _Import..._ is offered to administrators only, because it can change many messages at once. It
 reads a zip archive made by the <<export-action,Export Action>>. Click _Choose file_, or drop the
-archive on the dialog, and choose how to import it. The archive can hold at most 20,000 files and folders, take at
+archive on the dialog, and choose how to import it. A file of another type is not taken, and _Result_
+says so. The archive must be smaller than 50 MB, hold at most 20,000 files and folders, take at
 most 200 MB when it is unpacked, and have a "messages.json" (the list of its messages) of at most 50 MB. Niord refuses
 a larger one and says which limit it is above: export fewer messages at a time then.
 
@@ -648,11 +708,17 @@ not have: _Ignore non-existing areas, categories and charts_, or _Create non-exi
 categories and charts_.
 
 |Message series|_If valid, preserve associated message series_ keeps a message's series when it
-belongs to the current domain; _Always assign the default series below_ puts every message in the
+belongs to a domain where you are an administrator, also when that is not the current domain. A message whose
+series does not gets the _Default message series_. _Always assign the default series below_ puts every message in the
 _Default message series_.
 
-|Tag|When you pick a tag, every imported message is added to it.
+|Tag|When you pick a tag, every imported message is added to it, beside the messages the tag already holds.
+You can pick your own private tags, the tags of the domain you work in, and the public tags that were made
+in it. A public tag made in another domain is not listed, since only that domain can change it.
 |===
+
+The person who imports the messages is their creator, and the <<history-editor-page,history>> of each
+imported message names that person.
 
 Categories are managed by system administrators, so _Create non-existing areas, categories and charts_
 creates a category only when a system administrator imports the archive. For anyone else, a category that
@@ -666,7 +732,8 @@ With _Preserve status for messages_, a verified or published message is held to 
 you verify or publish it yourself (<<message-statuses>>): a title, every mandatory promulgation
 channel ticked, an ID given by hand that is free, and, for a published message, no publish-from date
 in the future. A message that lacks something is imported as a draft without publish dates, and the
-log of the batch job says why. Cancelled and expired messages keep their status. So does a published
+log of the batch job says why. A message without an ID in a series numbered by hand is the exception:
+it keeps its status. Cancelled and expired messages keep their status. So does a published
 cancellation warning without a mandatory promulgation channel, since nobody can edit it: the log names
 the channel.
 
@@ -679,17 +746,23 @@ are: Niord does not compare them with the messages it already holds, so check an
 system for IDs that are in use before you import it.
 
 A message whose positions are over the <<position-editor-limits,limits>> is refused, and the import
-stops there: the messages before it have been imported, and the log of the batch job says why.
+stops there: the messages before it have been imported, and the log of the batch job says why. The same
+goes for an import that stops for another reason: each message before that point is there with its files and
+its tag, and nothing is left of the message it stopped at. A system administrator can restart the job on the
+batch job page, and it goes on with that message. If you import the archive again instead, the messages that
+came in the first time are left out when both imports use _Ignore messages with existing UIDs_; when either
+uses _Assign new UIDs to all messages_, they come in once more.
 
 An import does not itself set off the mailing lists that send a mail when a message changes its status.
 A message imported as verified with a publish-from date is published by Niord at that date, or within
 a minute when the date has passed, and that publication sets off the mailing lists as any other.
 
 Click _Import_ to start. The import runs as a batch job in the background: the dialog shows the
-answer under _Result_, with a _View batch job_ link to follow the job. The link opens the batch job
-page of _Sysadmin_, so it works for system administrators only; anyone else is told _Access denied._
-and taken to the _Home_ page. The list of messages is not updated by itself; search again when the
-job has finished.
+answer under _Result_. When the job has started, a system administrator also gets a _View batch job_
+link there, which opens the job on the batch job page of _Sysadmin_. When Niord refuses the archive,
+_Result_ gives the reason, for example the limit it is above, and no job is started. If you have closed the
+dialog by then, a notice gives the reason. The list of messages is not updated by itself; search
+again when the job has finished.
 
 [#update-selection-status-action]
 ==== Update Selection Status Action
@@ -709,11 +782,21 @@ _Current status_. For each, pick the _New status_ among the changes its status a
 
 _Cancelled_, _Expired_ and _Deleted_ messages cannot change status and are left out. To make the
 same change for every message it fits, pick it in _Change all statuses_, for example _Draft →
-Verified_. Click _Update_ and confirm to change the statuses.
+Verified_. Click _Update_ and confirm to change the statuses. When navigational warnings that are to
+become _Verified_ or _Published_ have no area, the question warns about it and lists them, each by its
+ID, or by its title when it has no ID. You can still confirm: such a warning is only
+<<message-without-area,missing from public lists that are shown by region>>.
 
 The statuses change together or not at all. If one of the changes is refused, for example because
 another editor changed that message after you opened the dialog, no status is changed, a message
-names the message and the reason, and the dialog stays open.
+gives the reason, and the dialog stays open. When a message's status had changed, the dialog and the
+_Selection_ view then show the status it has now, and you choose again for that message; a message whose
+status can no longer change leaves the dialog. When messages lack what verifying and publishing need
+(<<message-statuses>>), such as a title or, in a series numbered by hand, an ID, each of them is
+marked in the list with its reason.
+
+When the statuses have changed, the _Selection_ view shows the new ones at once, and the ID a message
+got when it was published.
 
 [#sort-area-action]
 ==== Sort Area Action
@@ -725,15 +808,18 @@ they are listed and printed in when sorted by area.
 
 In the dialog _Sort Messages_, pick the _Area_ and the status of the messages to sort, _Published_,
 _Verified_ or _Draft_. The messages are listed in their current order. Drag a message by its handle,
-image:DragHandle.png[Drag Handle, 16], to its place. Each move is saved at once. Click _Close_ when
-you are done; the list of messages is then updated.
+image:DragHandle.png[Drag Handle, 16], to its place. Each move is saved at once: the message stays
+where you drop it among the messages of its area, and the other messages keep their order. Click
+_Close_ when you are done; the list of messages is then updated.
 
 You can also click _sort…_ next to an area's heading in the list, which is shown while the list is
 sorted by area:
 
 image::SortAreaLink.png[Sort Messages by Area Link, 153]
 
-The dialog then lists the messages under that heading, whatever their status.
+The dialog then lists the messages under that heading, whatever their status, cancellation warnings
+(<<cancellation-warning>>) included. The link is left out where none of the messages under the
+heading belongs to the current domain, since only their own domain sets their order.
 
 By default, the messages of an area follow the order of the area tree, which administrators keep:
 
@@ -772,12 +858,15 @@ At the bottom of the panel:
   in the text, the panel shows that message instead, and a _Back_ arrow takes you back.
 * The star selects or deselects the message.
 * The cog, _Message actions_, is the menu for this one message:
-** _Edit_ opens the message in the editor. It is offered when you are logged in and the message
-   belongs to the current domain; a user who is not an editor can read the message there and comment
-   on it.
+** _Edit_ opens the message in the editor. It is offered when you are logged in with a role in the
+   current domain and the message belongs to that domain; a user who is not an editor can read the
+   message there and comment on it.
 ** _Copy_, for editors, starts a new message in the editor as a copy of this one, once you confirm
    with _Copy Message_ in the dialog _Copy Message?_. For a Notice to Mariners, the dialog also
-   offers _Include reference to copied message_.
+   offers _Include reference to copied message_. The copy belongs to your current domain, also when
+   the message belongs to another; choose its message series, and its type when the domain has
+   another kind of messages. _Copy_ is not offered for a cancellation warning, which Niord writes
+   itself.
 ** _Print_ prints this message, with the same dialog as the <<print-messages,Print Action>>. It is
    offered to everyone; without a role in the current domain you print with the _Standard_ report.
 ** _Add to tag…_ opens the tag picker for this message. _Add to_ followed by a tag's name adds the
@@ -817,11 +906,13 @@ A tag is one of three kinds:
 * A _private_ tag is yours: only you see it and use it.
 * A _domain_ tag belongs to a domain and is shared by everyone who works in that domain.
 * A _public_ tag is shared by every domain. A draft in it is seen in its own domain only: users of
-  other domains see it in the tag once it is published.
+  other domains see it in the tag once it is published. Every domain can filter by a public tag, but
+  only the domain it was made in can change it: its messages, its settings and its lock.
 
 A tag can have an expiry date; within an hour after it, Niord deletes the tag, but not its
-messages. A tag can also be _locked_: no messages can be added to a locked tag or removed from it,
-and only an administrator can unlock it.
+messages. A tag can also be _locked_: no messages can be added to a locked tag or removed from it.
+You can unlock your own private tags; a locked domain or public tag can be unlocked by an
+administrator only.
 
 [#tag-picker]
 ==== The Tag Picker
@@ -838,9 +929,14 @@ messages it holds.
 
 When you add messages to tags, a tick shows that all the messages are in the tag, and a dash that
 some of them are. Ticking or unticking a tag adds the messages to it, or takes them out, at once.
-Locked tags are not listed then, since they cannot change. In the _Tag_ filter, ticking a tag
-filters the list by it instead, and locked tags, marked with a lock, are listed too. _Manage tags…_
-at the bottom opens the tag manager, and _Done_ closes the picker.
+Locked tags, and public tags made in another domain, are not listed then, since you cannot change
+them. In the _Tag_ filter, ticking a tag filters the list by it instead, and locked tags, marked with
+a lock, are listed too. _Manage tags…_ at the bottom opens the tag manager, and _Done_ closes the picker.
+
+The picker lists at most 1,000 tags, in the order of their names. When there may be more, a line
+above the tags says so; type part of a name in _Search tags_ to find the others. The list you pick a
+tag from in the <<import-action,Import Action>> has the same limit, says so in the same way, and has a
+search field of its own.
 
 [#tag-manager]
 ==== The Tag Manager
@@ -852,16 +948,23 @@ image::MessageTagsDialog.png[Message Tags, 800]
 
 The panel lists the tags you can see, with their _type_, the date they were _created_, their
 _expiry date_ and the number of messages they hold. Click a column heading to sort by it. _Name_
-and the chips _private_, _domain_ and _public_ narrow the list.
+and the chips _private_, _domain_ and _public_ narrow the list. The panel lists at most 1,000 tags.
+When there may be more, a line above the table says so; type part of a name in _Name_ to find the
+others.
 
 * _New Tag_ adds a row at the top of the list. Type the _Tag Name_, choose who shares it (private,
   domain or public), set an _Expiry Date_ if the tag should be deleted by itself, tick _Locked_ if
-  its messages should not change, and click the tick to save it.
+  its messages should not change, and click the tick or press Enter to save it.
 * _Edit tag_ (the pencil) changes the tag's sharing, expiry date and lock. A tag's name cannot be
   changed once it is created.
 * _Copy tag_ adds a new row filled in from the tag, without its lock, for you to name and save.
 * _Delete tag_ (the bin) deletes the tag after you confirm. Its messages are not deleted.
-* _clear_, next to the number of messages, empties the tag without deleting it.
+* _clear_, next to the number of messages, empties the tag without deleting it. This cannot be undone,
+  so for a domain or public tag, which others use too, Niord asks you to confirm it first.
 
-A locked tag shows a lock instead of these actions. An administrator can click the lock, _Unlock
-tag_, to unlock it.
+A locked tag shows a lock instead of these actions. Click the lock, _Unlock tag_, to unlock the tag:
+you can do this with your own private tags, and an administrator with the domain and public tags as
+well. Your own private tag can also be deleted while it is locked.
+
+A public tag made in another domain is listed without the actions that change it; you can still copy
+it. To change it, switch to its domain.

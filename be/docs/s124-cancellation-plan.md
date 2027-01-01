@@ -73,7 +73,8 @@ The pieces:
 - `Message`: `@NotNull @Enumerated(EnumType.STRING) MessageKind kind = MessageKind.WARNING;`
   (same idiom as `MessageSeries.numberSequenceType`). Copied in the `Message(MessageVo)`
   constructor / `toVo` for `SystemMessageVo` only — the editor/admin API carries `kind`;
-  the public `MessageVo` never does.
+  the public `MessageVo` never does. The administration application's message lists and message
+  window get it through `MessageWithKindVo`, for the users of the current domain only.
 - Schema: the `Message.kind` column ships in the SECOM Liquibase changeset
   (`niord/src/main/resources/db/changelog/changes/V003__secom.sql`), alongside the
   SECOM tables. `kind` is `varchar(32) NOT NULL DEFAULT 'WARNING'`, no index (low
@@ -124,7 +125,7 @@ Field shape of the cancellation message:
 | `publishDateTo` | `null` — stays in force until manually retired (decision 1 below) |
 | `areas` / `areaSortOrder` / `categories` / `charts` | copied from source (`createMessage` re-persists them; categories also drive `navwarnTypeGeneral`) |
 | `parts` / geometry | none — the `References` payload carries the meaning |
-| `references` | one `Reference{messageId = source.getUid(), type = CANCELLATION}` |
+| `references` | one `Reference{messageId = source.getUid(), type = CANCELLATION}`: the uid leads to exactly one message, which a short ID does not (two series can give the same one). A reader is shown the source's short ID: `Reference.getCancelledShortId`, given out as `shortId` beside `messageId` |
 | `descs` | explicit per-app-language titles, `autoTitle = false` (see Title below) |
 | `originalInformation` | `true` |
 | `createdBy` | current user (set by `createMessage`; creation is always editor-triggered, so a current user exists) |

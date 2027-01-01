@@ -4,10 +4,13 @@ import en from '../../../../../../../../../languages/en/i18n/admin/en.json';
 import {
   ISSUE_NOT_OPEN,
   decodePublicationError,
+  gotNoAnswer,
   issueCitationsOf,
   issueDraftWarningKey,
   publicationErrorCode,
   publicationErrorKey,
+  publicationErrorParams,
+  refusalCode,
   publicationFieldErrors,
   seriesFieldLabel,
   seriesNotFound,
@@ -31,6 +34,46 @@ function refusal(body: unknown, status = 409) {
  * message rather than being spelled out raw — a code is the server's word for a
  * rule, not a sentence.
  */
+describe('publicationErrorKey — an upload', () => {
+  /** Refused in front of the server, so there is a status and no code. */
+  it('names a file over the limit from the status alone', () => {
+    const response = { status: 413, error: '<html>413 Request Entity Too Large</html>' };
+    expect(publicationErrorKey(response, 'x')).toBe('admin.publications.error.fileTooLarge');
+    expect(refusalCode(response)).toBe('FILE_TOO_LARGE');
+    expect(refusalCode({ status: 502, error: '<html></html>' })).toBe('UNKNOWN');
+  });
+
+  /** A replacement is told the name it needs; a rename of a published document cannot be made at all. */
+  it('names the file name a replacement has to have', () => {
+    const response = {
+      status: 400,
+      error: { code: 'FILE_NAME_IMMUTABLE', message: 'x', requiredFileName: 'EfS.pdf' },
+    };
+    expect(publicationErrorKey(response, 'x')).toBe('admin.publications.error.fileNameRequired');
+    expect(publicationErrorParams(response)).toEqual({ requiredFileName: 'EfS.pdf' });
+    expect(publicationErrorKey({ error: { code: 'FILE_NAME_IMMUTABLE' } }, 'x')).toBe(
+      'admin.publications.error.fileNameImmutable',
+    );
+  });
+});
+
+describe('gotNoAnswer', () => {
+  it('is so for a network failure and for a proxy that answered in the server’s place', () => {
+    expect(gotNoAnswer({ status: 0, error: new ProgressEvent('error') })).toBe(true);
+    for (const status of [499, 502, 504]) {
+      expect(gotNoAnswer({ status, error: '<html></html>' })).toBe(true);
+      expect(gotNoAnswer({ status, error: null })).toBe(true);
+    }
+  });
+
+  it('is not so for anything the server said itself, nor for a request nobody took on', () => {
+    expect(gotNoAnswer(refusal({ code: 'RENDER_FAILED' }, 502))).toBe(false);
+    for (const status of [400, 409, 500, 503]) {
+      expect(gotNoAnswer({ status, error: null })).toBe(false);
+    }
+  });
+});
+
 describe('publicationErrorKey', () => {
   const FALLBACK = 'admin.publications.series.toast.saveError';
 
@@ -183,6 +226,9 @@ describe('publicationErrorKey', () => {
       'OVERRIDE_MESSAGE_NOT_FOUND',
       'OVERRIDE_MESSAGE_NOT_PUBLIC',
       'FILE_NAME_NOT_DISTINCT',
+      // A one-off whose setting or type its documents do not fit.
+      'FILES_DIFFER_BY_LANGUAGE',
+      'DOCUMENT_STILL_SERVED',
       // A link that is neither an http(s) address nor a repository path.
       'LINK_INVALID',
       'NO_SUCH_LANGUAGE',
@@ -254,6 +300,8 @@ describe('publicationErrorKey', () => {
       'FILE_NAME_IMMUTABLE',
       // An upload to a released issue under a name whose file the issue keeps.
       'FILE_NAME_TAKEN',
+      // An upload whose content is no PDF, whatever it is called.
+      'FILE_NOT_PDF',
       'REPORT_NOT_FOUND',
       // Judged against what a request adds or changes, so an issue that already
       // stores one of the four injected names can still be edited elsewhere.
@@ -354,6 +402,7 @@ describe('issueDraftWarningKey', () => {
       'INTERVAL_NOT_CHAINED',
       'SERIES_NOT_ACTIVE',
       'IN_FORCE_HAS_NO_LOWER_BOUND',
+      'NO_PERIOD_START',
       'NO_NOMINAL_CLOSE',
       'NO_ANCHOR',
       'NO_MEMBERSHIP_CRITERIA',

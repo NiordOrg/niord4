@@ -4,6 +4,7 @@
   [visible]="model() !== undefined"
   [header]="headerKey()"
   [dirty]="changed()"
+  [saving]="saving()"
   (closed)="closed.emit()"
 >
   @if (model(); as m) {
@@ -93,42 +94,47 @@
               </div>
             </div>
 
-            <hr class="border-surface-200 dark:border-surface-700" />
+            <!-- Sent to Keycloak only when the user is added, so offered only then. -->
+            @if (!isEdit()) {
+              <hr class="border-surface-200 dark:border-surface-700" />
 
-            <fieldset class="flex flex-col gap-2">
-              <legend class="mb-1 text-sm font-medium text-fg-title">
-                {{ 'admin.users.field.requiredActions' | transloco }}
-              </legend>
-              <div class="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  id="ra-profile"
-                  class="checkbox"
-                  [formField]="form.requiredActions.updateProfile"
-                />
-                <label for="ra-profile">{{ 'admin.users.field.updateProfile' | transloco }}</label>
-              </div>
-              <div class="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  id="ra-password"
-                  class="checkbox"
-                  [formField]="form.requiredActions.updatePassword"
-                />
-                <label for="ra-password">{{
-                  'admin.users.field.updatePassword' | transloco
-                }}</label>
-              </div>
-              <div class="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  id="ra-verify"
-                  class="checkbox"
-                  [formField]="form.requiredActions.verifyEmail"
-                />
-                <label for="ra-verify">{{ 'admin.users.field.verifyEmail' | transloco }}</label>
-              </div>
-            </fieldset>
+              <fieldset class="flex flex-col gap-2">
+                <legend class="mb-1 text-sm font-medium text-fg-title">
+                  {{ 'admin.users.field.requiredActions' | transloco }}
+                </legend>
+                <div class="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    id="ra-profile"
+                    class="checkbox"
+                    [formField]="form.requiredActions.updateProfile"
+                  />
+                  <label for="ra-profile">{{
+                    'admin.users.field.updateProfile' | transloco
+                  }}</label>
+                </div>
+                <div class="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    id="ra-password"
+                    class="checkbox"
+                    [formField]="form.requiredActions.updatePassword"
+                  />
+                  <label for="ra-password">{{
+                    'admin.users.field.updatePassword' | transloco
+                  }}</label>
+                </div>
+                <div class="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    id="ra-verify"
+                    class="checkbox"
+                    [formField]="form.requiredActions.verifyEmail"
+                  />
+                  <label for="ra-verify">{{ 'admin.users.field.verifyEmail' | transloco }}</label>
+                </div>
+              </fieldset>
+            }
 
             <!-- Hidden submit makes Enter in any field submit (validity-gated in save()). -->
             <button type="submit" class="hidden" tabindex="-1" aria-hidden="true"></button>
@@ -152,7 +158,8 @@
                           @if (group.active) {
                             <button
                               type="button"
-                              class="icon-button text-xs hover:text-danger"
+                              class="icon-button text-xs hover:text-danger aria-disabled:cursor-not-allowed aria-disabled:opacity-40"
+                              [attr.aria-disabled]="groupBusy() ? 'true' : null"
                               [attr.aria-label]="'admin.users.groupsTab.leave' | transloco"
                               (click)="leaveGroup(group)"
                             >
@@ -172,7 +179,8 @@
                 <button
                   cardActions
                   type="button"
-                  class="btn-secondary h-7 px-3 text-xs"
+                  class="btn-secondary h-7 px-3 text-xs aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
+                  [attr.aria-disabled]="groupBusy() ? 'true' : null"
                   [disabled]="selectedGroup() === undefined"
                   (click)="joinSelectedGroup()"
                 >
@@ -193,6 +201,7 @@
               <app-mailing-list-membership-panel
                 [lists]="mailingLists()"
                 [memberIds]="memberIds()"
+                [busyIds]="busyLists()"
                 (toggled)="onMembershipToggle($event)"
               />
             </div>

@@ -9,8 +9,9 @@ import {
   untracked,
 } from '@angular/core';
 import { TranslocoPipe } from '@jsverse/transloco';
+import type { Subscription } from 'rxjs';
 
-import { NotificationService } from '../../../../../core/notifications/notification.service';
+import { refusalReason } from '../../../../../shared/api/refusal-reason';
 import { Dialog } from '../../../../../shared/components/dialog/dialog';
 import { SandboxedHtml } from '../../../../../shared/components/sandboxed-html/sandboxed-html';
 import { Icon } from '../../../../../shared/icons/icon';
@@ -45,7 +46,6 @@ const TEST_MESSAGE_KEY = 'niord.mailingList.testMessage';
 })
 export class TriggerTestDialog {
   private readonly api = inject(MailingListsApiService);
-  private readonly notifications = inject(NotificationService);
 
   /** `undefined` = closed; the editor owns visibility. */
   readonly model = input.required<TriggerTestModel | undefined>();
@@ -55,6 +55,10 @@ export class TriggerTestDialog {
   protected readonly mails = signal<TestExecutionMail[] | undefined>(undefined);
   protected readonly selectedMail = signal<TestExecutionMail | undefined>(undefined);
   protected readonly executing = signal(false);
+  /** The test under way. */
+  private running?: Subscription;
+  /** Set when the last test failed, with the backend's reason when it refused the test. */
+  protected readonly failure = signal<{ readonly detail?: string } | undefined>(undefined);
 
   protected readonly trigger = computed(() => {
     const model = this.model();
@@ -68,11 +72,12 @@ export class TriggerTestDialog {
   );
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
       const model = this.model();
       if (model) {
         untracked(() => {
           this.mails.set(undefined);
+          this.failure.set(undefined);
           this.selectedMail.set(undefined);
           this.executing.set(false);
           // Seed the last-used test message for a STATUS_CHANGE trigger.
@@ -82,6 +87,8 @@ export class TriggerTestDialog {
               : null,
           );
         });
+        // The mails of one trigger's test are not shown for the trigger opened since.
+        onCleanup(() => this.running?.unsubscribe());
       }
     });
   }
@@ -102,16 +109,21 @@ export class TriggerTestDialog {
       localStorage.setItem(TEST_MESSAGE_KEY, messageId);
     }
     this.executing.set(true);
+    // The mails and the failure of the test before are not this one's.
+    this.failure.set(undefined);
+    this.mails.set(undefined);
     this.selectedMail.set(undefined);
-    this.api.testExecuteTrigger(model.list, model.triggerIndex, messageId).subscribe({
-      next: (mails) => {
-        this.executing.set(false);
-        this.mails.set(mails);
-      },
-      error: () => {
-        this.executing.set(false);
-        this.notifications.error('admin.mailingLists.test.error');
-      },
-    });
+    this.running = this.api
+      .testExecuteTrigger(model.list, model.triggerIndex, messageId)
+      .subscribe({
+        next: (mails) => {
+          this.executing.set(false);
+          this.mails.set(mails);
+        },
+        error: (error: unknown) => {
+          this.executing.set(false);
+          this.failure.set({ detail: refusalReason(error) });
+        },
+      });
   }
 }

@@ -76,10 +76,10 @@ class WebAppITTest extends ITTest {
     @DynamicPropertySource
     static void webAppDir(DynamicPropertyRegistry registry) {
         registry.add("niord.web-app.dir", WebAppITTest::fixtureDir);
-        // How a pod answers: Spring Boot deduces the native strategy from the Kubernetes platform, so
+        // How a pod answers: Spring Boot deduces the web-server strategy from the Kubernetes platform, so
         // Tomcat takes X-Forwarded-Proto from a proxy on a private address (here the test's own client).
         // Set here, the tests below pin Spring Security's rule, not that deduction nor the chart's proxy.
-        registry.add("server.forward-headers-strategy", () -> "native");
+        registry.add("server.request.header.forwarded.strategy", () -> "web-server");
     }
 
     private static String fixtureDir() {

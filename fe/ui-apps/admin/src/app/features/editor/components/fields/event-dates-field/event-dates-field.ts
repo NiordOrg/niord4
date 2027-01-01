@@ -65,7 +65,7 @@ import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
             <tbody>
               @for (interval of intervals(); track $index) {
                 <tr class="align-top">
-                  <td class="py-1 pr-3">
+                  <td class="py-1 pr-3 max-md:pr-2">
                     <input
                       #rowFocus
                       type="checkbox"
@@ -80,7 +80,7 @@ import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
                     @if (interval.allDay) {
                       <!-- Mirror the timed row's layout (date-picker + reserved time column) so the
                            all-day date box lines up with the date box of a not-all-day row. -->
-                      <div class="flex w-60 items-center gap-2">
+                      <div class="flex w-72 items-center max-md:w-64 gap-2">
                         <app-date-picker
                           class="min-w-0 flex-1"
                           [value]="toDate(interval.fromDate)"
@@ -88,11 +88,11 @@ import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
                           [ariaLabel]="'editor.field.eventDates.from' | transloco"
                           (valueChange)="setFrom($index, $event)"
                         />
-                        <span class="w-28 shrink-0" aria-hidden="true"></span>
+                        <span class="w-34 shrink-0" aria-hidden="true"></span>
                       </div>
                     } @else {
                       <app-date-time-field
-                        class="w-60"
+                        class="w-72 max-md:w-64"
                         [value]="toDate(interval.fromDate)"
                         [disabled]="!facade.editableNow()"
                         [ariaLabel]="'editor.field.eventDates.from' | transloco"
@@ -102,7 +102,7 @@ import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
                   </td>
                   <td class="py-1 pr-3">
                     @if (interval.allDay) {
-                      <div class="flex w-60 items-center gap-2">
+                      <div class="flex w-72 items-center max-md:w-64 gap-2">
                         <app-date-picker
                           class="min-w-0 flex-1"
                           [value]="toDate(interval.toDate)"
@@ -110,11 +110,11 @@ import { EditorFieldRow } from '../../editor-field-row/editor-field-row';
                           [ariaLabel]="'editor.field.eventDates.to' | transloco"
                           (valueChange)="setTo($index, $event)"
                         />
-                        <span class="w-28 shrink-0" aria-hidden="true"></span>
+                        <span class="w-34 shrink-0" aria-hidden="true"></span>
                       </div>
                     } @else {
                       <app-date-time-field
-                        class="w-60"
+                        class="w-72 max-md:w-64"
                         [value]="toDate(interval.toDate)"
                         [disabled]="!facade.editableNow()"
                         [ariaLabel]="'editor.field.eventDates.to' | transloco"

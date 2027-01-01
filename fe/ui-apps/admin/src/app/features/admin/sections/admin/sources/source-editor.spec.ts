@@ -2,12 +2,14 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { TranslocoService } from '@jsverse/transloco';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { APP_CONFIG } from '../../../../../core/config/app-config.token';
 import { LanguageSettingsService } from '../../../../../core/i18n/language-settings.service';
 import { NotificationService } from '../../../../../core/notifications/notification.service';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectLateSaveKeepsToItsEntry } from '../../../../../shared/testing/late-save-testing';
 import { SourceEditor, SourceEditorModel } from './source-editor';
 
 @Component({
@@ -113,6 +115,34 @@ describe('SourceEditor', () => {
     expect(langs).toContain('da');
     expect(langs).toContain('fo'); // unknown language preserved
     expect(descs(internals).length).toBe(3);
+  });
+
+  it('says that the default language needs a name while only another language has one', () => {
+    const { fixture, host } = setup({
+      siteLanguages: ['en', 'da'],
+      modelLanguages: ['en', 'da'],
+      defaultLanguage: 'da',
+    });
+    TestBed.inject(TranslocoService).setTranslation(
+      { 'admin.hint.nameNeeded': 'needed in {{language}}' },
+      'en',
+    );
+    host.model.set({ mode: 'add', source: { active: true, descs: [] } });
+    fixture.detectChanges();
+    const editor = editorOf(fixture) as unknown as EditorInternals;
+    const text = () => {
+      fixture.detectChanges();
+      return document.body.textContent;
+    };
+    expect(text()).not.toContain('needed in');
+
+    editor.form.descs[0].name().value.set('Source');
+    expect(editor.saveDisabled()).toBe(true);
+    expect(text()).toContain('needed in DA');
+
+    editor.form.descs[1].name().value.set('Kilde');
+    expect(editor.saveDisabled()).toBe(false);
+    expect(text()).not.toContain('needed in');
   });
 
   it('Save is gated on every configured language having a Name', () => {
@@ -247,5 +277,26 @@ describe('SourceEditor', () => {
 
     httpTesting.expectOne('/rest/sources/source/').flush({ id: 1, active: true, descs: [] });
     expect(host.savedCount).toBe(1);
+  });
+
+  it('a late answer to its save is about the entry that was saved', () => {
+    const { fixture, host, httpTesting } = setup();
+    const editor: unknown = fixture.debugElement.children[0].componentInstance;
+    const show = (model: ReturnType<typeof host.model>): void => {
+      host.model.set(model);
+      fixture.detectChanges();
+    };
+    expectLateSaveKeepsToItsEntry(
+      { editor, httpTesting, show },
+      {
+        mode: 'edit',
+        source: {
+          id: 1,
+          active: true,
+          descs: [{ lang: 'en', name: 'Harbour Office', abbreviation: '' }],
+        },
+      },
+      'Harbour Office',
+    );
   });
 });

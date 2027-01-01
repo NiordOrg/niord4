@@ -40,6 +40,7 @@ import org.niord.core.TestDataLabel;
 import org.niord.core.area.Area;
 import org.niord.core.message.Message;
 import org.niord.core.web.NiordWebException;
+import org.niord.core.publication.series.vo.PublicPublicationVo;
 import org.niord.model.DataFilter;
 import org.niord.model.message.AreaVo;
 import org.niord.model.message.MainType;
@@ -383,7 +384,7 @@ public class ApiRestService extends AbstractApiService {
             responseCode = "200",
             content = @Content(
                     mediaType = "application/json",
-                    schema = @Schema(implementation = PublicationVo.class, type= SchemaType.ARRAY)
+                    schema = @Schema(implementation = PublicPublicationVo.class, type= SchemaType.ARRAY)
             )
     )
     @Tag(ref = "publications")
@@ -434,7 +435,7 @@ public class ApiRestService extends AbstractApiService {
             responseCode = "200",
             content = @Content(
                     mediaType = "application/json",
-                    schema = @Schema(implementation = PublicationVo.class)
+                    schema = @Schema(implementation = PublicPublicationVo.class)
             )
     )
     @Tag(ref = "publications")

@@ -16,11 +16,13 @@
 
 package org.niord.web;
 
+import freemarker.template.TemplateNotFoundException;
 import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 import org.apache.commons.lang3.StringUtils;
 import org.niord.core.batch.AbstractBatchableRestService;
 import org.niord.core.mail.IMailable;
+import org.niord.core.mail.ScheduledMail;
 import org.niord.core.mail.vo.ScheduledMailVo;
 import org.niord.core.mailinglist.*;
 import org.niord.core.mailinglist.vo.MailingListReportVo;
@@ -49,6 +51,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 
 import org.springframework.transaction.annotation.Transactional;
+import org.niord.core.web.ExportFile;
 import org.niord.core.web.NiordWebException;
 import org.niord.core.web.ServedContentHeaders;
 import java.util.ArrayList;
@@ -221,7 +224,10 @@ public class MailingListRestService extends AbstractBatchableRestService  {
         return recipientData.sortRecipients();
     }
 
-    /** Update the recipient users of the given mailing list */
+    /**
+     * Update the recipient users of the given mailing list. A user Niord does not have, or has no e-mail address for,
+     * as for a deleted one, is left out: the answer holds the recipients as stored.
+     */
     @PutMapping(value = "/mailing-list/{mailingListId}/users",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
@@ -289,7 +295,10 @@ public class MailingListRestService extends AbstractBatchableRestService  {
     /** Individual Mailing list recipient handling    **/
     /***************************************************/
 
-    /** Update the recipient status for the given mailing list and user or contact */
+    /**
+     * Update the recipient status for the given mailing list and user or contact. A user Niord has no e-mail address
+     * for, as for a deleted one, is not made a recipient: 400 with the reason.
+     */
     @PutMapping(value = "/mailing-list/{mailingListId}/update-status",
             consumes = "application/json;charset=UTF-8",
             produces = "application/json;charset=UTF-8")
@@ -301,14 +310,14 @@ public class MailingListRestService extends AbstractBatchableRestService  {
        boolean updated = false;
        if (status.getUser() != null) {
            boolean isUser = mailingList.getUsers() != null && mailingList.getUsers().stream()
-                   .anyMatch(u -> Objects.equals(u.getUsername(), status.getUser().getUsername()));
+                   .anyMatch(u -> isSameUser(u, status.getUser()));
            if (status.isRecipient() && !isUser) {
                log.info("Add user " + status.getUser().getUsername() + " to mailing list " + mailingListId);
                mailingList.checkCreateUsers().add(status.getUser());
                updated = true;
            } else if (!status.isRecipient() && isUser) {
                log.info("Remove user " + status.getUser().getUsername() + " from mailing list " + mailingListId);
-               updated = mailingList.getUsers().removeIf(u -> Objects.equals(u.getUsername(), status.getUser().getUsername()));
+               updated = mailingList.getUsers().removeIf(u -> isSameUser(u, status.getUser()));
            }
        } else if (status.getContact() != null) {
            boolean isContact = mailingList.getContacts() != null && mailingList.getContacts().stream()
@@ -328,12 +337,25 @@ public class MailingListRestService extends AbstractBatchableRestService  {
 
         // If recipients were updated, persist the changes
         if (updated) {
-            mailingListService.updateMailingListRecipients(new MailingList(mailingList));
+            MailingList stored = mailingListService.updateMailingListRecipients(new MailingList(mailingList));
+            if (status.getUser() != null && status.isRecipient()
+                    && stored.getUsers().stream().noneMatch(u -> isSameUser(u.toVo(), status.getUser()))) {
+                throw new NiordWebException("Niord has no e-mail address for the user " + status.getUser().getUsername()
+                        + ", who may have been deleted, so the user is not made a recipient", 400);
+            }
             return true;
         }
 
         // No updates
         return false;
+    }
+
+    /**
+     * Whether the two are the same user. The user names are compared ignoring case: Keycloak, whose users the page
+     * shows, keeps them in small letters, while Niord's own record may hold one as it was typed.
+     */
+    private static boolean isSameUser(UserVo a, UserVo b) {
+        return a.getUsername() != null && a.getUsername().equalsIgnoreCase(b.getUsername());
     }
 
     /***************************************/
@@ -348,6 +370,7 @@ public class MailingListRestService extends AbstractBatchableRestService  {
      */
     @GetMapping(value = "/export", produces = "application/json;charset=UTF-8")
     @PermitAll // Sysadmin role enforced programmatically
+    @ExportFile("mailing-lists.json")
     public List<MailingListVo> exportMailingLists() {
 
         // If a ticket is defined, check if programmatically
@@ -383,7 +406,9 @@ public class MailingListRestService extends AbstractBatchableRestService  {
     /***************************************/
 
     /**
-     * Tests executing a mailing list trigger and return the resulting emails, but do NOT send the mails
+     * Tests executing a mailing list trigger and return the resulting emails, but do NOT send the mails.
+     * A status-change trigger is refused without a message (400) and with one that does not exist (404), and a trigger
+     * whose template does not exist is refused with a 400 that names it.
      * @param mailingListVo the mailing list
      * @param triggerIndex the trigger index
      * @param messageId the ID of the message to use with status-change triggers
@@ -423,16 +448,27 @@ public class MailingListRestService extends AbstractBatchableRestService  {
             mailingList.getContacts().addAll(orig.getContacts());
         }
 
+        Message message = null;
         if (trigger.getType() == TriggerType.STATUS_CHANGE) {
-            Message message = messageService.resolveMessage(messageId);
+            if (StringUtils.isBlank(messageId)) {
+                throw new NiordWebException("The test of a status-change trigger needs a message", 400);
+            }
+            message = messageService.resolveMessage(messageId);
+            if (message == null) {
+                throw new NiordWebException("No such message: " + messageId, 404);
+            }
+        }
 
-            return mailingListExecutionService.executeStatusChangeTrigger(trigger, message, false).stream()
+        try {
+            List<ScheduledMail> mails = trigger.getType() == TriggerType.STATUS_CHANGE
+                    ? mailingListExecutionService.executeStatusChangeTrigger(trigger, message, false)
+                    : mailingListExecutionService.executeScheduledTrigger(trigger, false);
+            return mails.stream()
                     .map(m -> m.toVo(DataFilter.get().fields(DataFilter.DETAILS)))
                     .collect(Collectors.toList());
-        } else {
-            return mailingListExecutionService.executeScheduledTrigger(trigger, false).stream()
-                    .map(m -> m.toVo(DataFilter.get().fields(DataFilter.DETAILS)))
-                    .collect(Collectors.toList());
+        } catch (TemplateNotFoundException e) {
+            throw new NiordWebException("There is no template " + e.getTemplateName()
+                    + ". Correct the path, or add the template under Script Resources.", 400);
         }
     }
 

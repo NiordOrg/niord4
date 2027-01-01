@@ -79,6 +79,26 @@ describe('LastTagSelectionService', () => {
     expect(service.getLastSelection()()).toBeUndefined();
   });
 
+  it('clears a selection stored in another domain when the application starts anew', () => {
+    const { service } = setup('NW');
+    service.saveLastSelection(mkTag({ tagId: 'x' }));
+    TestBed.resetTestingModule();
+
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: DomainService,
+          useValue: { sessionDomain: signal({ domainId: 'NM', name: 'NM' }) },
+        },
+      ],
+    });
+    TestBed.inject(LastTagSelectionService);
+    TestBed.tick();
+
+    expect(window.sessionStorage.getItem('niord.lastTagSelection')).toBeNull();
+    expect(window.sessionStorage.getItem('niord.lastTagDomain')).toBeNull();
+  });
+
   it('clears the persisted selection when the session domain changes', () => {
     const { service, domain } = setup('NW');
     service.saveLastSelection(mkTag({ tagId: 'x' }));

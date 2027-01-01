@@ -16,9 +16,11 @@ import type { MenuItem } from '../../../../../shared/models/menu-item.model';
 import { ConfirmService } from '../../../../../shared/services/confirm.service';
 import { TEST_LANGUAGES } from '../../../../../shared/testing/language-testing';
 import { provideTestTransloco } from '../../../../../shared/testing/transloco-testing';
+import { expectPageKeepsTheOpenEntry } from '../../../../../shared/testing/late-save-testing';
 import { JsonImportDialog } from '../../../components/json-import-dialog/json-import-dialog';
 import type { AdminPromulgationType, PromulgationServiceRef } from './promulgation-admin.model';
 import { PromulgationTypeEditorModel, PromulgationTypesPage } from './promulgation-types-page';
+import { PromulgationTypeEditor } from './promulgation-type-editor';
 
 interface PageInternals {
   editorModel: () => PromulgationTypeEditorModel | undefined;
@@ -30,7 +32,7 @@ interface PageInternals {
   addType: (serviceId: string) => void;
   editType: (type: AdminPromulgationType) => void;
   deleteType: (type: AdminPromulgationType) => void;
-  onEditorSaved: () => void;
+  onEditorSaved: (saved: unknown) => void;
   onEditorClosed: () => void;
 }
 
@@ -362,7 +364,7 @@ describe('PromulgationTypesPage', () => {
   it('editor saved: closes the drawer seam and refetches the list', async () => {
     const { page, httpTesting } = await setup([NAVTEX]);
     page.editType(NAVTEX);
-    page.onEditorSaved();
+    page.onEditorSaved(page.editorModel());
     expect(page.editorModel()).toBeUndefined();
     await settle();
     httpTesting.expectOne(TYPES_URL).flush([]);
@@ -395,5 +397,10 @@ describe('PromulgationTypesPage', () => {
     const { fixture } = await setup([], { typesError: true });
     expect(fixture.nativeElement.querySelector('app-error-banner')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('table')).toBeNull();
+  });
+
+  it('a save of an entry opened before keeps the open one', async () => {
+    const { fixture } = await setup([NAVTEX]);
+    expectPageKeepsTheOpenEntry(fixture, PromulgationTypeEditor);
   });
 });
